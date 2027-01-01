@@ -1,0 +1,132 @@
+#cabin {
+  margin: 14px 0;
+  border-block: 1px solid var(--line);
+  padding: 10px 0;
+}
+#cabin summary {
+  font: 600 18px var(--cond);
+  color: var(--gold);
+  cursor: pointer;
+}
+#cabin h4 {
+  font: 600 19px var(--cond);
+  letter-spacing: 0.025em;
+  margin: 14px 0 4px;
+}
+#cabin small,
+.pencil small {
+  display: block;
+  line-height: 1.35;
+  color: #c6cbc4;
+  font-size: 14px;
+  margin: 5px 0;
+}
+#cabin button,
+.pencil button,
+.pencil input {
+  border: 1px solid var(--line);
+  font-size: 14px;
+  padding: 7px 8px;
+  letter-spacing: 0.02em;
+  margin: 3px 4px 2px 0;
+}
+#cabin button:hover,
+.pencil button:is(:hover, [aria-pressed='true']) {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+#cabin ol {
+  margin: 4px 0;
+  padding: 0 6px 0 0;
+  max-height: 172px;
+  overflow: auto;
+}
+#cabin li,
+.cabin-seat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+#cabin li {
+  justify-content: space-between;
+}
+#cabin li span:first-child {
+  flex: 1;
+}
+#cabin li span:nth-child(2) {
+  text-align: right;
+  font: 500 13px var(--mono);
+  color: #dbbd87;
+}
+.cabin-seat span {
+  flex: 1;
+}
+.cabin-seat i {
+  border: 1px solid #c5cbbe66;
+  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+  flex: none;
+}
+.cabin-seat .lit {
+  background: #91e6ba;
+  box-shadow: 0 0 6px #91e6ba88;
+}
+.cabin-seat b {
+  font-size: 12px;
+}
+.pencil {
+  margin-top: 7px;
+}
+.pencil div {
+  display: flex;
+  flex-wrap: wrap;
+}
+.pencil input {
+  flex: 1;
+  min-width: 105px;
+  width: 110px;
+  background: #101510;
+  text-transform: none;
+  font-family: Barlow, sans-serif;
+}
+.mapSheet canvas.map[data-drawing='true'] {
+  cursor: crosshair;
+  touch-action: none;
+}
+.scout-photos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.scout-photos figure {
+  margin: 0;
+  padding: 6px;
+  background: #d5cdb6;
+  color: #272c26;
+}
+.scout-photos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.55;
+  object-fit: contain;
+  background: #151917;
+}
+.scout-photos figcaption {
+  margin-top: 5px;
+  font: 600 14px/1.3 var(--cond);
+  overflow-wrap: anywhere;
+}
+#cabin .scout-photos button {
+  color: #272c26;
+  border-color: #5f594f;
+  font-size: 12px;
+}
+#plan-stop {
+  max-width: 100%;
+  display: block;
+}

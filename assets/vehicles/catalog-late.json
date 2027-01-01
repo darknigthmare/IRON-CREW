@@ -1,0 +1,955 @@
+[
+  {
+    "id": "centurion-mk3",
+    "name": "Centurion Mk 3",
+    "country": "Royaume-Uni",
+    "year": 1948,
+    "era": "1947–1991",
+    "dimensions": {
+      "lengthHull": 7.557,
+      "width": 3.38,
+      "height": 2.94,
+      "lengthOverall": 9.83
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "right",
+        "xyz": null
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "left",
+        "xyz": null
+      }
+    ],
+    "massTonnes": 51,
+    "sources": [
+      {
+        "url": "https://en.wikipedia.org/wiki/Centurion_(tank)",
+        "title": "Centurion (tank)",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Production du Mk 3 à partir de 1948. Cotes et masse de la fiche renvoyant au manuel commun aux Mk 3, 5 et 6 de 1965. Largeur avec jupes et longueur avec tube vers l’avant.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Centurion_cfb_borden_1.JPG/330px-Centurion_cfb_borden_1.JPG",
+        "photoNote": "Mk 3 exposé à Borden au Canada. Vérifier la licence de la photographie avant toute réutilisation."
+      },
+      {
+        "url": "https://www.historyofwar.org/articles/weapons_centurion.html",
+        "title": "Centurion Main Battle Tank (UK)",
+        "publisher": "History of War",
+        "accessed": "2027-01-01",
+        "note": "Implantation des quatre postes et construction de la tourelle de la famille Centurion."
+      },
+      {
+        "url": "https://fr.wikipedia.org/wiki/Centurion_(char)",
+        "title": "Centurion (char)",
+        "publisher": "Wikipédia (fr)",
+        "accessed": "2027-01-01",
+        "note": "Tableau propre aux Mk 3 et 5. Masse de 50,8 t et cotes de 7,56 m, 9,83 m et 3,378 m avec jupes. La hauteur donnée est de 2,89 m."
+      }
+    ],
+    "exteriorNotes": [
+      "Caisse soudée, tourelle moulée à toit rapporté et large mantelet.",
+      "Six galets de chaque côté, regroupés par paires sous les jupes."
+    ],
+    "interiorNotes": [
+      "Conducteur à l’avant droit de la caisse. Chargeur à gauche dans la tourelle.",
+      "Tireur à droite, devant le chef et plus bas que lui. Moteur à l’arrière."
+    ],
+    "unknowns": [
+      "Largeur de 3,28 m sans les jupes. L’écart de hauteur de 5 cm entre les fiches française et anglaise reste à attribuer à un repère de mesure précis.",
+      "Géométrie secondaire estimée. Aucun plan coté consulté pour les sièges, les axes de rotation et les volumes intérieurs."
+    ],
+    "layout": "cast-turret",
+    "geometry": {
+      "wheels": 6,
+      "radius": 0.365,
+      "trackWidth": 0.61,
+      "turretWidth": 2.98,
+      "turretLength": 3.84,
+      "gunLength": 3.82,
+      "gunRadius": 0.094,
+      "hullHeight": 1.58,
+      "turretHeight": 1.08,
+      "gunHeight": 2.076,
+      "turretOffset": 0.31
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "chieftain-mk5",
+    "name": "Chieftain Mk 5",
+    "country": "Royaume-Uni",
+    "year": 1970,
+    "era": "1947–1991",
+    "dimensions": {
+      "lengthHull": 7.52,
+      "width": 3.5,
+      "height": 2.9,
+      "lengthOverall": 10.795
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "center",
+        "xyz": null
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "left",
+        "xyz": null
+      }
+    ],
+    "massTonnes": 55,
+    "sources": [
+      {
+        "url": "https://www.inetres.com/gp/military/cv/tank/Chieftain.html",
+        "title": "FV4201 Chieftain Main Battle Tank",
+        "publisher": "Gary’s Combat Vehicle Reference Guide",
+        "accessed": "2027-01-01",
+        "note": "Tableau Mk 5, longueurs de caisse et hors tout, largeur, hauteur et masse."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Chieftain_(tank)",
+        "title": "Chieftain (tank)",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "La rubrique Specifications (Mk. 5) indique 7,5 et 10,8 m après arrondi. Répartition des trois postes de tourelle.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ad/Chieftain_Tank_%289628802829%29.jpg/330px-Chieftain_Tank_%289628802829%29.jpg",
+        "photoNote": "Illustration de la famille Chieftain. Série à vérifier. Vérifier la licence de la photographie avant toute réutilisation."
+      },
+      {
+        "url": "https://tankmuseum.org/tank-nuts/tank-collection/chieftain",
+        "title": "Chieftain",
+        "publisher": "The Tank Museum, Bovington",
+        "accessed": "2027-01-01",
+        "note": "Posture inclinée du conducteur décrite par le musée. Plusieurs variantes présentées."
+      },
+      {
+        "url": "https://tank-afv.com/coldwar/UK/chieftain.php",
+        "title": "FV4201 Chieftain",
+        "publisher": "Tank AFV",
+        "accessed": "2027-01-01",
+        "note": "Le Mk 5 est daté de 1970 dans la chronologie de la fiche."
+      }
+    ],
+    "exteriorNotes": [
+      "Glacis très incliné et tourelle aux joues fuyantes. Projecteur latéral à gauche.",
+      "Six galets par côté derrière les jupes. Configuration antérieure au renfort Stillbrew."
+    ],
+    "interiorNotes": [
+      "Conducteur allongé dans l’axe à l’avant lorsque le volet est fermé.",
+      "Chargeur à gauche. Le chef se place derrière le tireur à droite."
+    ],
+    "unknowns": [
+      "La largeur spécifique du Mk 5 diffère des 3,66 m du tableau général. Le centrage du siège du conducteur reste à mesurer.",
+      "Géométrie secondaire estimée. Aucun plan coté consulté pour les sièges, les axes de rotation et les volumes intérieurs."
+    ],
+    "layout": "sloped-turret",
+    "geometry": {
+      "wheels": 6,
+      "radius": 0.373,
+      "trackWidth": 0.61,
+      "turretWidth": 3.06,
+      "turretLength": 4.14,
+      "gunLength": 4.72,
+      "gunRadius": 0.108,
+      "hullHeight": 1.48,
+      "turretHeight": 1.116,
+      "gunHeight": 1.95,
+      "turretOffset": 0.245
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "m48a3",
+    "name": "M48A3 Patton",
+    "country": "États-Unis",
+    "year": 1963,
+    "era": "1947–1991",
+    "dimensions": {
+      "lengthHull": 6.871,
+      "width": 3.632,
+      "height": 3.284,
+      "lengthOverall": 8.681
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "center",
+        "xyz": null
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "left",
+        "xyz": null
+      }
+    ],
+    "massTonnes": 48.5,
+    "sources": [
+      {
+        "url": "http://afvdb.50megs.com/usa/m48patton.html",
+        "title": "90mm Gun Tank M48 Patton 48",
+        "publisher": "American Fighting Vehicle Database",
+        "accessed": "2027-01-01",
+        "note": "Rubriques M48A3. Première réception en février 1963, quatre postes, masse, hauteur au périscope du tourelleau et largeur aux chenilles. Longueur calculée avec les valeurs métriques de la fiche, 6,871 + 1,81 m."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/M48_Patton",
+        "title": "M48 Patton",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Poste de conduite axial et description des conversions du M48A3.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/Vietnam._Marines_of_E_Company%2C_2nd_Battalion%2C_3rd_Marines%2C_riding_on_an_M-48_tank._-_NARA_-_532441.jpg/250px-Vietnam._Marines_of_E_Company%2C_2nd_Battalion%2C_3rd_Marines%2C_riding_on_an_M-48_tank._-_NARA_-_532441.jpg",
+        "photoNote": "M48A3 en service au Vietnam, en partie masqué par des passagers. Vérifier la licence de la photographie avant toute réutilisation."
+      }
+    ],
+    "exteriorNotes": [
+      "Avant de caisse convexe et tourelle arrondie surmontée du tourelleau à droite.",
+      "Six galets par côté. Le capot moteur arrière distingue les versions converties au diesel."
+    ],
+    "interiorNotes": [
+      "Conducteur seul au centre à l’avant.",
+      "Chef en arrière à droite et tireur devant lui. Chargeur à l’arrière gauche."
+    ],
+    "unknowns": [
+      "Le hors-tout est reconstitué par addition. La hauteur inclut le périscope. L’exemplaire et les modifications ultérieures du tourelleau restent à identifier.",
+      "Géométrie secondaire estimée. Aucun plan coté consulté pour les sièges, les axes de rotation et les volumes intérieurs."
+    ],
+    "layout": "cast-turret",
+    "geometry": {
+      "wheels": 6,
+      "radius": 0.334,
+      "trackWidth": 0.71,
+      "turretWidth": 2.99,
+      "turretLength": 3.86,
+      "gunLength": 3.06,
+      "gunRadius": 0.091,
+      "hullHeight": 1.658,
+      "turretHeight": 1.105,
+      "gunHeight": 2,
+      "turretOffset": 0.265
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "m60a1",
+    "name": "M60A1",
+    "country": "États-Unis",
+    "year": 1962,
+    "era": "1947–1991",
+    "dimensions": {
+      "lengthHull": 6.947,
+      "width": 3.632,
+      "height": 3.256,
+      "lengthOverall": 9.447
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "center",
+        "xyz": null
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "left",
+        "xyz": null
+      }
+    ],
+    "massTonnes": 47.6,
+    "sources": [
+      {
+        "url": "http://afvdb.50megs.com/usa/m60.html",
+        "title": "105mm Gun Tank M60",
+        "publisher": "American Fighting Vehicle Database",
+        "accessed": "2027-01-01",
+        "note": "Rubriques M60A1. Première réception en octobre 1962, équipage, masse, largeur aux chenilles et hauteur au périscope. Longueur calculée avec les valeurs métriques de la fiche, 6,947 + 2,50 m."
+      },
+      {
+        "url": "https://weaponsystems.net/system/1196-M60%20Patton",
+        "title": "M60 Patton",
+        "publisher": "WeaponSystems.net",
+        "accessed": "2027-01-01",
+        "note": "Tourelle allongée et tourelleau. Tableau A1 arrondi à 6,95 et 9,45 m."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/M60_tank",
+        "title": "M60 tank",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Évolution de la série M60A1.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/69/M60A1_tank_of_the_US_Army_in_1975.jpg/250px-M60A1_tank_of_the_US_Army_in_1975.jpg",
+        "photoNote": "M60A1 de l’armée américaine à l’exercice en 1975. Vérifier la licence de la photographie avant toute réutilisation."
+      }
+    ],
+    "exteriorNotes": [
+      "Glacis rectiligne et tourelle à pointe allongée, distincte du M60 initial.",
+      "Haut tourelleau décalé à droite et six galets par flanc."
+    ],
+    "interiorNotes": [
+      "Poste de conduite dans l’axe de la caisse.",
+      "Trois places en tourelle. À droite, le tireur se place devant le chef. Le chargeur est à gauche en retrait."
+    ],
+    "unknowns": [
+      "Le dépassement avant métrique de la fiche est arrondi. La hauteur de 3,21 m au tourelleau chez WeaponSystems diffère du repère au périscope retenu ici.",
+      "Géométrie secondaire estimée. Aucun plan coté consulté pour les sièges, les axes de rotation et les volumes intérieurs."
+    ],
+    "layout": "cast-turret",
+    "geometry": {
+      "wheels": 6,
+      "radius": 0.337,
+      "trackWidth": 0.71,
+      "turretWidth": 3.045,
+      "turretLength": 4.07,
+      "gunLength": 3.72,
+      "gunRadius": 0.093,
+      "hullHeight": 1.69,
+      "turretHeight": 1.117,
+      "gunHeight": 2.09,
+      "turretOffset": 0.22
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "t54-1951",
+    "name": "T-54 modèle 1951 · T-54-3",
+    "country": "URSS",
+    "year": 1951,
+    "era": "1947–1991",
+    "dimensions": {
+      "lengthHull": 6.04,
+      "width": 3.27,
+      "height": 2.4,
+      "lengthOverall": 9
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "left",
+        "xyz": null
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "left",
+        "xyz": null
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "left",
+        "xyz": null
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      }
+    ],
+    "massTonnes": 36,
+    "sources": [
+      {
+        "url": "https://weaponsystems.net/system/629-T-54",
+        "title": "T-54",
+        "publisher": "WeaponSystems.net",
+        "accessed": "2027-01-01",
+        "note": "Tableau T-54-3, désigné modèle 1952 par cette source. Masse en ordre de marche, longueurs, largeur et hauteur au tourelleau."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/T-54/T-55_operators_and_variants",
+        "title": "T-54/T-55 operators and variants",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "La nomenclature associe le T-54-3 au modèle 1951 et indique une production soviétique à partir de 1952.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/Parola_Armoured_Vehicle_Museum_Hattula_Finland_Hall2.jpg/330px-Parola_Armoured_Vehicle_Museum_Hattula_Finland_Hall2.jpg",
+        "photoNote": "T-54-3 du musée de Parola en Finlande. Vérifier la licence de la photographie avant toute réutilisation."
+      },
+      {
+        "url": "https://tank-afv.com/coldwar/ussr/T-54.php",
+        "title": "Soviet T-54 Main Battle Tank (1949)",
+        "publisher": "Tank AFV",
+        "accessed": "2027-01-01",
+        "note": "Identification visuelle de la tourelle définitive du modèle 1951."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/T-54/T-55",
+        "title": "T-54/T-55",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Disposition commune aux T-54 et T-55. Le tireur précède le chef à gauche."
+      }
+    ],
+    "exteriorNotes": [
+      "Tourelle en dôme sans retour inférieur en saillie à l’arrière. Capot du ventilateur visible sur le toit.",
+      "Cinq grands galets par côté. Espacement marqué entre le premier et le deuxième."
+    ],
+    "interiorNotes": [
+      "Conducteur à gauche dans la caisse. Compartiment moteur à l’arrière.",
+      "Le tireur et le chef se suivent à gauche dans la tourelle. Le chargeur occupe la droite."
+    ],
+    "unknowns": [
+      "1951 désigne le modèle. Le tableau de série commence en 1952. La hauteur hors accessoires de toit est de 2,40 m, contre 2,75 m hors tout dans la même source.",
+      "Géométrie secondaire estimée. Aucun plan coté consulté pour les sièges, les axes de rotation et les volumes intérieurs."
+    ],
+    "layout": "cast-turret",
+    "geometry": {
+      "wheels": 5,
+      "radius": 0.405,
+      "trackWidth": 0.58,
+      "turretWidth": 2.72,
+      "turretLength": 3.007,
+      "gunLength": 4.235,
+      "gunRadius": 0.086,
+      "hullHeight": 1.35,
+      "turretHeight": 0.833,
+      "gunHeight": 1.72,
+      "turretOffset": 0.24
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "t55a",
+    "name": "T-55A",
+    "country": "URSS",
+    "year": 1961,
+    "era": "1947–1991",
+    "dimensions": {
+      "lengthHull": 6.2,
+      "width": 3.27,
+      "height": 2.35,
+      "lengthOverall": 9
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "left",
+        "xyz": null
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "left",
+        "xyz": null
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "left",
+        "xyz": null
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      }
+    ],
+    "massTonnes": 36,
+    "sources": [
+      {
+        "url": "https://weaponsystems.net/system/630-T-55",
+        "title": "T-55",
+        "publisher": "WeaponSystems.net",
+        "accessed": "2027-01-01",
+        "note": "Tableau T-55A. Masse en ordre de marche, gabarit et hauteur au tourelleau."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/T-54/T-55",
+        "title": "T-54/T-55",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Disposition commune aux T-54 et T-55. Le tireur précède le chef à gauche. Introduction du T-55A datée de 1961 et différence de ventilation par rapport au T-54.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/60/T-55_4.jpg/330px-T-55_4.jpg",
+        "photoNote": "Vue de la famille T-55. Équipement de toit à contrôler. Vérifier la licence de la photographie avant toute réutilisation."
+      }
+    ],
+    "exteriorNotes": [
+      "Dôme bas avec embase de tourelleau épaissie. Absence du capot de ventilateur caractéristique du T-54.",
+      "Cinq grands galets et décrochement entre les deux premiers."
+    ],
+    "interiorNotes": [
+      "Poste de conduite avant gauche. Le compartiment de combat dispose d’un plancher de tourelle.",
+      "Chef en arrière du tireur à gauche. Chargeur à droite. Le revêtement intérieur modifie les volumes disponibles."
+    ],
+    "unknowns": [
+      "Les séries soviétiques et les fabrications sous licence diffèrent. 2,35 m désigne le sommet du tourelleau, la fiche donne 2,70 m avec les accessoires.",
+      "Géométrie secondaire estimée. Aucun plan coté consulté pour les sièges, les axes de rotation et les volumes intérieurs."
+    ],
+    "layout": "cast-turret",
+    "geometry": {
+      "wheels": 5,
+      "radius": 0.405,
+      "trackWidth": 0.58,
+      "turretWidth": 2.78,
+      "turretLength": 3.06,
+      "gunLength": 4.141,
+      "gunRadius": 0.088,
+      "hullHeight": 1.345,
+      "turretHeight": 0.805,
+      "gunHeight": 1.72,
+      "turretOffset": 0.228
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "t62-1972",
+    "name": "T-62 modèle 1972",
+    "country": "URSS",
+    "year": 1972,
+    "era": "1947–1991",
+    "dimensions": {
+      "lengthHull": 6.63,
+      "width": 3.3,
+      "height": 2.4,
+      "lengthOverall": 9.34
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "left",
+        "xyz": null
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "left",
+        "xyz": null
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "left",
+        "xyz": null
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      }
+    ],
+    "massTonnes": 38,
+    "sources": [
+      {
+        "url": "https://fr.wikipedia.org/wiki/T-62",
+        "title": "T-62",
+        "publisher": "Wikipédia (fr)",
+        "accessed": "2027-01-01",
+        "note": "Masse spécifique de 38 t pour le modèle 1972 et description de la nouvelle trappe du chargeur. Dimensions de famille arrondies au centimètre dans le catalogue."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/T-62",
+        "title": "T-62",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Dimensions et masse génériques du T-62. Longueur hors tout mesurée tube vers l’avant.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/db/ParkPatriot2015part10-12.jpg/330px-ParkPatriot2015part10-12.jpg",
+        "photoNote": "T-62 exposé au parc Patriot. Sous-variante à vérifier. Vérifier la licence de la photographie avant toute réutilisation."
+      },
+      {
+        "url": "https://weaponsystems.net/system/633-T-62",
+        "title": "T-62",
+        "publisher": "WeaponSystems.net",
+        "accessed": "2027-01-01",
+        "note": "La fiche identifie les nouvelles chenilles du modèle 1972. Seul son tableau de 1967 fournit des dimensions."
+      },
+      {
+        "url": "https://www.inetres.com/gp/military/cv/tank/T-62.html",
+        "title": "T-62 Main Battle Tank",
+        "publisher": "Gary’s Combat Vehicle Reference Guide",
+        "accessed": "2027-01-01",
+        "note": "Position du conducteur, du chef et du volet du chargeur. Le tableau de dimensions du T-62M modernisé a été écarté."
+      }
+    ],
+    "exteriorNotes": [
+      "Tourelle basse élargie et caisse plus longue que celle du T-55.",
+      "Cinq galets par côté avec intervalles accrus vers l’arrière. La série 1972 reçoit des chenilles révisées et un affût de toit."
+    ],
+    "interiorNotes": [
+      "Conducteur à l’avant gauche, moteur à l’arrière.",
+      "Chef à gauche, chargeur à droite. Le tireur est représenté en avant du chef par analogie avec le T-55."
+    ],
+    "unknowns": [
+      "Les cotes de famille concordent avec celles du modèle 1967. La hauteur incluant le nouvel affût de toit du modèle 1972 reste à déterminer.",
+      "Géométrie secondaire estimée. Aucun plan coté consulté pour les sièges, les axes de rotation et les volumes intérieurs."
+    ],
+    "layout": "cast-turret",
+    "geometry": {
+      "wheels": 5,
+      "radius": 0.405,
+      "trackWidth": 0.58,
+      "turretWidth": 2.918,
+      "turretLength": 3.254,
+      "gunLength": 4.253,
+      "gunRadius": 0.093,
+      "hullHeight": 1.372,
+      "turretHeight": 0.835,
+      "gunHeight": 1.772,
+      "turretOffset": 0.146
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "t72m1",
+    "name": "T-72M1",
+    "country": "URSS",
+    "year": 1982,
+    "era": "1947–1991",
+    "dimensions": {
+      "lengthHull": 6.86,
+      "width": 3.6,
+      "height": 2.19,
+      "lengthOverall": 9.53
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "center",
+        "xyz": null
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "left",
+        "xyz": null
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      }
+    ],
+    "massTonnes": 41.5,
+    "sources": [
+      {
+        "url": "https://weaponsystems.net/system/1407-T-72M",
+        "title": "T-72M",
+        "publisher": "WeaponSystems.net",
+        "accessed": "2027-01-01",
+        "note": "Tableau export T-72M1 de 1982. Masse, largeur avec jupes, dimensions et chargeur automatique à carrousel."
+      },
+      {
+        "url": "https://www.inetres.com/gp/military/cv/tank/T-72.html",
+        "title": "T-72 Main Battle Tank",
+        "publisher": "Gary’s Combat Vehicle Reference Guide",
+        "accessed": "2027-01-01",
+        "note": "Disposition du chef et du tireur. Cette fiche donne une longueur de caisse de 6,95 m et une hauteur de 2,23 m."
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Category:T-72M1",
+        "title": "Category:T-72M1",
+        "publisher": "Wikimedia Commons",
+        "accessed": "2027-01-01",
+        "note": "Repère photographique du modèle export.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/T-72M1_in_Pie%C5%A1%C5%A5any_v2.jpg/120px-T-72M1_in_Pie%C5%A1%C5%A5any_v2.jpg",
+        "photoNote": "T-72M1 de Piešťany, vue d’un exemplaire conservé. Vérifier la licence de la photographie avant toute réutilisation."
+      }
+    ],
+    "exteriorNotes": [
+      "Six galets par côté, jupes latérales et tourelle basse aux joues arrondies.",
+      "Glacis doublé sur cette variante export. Les accessoires de caisse varient selon le constructeur."
+    ],
+    "interiorNotes": [
+      "Conducteur au centre à l’avant. À droite de la tourelle se trouve le chef et à gauche le tireur.",
+      "Carrousel de chargement automatique sous la tourelle. Aucun quatrième poste de chargeur."
+    ],
+    "unknowns": [
+      "Le repère supérieur de la hauteur de 2,19 m n’est pas précisé. Écart de 9 cm entre les longueurs de caisse publiées. Implantation du carrousel et centrage du pilote non cotés.",
+      "Géométrie secondaire estimée. Aucun plan coté consulté pour les sièges, les axes de rotation et les volumes intérieurs."
+    ],
+    "layout": "cast-turret",
+    "geometry": {
+      "wheels": 6,
+      "radius": 0.375,
+      "trackWidth": 0.58,
+      "turretWidth": 3.095,
+      "turretLength": 3.509,
+      "gunLength": 4.181,
+      "gunRadius": 0.107,
+      "hullHeight": 1.282,
+      "turretHeight": 0.728,
+      "gunHeight": 1.625,
+      "turretOffset": 0.161
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "amx13-75",
+    "name": "AMX-13/75 modèle 1951 · FL 10",
+    "country": "France",
+    "year": 1951,
+    "era": "1947–1991",
+    "dimensions": {
+      "lengthHull": 4.88,
+      "width": 2.5,
+      "height": 2.3,
+      "lengthOverall": 6.36
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "left",
+        "xyz": null
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "left",
+        "xyz": null
+      }
+    ],
+    "massTonnes": 14.8,
+    "sources": [
+      {
+        "url": "https://weaponsystems.net/system/1200-AMX-13/75",
+        "title": "AMX-13/75",
+        "publisher": "WeaponSystems.net",
+        "accessed": "2027-01-01",
+        "note": "Fiche AMX-13/75. Longueurs, largeur, masse et hauteur au volet du chef. Position arrière du compartiment de combat."
+      },
+      {
+        "url": "https://tank-afv.com/coldwar/France/AMX-13.php",
+        "title": "French Light Tank AMX-13",
+        "publisher": "Tank AFV",
+        "accessed": "2027-01-01",
+        "note": "Version FL 10 modèle 1951, emplacement des postes et mécanisme de chargement automatique à barillets."
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Category:AMX-13/75",
+        "title": "Category:AMX-13/75",
+        "publisher": "Wikimedia Commons",
+        "accessed": "2027-01-01",
+        "note": "Repère photographique pour la silhouette.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/Amx13_75_15.jpg/120px-Amx13_75_15.jpg",
+        "photoNote": "AMX-13/75. Le numéro de série du train de roulement reste à contrôler. Vérifier la licence de la photographie avant toute réutilisation."
+      },
+      {
+        "url": "https://fr.wikipedia.org/wiki/AMX-13",
+        "title": "AMX-13",
+        "publisher": "Wikipédia (fr)",
+        "accessed": "2027-01-01",
+        "note": "Le tableau de famille confirme les longueurs et la hauteur. Il donne 14,8 t en ordre de combat et 2,51 m de largeur."
+      }
+    ],
+    "exteriorNotes": [
+      "Tourelle FL 10 reculée, en deux parties. La partie supérieure oscille par rapport à l’embase.",
+      "Caisse courte à cinq galets de chaque côté et longue nuque de tourelle."
+    ],
+    "interiorNotes": [
+      "Conducteur à l’avant gauche et moteur à l’avant droit. Chef à gauche et tireur à droite en tourelle.",
+      "Chargement automatique à barillets en nuque de tourelle. Trois postes occupés."
+    ],
+    "unknowns": [
+      "La largeur est arrondie au décimètre dans la fiche de la variante. Les premiers lots diffèrent par les rouleaux supérieurs et les rangements. Articulation et barillets à relever.",
+      "Géométrie secondaire estimée. Aucun plan coté consulté pour les sièges, les axes de rotation et les volumes intérieurs."
+    ],
+    "layout": "oscillating",
+    "geometry": {
+      "wheels": 5,
+      "radius": 0.262,
+      "trackWidth": 0.315,
+      "turretWidth": 1.855,
+      "turretLength": 2.465,
+      "gunLength": 3.455,
+      "gunRadius": 0.066,
+      "hullHeight": 1.288,
+      "turretHeight": 0.857,
+      "gunHeight": 1.736,
+      "turretOffset": -0.767
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "amx30b2",
+    "name": "AMX-30 B2",
+    "country": "France",
+    "year": 1982,
+    "era": "1947–1991",
+    "dimensions": {
+      "lengthHull": 6.59,
+      "width": 3.1,
+      "height": 2.5,
+      "lengthOverall": 9.48
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "left",
+        "xyz": null
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "right",
+        "xyz": null
+      },
+      {
+        "role": "loader",
+        "label": "Radio-chargeur",
+        "compartment": "turret",
+        "side": "left",
+        "xyz": null
+      }
+    ],
+    "massTonnes": 37.7,
+    "sources": [
+      {
+        "url": "https://fr.wikipedia.org/wiki/AMX-30",
+        "title": "AMX-30",
+        "publisher": "Wikipédia (fr)",
+        "accessed": "2027-01-01",
+        "note": "Premières livraisons en janvier 1982. Masse du B2 standard, implantations, dimensions de caisse et hauteur de famille.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/Amx30_025.jpg/330px-Amx30_025.jpg",
+        "photoNote": "Vue de la famille AMX-30. Configuration du B2 à confirmer. Vérifier la licence de la photographie avant toute réutilisation."
+      },
+      {
+        "url": "https://www.inetres.com/gp/military/cv/tank/AMX-30.html",
+        "title": "AMX-30 Main Battle Tank",
+        "publisher": "Gary’s Combat Vehicle Reference Guide",
+        "accessed": "2027-01-01",
+        "note": "Cotes de famille. Longueur hors tout de 9,48 m et longueur de caisse de 6,59 m. La fiche distingue sommet de tourelle et sommet des équipements."
+      }
+    ],
+    "exteriorNotes": [
+      "Cinq grands galets, glacis incliné et tourelle moulée allongée.",
+      "Tourelleau surélevé à droite. Le B2 retenu ici précède le montage des briques du Brennus."
+    ],
+    "interiorNotes": [
+      "Pilote à gauche en avant de la tourelle. Moteur à l’arrière.",
+      "Chef et tireur à droite. Le membre d’équipage de gauche est aussi opérateur radio."
+    ],
+    "unknowns": [
+      "Le gabarit est celui de la famille AMX-30. La hauteur retenue de 2,50 m n’a pas de repère précisé. Une seconde fiche cite 2,29 m au toit de tourelle et 2,86 m hors tout.",
+      "Géométrie secondaire estimée. Aucun plan coté consulté pour les sièges, les axes de rotation et les volumes intérieurs."
+    ],
+    "layout": "cast-turret",
+    "geometry": {
+      "wheels": 5,
+      "radius": 0.346,
+      "trackWidth": 0.57,
+      "turretWidth": 2.633,
+      "turretLength": 3.503,
+      "gunLength": 4.194,
+      "gunRadius": 0.094,
+      "hullHeight": 1.409,
+      "turretHeight": 0.839,
+      "gunHeight": 1.761,
+      "turretOffset": 0.24
+    },
+    "geometryStatus": "estimated"
+  }
+]

@@ -1,0 +1,55 @@
+IRON CREW 0.2 — Matières et feuillage
+
+Les cartes de couleur et de normales OpenGL de src/textures sont des
+adaptations WebP des textures 1K de Poly Haven disponibles sous CC0.
+La texture de feuillage utilise la couleur et le masque alpha du feuillage
+de Jacaranda Tree. Son maillage n’est pas repris.
+
+Licence et conditions
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+soil, soil-normal — Rob Tuytel
+https://polyhaven.com/a/brown_mud_dry
+
+steel, steel-normal — Rob Tuytel
+https://polyhaven.com/a/green_metal_rust
+
+leather, leather-normal — Rob Tuytel
+https://polyhaven.com/a/fabric_leather_01
+
+meadow, meadow-normal — Charlotte Baglioni
+https://polyhaven.com/a/grass_ground
+
+tiles, tiles-normal — Amal Kumar
+https://polyhaven.com/a/clay_roof_tiles
+
+concrete, concrete-normal — Dimitrios Savva
+https://polyhaven.com/a/hangar_concrete_floor
+
+foliage — Rico Cilliers avec les conseils de Rob Tuytel
+https://polyhaven.com/a/jacaranda_tree
+
+IRON CREW 0.5 — Équipage du Bélier
+
+Têtes et expressions, yeux, sourcils, peaux et combinaison dérivés des
+données graphiques CC0 1.0 de MakeHuman. Auteurs crédités dans les données
+sources, dont Data Collection AB, Joel Palmius et Jonas Hauquier.
+https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/license.txt
+https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Les portraits sont rendus depuis les maillages du jeu. Périmètre des
+modifications et références des fichiers dans docs/EQUIPAGE.md.
+
+0.6 — src/textures/orne.webp, cimes.webp, delta.webp
+Vues du moteur d’IRON CREW en mode Cinéma, prises dans les décors de cette version.
+Les trois vues emploient les matériaux de terrain et de bâtiment crédités ici.
+
+IRON CREW 0.12 — Interphone
+src/crew/pisteur.mp3 contient 22 répliques françaises originales synthétisées
+hors ligne avec Piper, voix fr_FR-gilles-medium. Phrases et index temporel
+dans src/scout-voice.js. Débit adapté, égalisation et compression mono.
+La fiche du modèle indique CSS10 French sous CC0, lectures de Gilles G. Le Blanc.
+https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/gilles/medium/MODEL_CARD
+Aucun modèle vocal ni extrait des enregistrements sources n’est distribué.

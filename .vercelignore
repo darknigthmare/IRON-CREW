@@ -1,0 +1,13 @@
+.agents/
+.claude/
+.github/
+skills/
+build/
+dist/
+node_modules/
+tests/
+docs/images/
+scripts/vehicles/
+.env*
+**/*.blend*
+*.log

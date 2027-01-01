@@ -1,0 +1,2198 @@
+[
+  {
+    "id": "renault-ft",
+    "name": "Renault FT canon · 37 mm SA 18",
+    "country": "France",
+    "year": 1918,
+    "era": "1914–1918",
+    "dimensions": {
+      "lengthHull": 4.1,
+      "width": 1.74,
+      "height": 2.14,
+      "lengthOverall": 5.0
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "center"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char, tireur et chargeur",
+        "compartment": "turret",
+        "side": "center"
+      }
+    ],
+    "massTonnes": 6.7,
+    "sources": [
+      {
+        "url": "https://tankmuseum.org/tank-nuts/tank-collection/renault-ft-17",
+        "title": "Renault FT",
+        "publisher": "The Tank Museum, Bovington",
+        "accessed": "2027-01-01",
+        "note": "Disposition des compartiments et équipage de deux. Le véhicule exposé est armé d’une mitrailleuse."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Renault_FT",
+        "title": "Renault FT",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Dimensions avec et sans queue, masse indicative, canon Puteaux et variantes de tourelle.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/FT_17.jpg/330px-FT_17.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      },
+      {
+        "url": "https://archive.org/details/manuel-pratique-du-char-renault-goutay/page/n8/mode/2up",
+        "title": "Manuel pratique du char Renault, Goutay, pages 7–8",
+        "publisher": "Manuel ancien numérisé, exemplaire BnF via Internet Archive",
+        "accessed": "2027-01-01",
+        "note": "Source primaire consultée. Version canon 37 mm 6,7 t, voie 1,40 m, empattement 2,80 m, patin 0,340 m, dessous de caisse 0,500 m. Ne cote pas les sièges."
+      }
+    ],
+    "exteriorNotes": [
+      "Queue de franchissement incurvée à l’arrière et grande roue tendeuse avant.",
+      "Tourelle monoplace rotative avec canon court de 37 mm. Tourelle conique de type Girod retenue pour la représentation."
+    ],
+    "interiorNotes": [
+      "Conducteur dans l’axe à l’avant, sous un volet relevable.",
+      "Chef seul dans la tourelle, groupe motopropulseur à l’arrière.",
+      "Le manuel de Goutay décrit un coussin cuir, un dossier en sangle de toile et un faux plancher en tôle striée pour le conducteur. Dimensions des éléments non données."
+    ],
+    "unknowns": [
+      "La longueur hors tout inclut la queue et ne mesure pas un dépassement de canon.",
+      "Masse commune à la famille FT. La tourelle Girod est un choix de représentation, sans certification d’un numéro de série.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés.",
+      "Les caractéristiques du manuel ne valident pas la forme des pièces secondaires. Le calage de l’enveloppe extérieure peut modifier les petites cotes locales, à contrôler sur relevé."
+    ],
+    "layout": "ft",
+    "geometry": {
+      "wheels": 9,
+      "radius": 0.109,
+      "trackWidth": 0.34,
+      "turretWidth": 1.09,
+      "turretLength": 1.14,
+      "gunLength": 0.42,
+      "gunRadius": 0.055,
+      "hullHeight": 1.35,
+      "turretHeight": 0.67,
+      "gunHeight": 1.69,
+      "turretOffset": 0.43
+    },
+    "geometryStatus": "estimated",
+    "measuredFeatures": {
+      "trackGauge": 1.4,
+      "idlerSprocketWheelbase": 2.8,
+      "trackWidth": 0.34,
+      "hullClearance": 0.5,
+      "trackLinksPerSide": 32,
+      "upperRollersPerSide": 6,
+      "sprocketTeeth": 15
+    }
+  },
+  {
+    "id": "mark-iv-male",
+    "name": "Mark IV Male",
+    "country": "Royaume-Uni",
+    "year": 1917,
+    "era": "1914–1918",
+    "dimensions": {
+      "lengthHull": 8.05,
+      "width": 4.11,
+      "height": 2.46,
+      "lengthOverall": 8.05
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "cab",
+        "side": "right"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char, aide à la direction",
+        "compartment": "cab",
+        "side": "left"
+      },
+      {
+        "role": "gunner-l",
+        "label": "Tireur du canon gauche",
+        "compartment": "sponson",
+        "side": "left"
+      },
+      {
+        "role": "loader-l",
+        "label": "Servant du canon gauche",
+        "compartment": "sponson",
+        "side": "left"
+      },
+      {
+        "role": "gearsman-l",
+        "label": "Aide à la transmission, côté gauche",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "gunner-r",
+        "label": "Tireur du canon droit",
+        "compartment": "sponson",
+        "side": "right"
+      },
+      {
+        "role": "loader-r",
+        "label": "Servant du canon droit",
+        "compartment": "sponson",
+        "side": "right"
+      },
+      {
+        "role": "gearsman-r",
+        "label": "Aide à la transmission, côté droit",
+        "compartment": "hull",
+        "side": "right"
+      }
+    ],
+    "massTonnes": 28.4,
+    "sources": [
+      {
+        "url": "https://tankmuseum.org/tank_collection/mark-iv",
+        "title": "Mark IV",
+        "publisher": "The Tank Museum, Bovington",
+        "accessed": "2027-01-01",
+        "note": "Version Male, armement latéral, effectif et masse britannique de 28 long tons."
+      },
+      {
+        "url": "https://de.wikipedia.org/wiki/Mark_IV_(Panzer)",
+        "title": "Mark IV (Panzer)",
+        "publisher": "Wikipédia (de)",
+        "accessed": "2027-01-01",
+        "note": "Gabarit du modèle court, largeur de la version Male."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Mark_IV_tank",
+        "title": "Mark IV tank",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Description et illustration. Masse en tonnes métriques et équipements extérieurs.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/MarkIVTankWithUnditchingBeam1917.jpg/330px-MarkIVTankWithUnditchingBeam1917.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Mark_V_tank",
+        "title": "Mark V tank",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Ancienne répartition des fonctions de conduite avant adoption de la transmission Wilson.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/British_Mark_V_%28male%29_tank.jpg/330px-British_Mark_V_%28male%29_tank.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      },
+      {
+        "url": "https://archive.org/download/tanksingreatwar00john/tanksingreatwar00john.pdf",
+        "title": "Tanks in the Great War, J. F. C. Fuller, 1920, p. 38–41",
+        "publisher": "Ouvrage ancien numérisé via Internet Archive",
+        "accessed": "2027-01-01",
+        "note": "Source primaire historique. 26 pieds 5 pouces de long, 13 pieds 6 pouces de large, 8 pieds 2 pouces de haut. Valeurs légèrement différentes des tables modernes retenues. Chenilles de 90 patins."
+      }
+    ],
+    "exteriorNotes": [
+      "Chenilles enveloppantes en losange. Deux encorbellements latéraux portant chacun un canon de 6 livres.",
+      "Cabine de conduite à l’avant. Poutre de désembourbage sur rails de toit selon équipement."
+    ],
+    "interiorNotes": [
+      "Moteur central entre les deux groupes de servants.",
+      "La conduite est répartie entre le conducteur, le chef et les deux aides de transmission."
+    ],
+    "unknowns": [
+      "Longueur de l’enveloppe chenillée reportée pour les deux longueurs, sans dépassement longitudinal supposé des canons latéraux.",
+      "Affectation et latéralité individuelles proposées. Les hommes pouvaient changer de fonction.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés.",
+      "Fuller 1920 donne 8,052 × 4,115 × 2,489 m après conversion des cotes impériales. Les dimensions retenues suivent les tables métriques déjà citées, cet écart demande un arbitrage sur exemplaire."
+    ],
+    "layout": "rhomboid",
+    "geometry": {
+      "wheels": 26,
+      "radius": 0.096,
+      "trackWidth": 0.52,
+      "turretWidth": 0,
+      "turretLength": 0,
+      "gunLength": 0.61,
+      "gunRadius": 0.077,
+      "hullHeight": 2.32,
+      "turretHeight": 0,
+      "gunHeight": 1.34,
+      "turretOffset": 0.12
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "mark-v-male",
+    "name": "Mark V Male",
+    "country": "Royaume-Uni",
+    "year": 1918,
+    "era": "1914–1918",
+    "dimensions": {
+      "lengthHull": 8.05,
+      "width": 4.11,
+      "height": 2.64,
+      "lengthOverall": 8.05
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "cab",
+        "side": "right"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char, cabine arrière",
+        "compartment": "cab",
+        "side": "center"
+      },
+      {
+        "role": "gunner-l",
+        "label": "Tireur du canon gauche",
+        "compartment": "sponson",
+        "side": "left"
+      },
+      {
+        "role": "loader-l",
+        "label": "Servant du canon gauche",
+        "compartment": "sponson",
+        "side": "left"
+      },
+      {
+        "role": "machinegunner-l",
+        "label": "Mitrailleur gauche",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "gunner-r",
+        "label": "Tireur du canon droit",
+        "compartment": "sponson",
+        "side": "right"
+      },
+      {
+        "role": "loader-r",
+        "label": "Servant du canon droit",
+        "compartment": "sponson",
+        "side": "right"
+      },
+      {
+        "role": "machinegunner-r",
+        "label": "Mitrailleur droit",
+        "compartment": "hull",
+        "side": "right"
+      }
+    ],
+    "massTonnes": 29.47,
+    "sources": [
+      {
+        "url": "https://tankmuseum.org/tank-nuts/tank-collection/mark-v",
+        "title": "Mark V",
+        "publisher": "The Tank Museum, Bovington",
+        "accessed": "2027-01-01",
+        "note": "Version Male, armement latéral, effectif et masse britannique de 29 long tons converties en tonnes métriques."
+      },
+      {
+        "url": "https://de.wikipedia.org/wiki/Mark_V_(Panzer)",
+        "title": "Mark V (Panzer)",
+        "publisher": "Wikipédia (de)",
+        "accessed": "2027-01-01",
+        "note": "Gabarit du modèle court, largeur de la version Male."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Mark_V_tank",
+        "title": "Mark V tank",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Description et illustration. Comparaison des postes de conduite des Mark IV et V.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/02/British_Mark_V_%28male%29_tank.jpg/330px-British_Mark_V_%28male%29_tank.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      }
+    ],
+    "exteriorNotes": [
+      "Chenilles enveloppantes en losange. Deux encorbellements latéraux portant chacun un canon de 6 livres.",
+      "Seconde cabine sur le toit à l’arrière, prises d’air latérales. Caisse courte, sans rallonge des versions étoilées."
+    ],
+    "interiorNotes": [
+      "Moteur central entre les deux groupes de servants.",
+      "Transmission Wilson pilotée par le seul conducteur. Chef de char placé ici dans la cabine de signalisation arrière."
+    ],
+    "unknowns": [
+      "Longueur de l’enveloppe chenillée reportée pour les deux longueurs, sans dépassement longitudinal supposé des canons latéraux.",
+      "Affectation et latéralité individuelles proposées. Les hommes pouvaient changer de fonction.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "rhomboid",
+    "geometry": {
+      "wheels": 26,
+      "radius": 0.096,
+      "trackWidth": 0.52,
+      "turretWidth": 0,
+      "turretLength": 0,
+      "gunLength": 0.61,
+      "gunRadius": 0.077,
+      "hullHeight": 2.32,
+      "turretHeight": 0,
+      "gunHeight": 1.34,
+      "turretOffset": 0.12
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "a7v",
+    "name": "Sturmpanzerwagen A7V · 57 mm",
+    "country": "Allemagne",
+    "year": 1918,
+    "era": "1914–1918",
+    "dimensions": {
+      "lengthHull": 7.34,
+      "width": 3.1,
+      "height": 3.3,
+      "lengthOverall": null
+    },
+    "crew": [
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "cab",
+        "side": null
+      },
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "cab",
+        "side": null
+      },
+      {
+        "role": "mechanic",
+        "label": "Mécanicien",
+        "compartment": "hull",
+        "side": "center"
+      },
+      {
+        "role": "signal",
+        "label": "Mécanicien et signaleur",
+        "compartment": "hull",
+        "side": "center"
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur du canon avant",
+        "compartment": "casemate",
+        "side": "center"
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur du canon avant",
+        "compartment": "casemate",
+        "side": "center"
+      },
+      {
+        "role": "gunner-6",
+        "label": "Mitrailleur avant gauche",
+        "compartment": "casemate",
+        "side": "left"
+      },
+      {
+        "role": "loader-7",
+        "label": "Pourvoyeur avant gauche",
+        "compartment": "casemate",
+        "side": "left"
+      },
+      {
+        "role": "gunner-8",
+        "label": "Mitrailleur avant droit",
+        "compartment": "casemate",
+        "side": "right"
+      },
+      {
+        "role": "loader-9",
+        "label": "Pourvoyeur avant droit",
+        "compartment": "casemate",
+        "side": "right"
+      },
+      {
+        "role": "gunner-10",
+        "label": "Mitrailleur flanc gauche",
+        "compartment": "casemate",
+        "side": "left"
+      },
+      {
+        "role": "loader-11",
+        "label": "Pourvoyeur flanc gauche",
+        "compartment": "casemate",
+        "side": "left"
+      },
+      {
+        "role": "gunner-12",
+        "label": "Mitrailleur flanc droit",
+        "compartment": "casemate",
+        "side": "right"
+      },
+      {
+        "role": "loader-13",
+        "label": "Pourvoyeur flanc droit",
+        "compartment": "casemate",
+        "side": "right"
+      },
+      {
+        "role": "gunner-14",
+        "label": "Mitrailleur arrière gauche",
+        "compartment": "casemate",
+        "side": "left"
+      },
+      {
+        "role": "loader-15",
+        "label": "Pourvoyeur arrière gauche",
+        "compartment": "casemate",
+        "side": "left"
+      },
+      {
+        "role": "gunner-16",
+        "label": "Mitrailleur arrière droit",
+        "compartment": "casemate",
+        "side": "right"
+      },
+      {
+        "role": "loader-17",
+        "label": "Pourvoyeur arrière droit",
+        "compartment": "casemate",
+        "side": "right"
+      }
+    ],
+    "massTonnes": 31.5,
+    "sources": [
+      {
+        "url": "https://tanks-encyclopedia.com/ww1/germany/sturmpanzerwagen-a7v",
+        "title": "Sturmpanzerwagen A7V",
+        "publisher": "Tank Encyclopedia",
+        "accessed": "2027-01-01",
+        "note": "Gabarit, moteurs et composition de l’équipage."
+      },
+      {
+        "url": "https://tankmuseum.org/tank-nuts/tank-collection/a7v-replica",
+        "title": "A7V Replica",
+        "publisher": "The Tank Museum, Bovington",
+        "accessed": "2027-01-01",
+        "note": "Réplique du musée, utilisée pour la disposition extérieure et l’effectif."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/A7V",
+        "title": "A7V",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Masse au combat indicative, galets doubles, dix-huit fonctions et variation des effectifs.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Mephisto_A7V_in_AWM_front_view.jpg/330px-Mephisto_A7V_in_AWM_front_view.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      }
+    ],
+    "exteriorNotes": [
+      "Grande caisse rivetée à pans coupés débordant les trains de roulement courts. Kiosque de conduite surélevé.",
+      "Canon avant et six emplacements de mitrailleuses, deux par flanc et deux à l’arrière."
+    ],
+    "interiorNotes": [
+      "Moteurs au centre du volume habité. Postes de commandement et de conduite surélevés.",
+      "Trois bogies par côté portant chacun cinq axes de galets doubles. Six binômes répartis sur le pourtour."
+    ],
+    "unknowns": [
+      "Longueur publiée sans précision de la position de la pièce. Dépassement du tube inconnu.",
+      "Dix-huit hommes retenus. Les effectifs embarqués et la construction variaient selon les exemplaires.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "a7v",
+    "geometry": {
+      "wheels": 15,
+      "radius": 0.125,
+      "trackWidth": 0.5,
+      "turretWidth": 0,
+      "turretLength": 0,
+      "gunLength": 0.51,
+      "gunRadius": 0.079,
+      "hullHeight": 2.72,
+      "turretHeight": 0,
+      "gunHeight": 1.64,
+      "turretOffset": 0
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "schneider-ca1",
+    "name": "Schneider CA1 · 75 mm Blockhaus",
+    "country": "France",
+    "year": 1917,
+    "era": "1914–1918",
+    "dimensions": {
+      "lengthHull": 6.32,
+      "width": 2.05,
+      "height": 2.3,
+      "lengthOverall": null
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Chef de char et conducteur",
+        "compartment": "hull",
+        "side": "center"
+      },
+      {
+        "role": "gunner",
+        "label": "Canonnier",
+        "compartment": "casemate",
+        "side": "center"
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur polyvalent",
+        "compartment": "casemate",
+        "side": null
+      },
+      {
+        "role": "machinegunner-l",
+        "label": "Mitrailleur gauche",
+        "compartment": "casemate",
+        "side": "left"
+      },
+      {
+        "role": "machinegunner-r",
+        "label": "Mitrailleur droit",
+        "compartment": "casemate",
+        "side": "right"
+      },
+      {
+        "role": "mechanic",
+        "label": "Mécanicien et pourvoyeur",
+        "compartment": "casemate",
+        "side": null
+      }
+    ],
+    "massTonnes": 13.6,
+    "sources": [
+      {
+        "url": "https://en.wikipedia.org/wiki/Schneider_CA1",
+        "title": "Schneider CA1",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Encombrement, masse, composition des six postes, détail des passages et implantation du moteur.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Schneider_CA1_%28M16%29_tank.jpg/330px-Schneider_CA1_%28M16%29_tank.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      },
+      {
+        "url": "https://fr.wikipedia.org/wiki/Schneider_CA1",
+        "title": "Char Schneider CA1",
+        "publisher": "Wikipédia (fr)",
+        "accessed": "2027-01-01",
+        "note": "Gabarit concordant, équipage de six mais répartition et masse différentes."
+      },
+      {
+        "url": "https://tanks-encyclopedia.com/ww2/kingdom-spain/carro-pesado-de-artilleria-m16-modelo-1916-schneider-ca-1-in-the-service-of-the-kingdom-of-spain-1919-1931/",
+        "title": "Carro Pesado de Artillería M16 (Schneider CA-1 in Spanish Service)",
+        "publisher": "Tank Encyclopedia",
+        "accessed": "2027-01-01",
+        "note": "Position de la pièce et comparaison avec les exemplaires espagnols modifiés."
+      }
+    ],
+    "exteriorNotes": [
+      "Étrave en pointe terminée par un éperon. Deux queues courtes de franchissement et porte arrière.",
+      "Canon court dans l’angle avant droit et mitrailleuses latérales. Pas de tourelle."
+    ],
+    "interiorNotes": [
+      "Le moteur est à gauche du conducteur. Aucun cloisonnement complet entre mécanique et équipage.",
+      "Le canonnier se place à gauche de la pièce derrière le conducteur, dans un passage étroit."
+    ],
+    "unknowns": [
+      "La longueur publiée ne sépare pas éperon, queues et caisse nue.",
+      "Attributions retenues d’après la description anglaise. La notice française sépare chef et pilote, et arrondit la masse à 14 tonnes.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "casemate",
+    "geometry": {
+      "wheels": 7,
+      "radius": 0.154,
+      "trackWidth": 0.36,
+      "turretWidth": 0,
+      "turretLength": 0,
+      "gunLength": 0.24,
+      "gunRadius": 0.079,
+      "hullHeight": 2.27,
+      "turretHeight": 0,
+      "gunHeight": 1.45,
+      "turretOffset": 0.07
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "saint-chamond",
+    "name": "Saint-Chamond M2 · 75 mm modèle 1897",
+    "country": "France",
+    "year": 1918,
+    "era": "1914–1918",
+    "dimensions": {
+      "lengthHull": 7.9,
+      "width": 2.7,
+      "height": 2.4,
+      "lengthOverall": 8.7
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Chef de char et conducteur",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "aimer",
+        "label": "Pointeur",
+        "compartment": "casemate",
+        "side": null
+      },
+      {
+        "role": "gunner",
+        "label": "Canonnier auxiliaire",
+        "compartment": "casemate",
+        "side": null
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur auxiliaire",
+        "compartment": "casemate",
+        "side": null
+      },
+      {
+        "role": "machinegunner-f",
+        "label": "Mitrailleur avant",
+        "compartment": "casemate",
+        "side": "right"
+      },
+      {
+        "role": "machinegunner-l",
+        "label": "Mitrailleur gauche",
+        "compartment": "casemate",
+        "side": "left"
+      },
+      {
+        "role": "machinegunner-r",
+        "label": "Mitrailleur droit",
+        "compartment": "casemate",
+        "side": "right"
+      },
+      {
+        "role": "machinegunner-b",
+        "label": "Mitrailleur arrière",
+        "compartment": "casemate",
+        "side": "center"
+      }
+    ],
+    "massTonnes": 24,
+    "sources": [
+      {
+        "url": "https://fr.wikipedia.org/wiki/Saint-Chamond_(char)",
+        "title": "Saint-Chamond (char)",
+        "publisher": "Wikipédia (fr)",
+        "accessed": "2027-01-01",
+        "note": "Désignation M2, toit à double pente, masse tardive et distinction des longueurs avec et sans canon."
+      },
+      {
+        "url": "https://tanks-encyclopedia.com/ww1/france/char-saint-chamond",
+        "title": "Char Saint-Chamond",
+        "publisher": "Tank Encyclopedia",
+        "accessed": "2027-01-01",
+        "note": "Évolution de la toiture, poste arrière, manuel à huit hommes, plans et photos intérieures. Donne aussi 7,91 et 8,83 m pour la conception initiale."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Saint-Chamond_(tank)",
+        "title": "Saint-Chamond (tank)",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Photographie et comparaison des effectifs annoncés.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/St._Chamond.jpg/250px-St._Chamond.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      }
+    ],
+    "exteriorNotes": [
+      "Longs porte-à-faux avant et arrière. Toit à deux pentes de la série tardive.",
+      "Canon dans l’axe avant, quatre postes de mitrailleuses, chenilles tardives à patins larges."
+    ],
+    "interiorNotes": [
+      "Casemate commune, commande avant et poste de marche arrière distinct. Moteur thermique et transmission électrique.",
+      "Répartition à huit hommes du manuel cité par Tank Encyclopedia, avec deux auxiliaires à fonctions multiples."
+    ],
+    "unknowns": [
+      "Certaines notices donnent neuf hommes. Pas de neuvième place présumée.",
+      "Le gabarit et la masse retenus suivent la notice française. Les premières séries et les équipements additionnels donnent d’autres mesures.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "casemate",
+    "geometry": {
+      "wheels": 8,
+      "radius": 0.161,
+      "trackWidth": 0.5,
+      "turretWidth": 0,
+      "turretLength": 0,
+      "gunLength": 0.83,
+      "gunRadius": 0.082,
+      "hullHeight": 2.23,
+      "turretHeight": 0,
+      "gunHeight": 1.42,
+      "turretOffset": 0
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "tiger-i",
+    "name": "Tiger I Ausf. E · tourelleau haut",
+    "country": "Allemagne",
+    "year": 1943,
+    "era": "1939–1945",
+    "dimensions": {
+      "lengthHull": 6.316,
+      "width": 3.56,
+      "height": 3.0,
+      "lengthOverall": 8.45
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "radio",
+        "label": "Radio et mitrailleur de caisse",
+        "compartment": "hull",
+        "side": "right"
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "left"
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "right"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "left"
+      }
+    ],
+    "massTonnes": 57,
+    "sources": [
+      {
+        "url": "https://tankmuseum.org/tank-nuts/tank-collection/tiger-i",
+        "title": "Tiger I",
+        "publisher": "The Tank Museum, Bovington",
+        "accessed": "2027-01-01",
+        "note": "Tiger 131, identification Ausf. E, masse, effectif et photographies."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Tiger_I",
+        "title": "Tiger I",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Caisse et longueur canon en avant, largeur, suspension et masse du E.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/ba/Bundesarchiv_Bild_101I-299-1805-16%2C_Nordfrankreich%2C_Panzer_VI_%28Tiger_I%29.2.jpg/330px-Bundesarchiv_Bild_101I-299-1805-16%2C_Nordfrankreich%2C_Panzer_VI_%28Tiger_I%29.2.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      },
+      {
+        "url": "https://de.wikipedia.org/wiki/Panzerkampfwagen_VI_Tiger",
+        "title": "Panzerkampfwagen VI Tiger",
+        "publisher": "Wikipédia (de)",
+        "accessed": "2027-01-01",
+        "note": "Emplacements dans la caisse et la tourelle, largeur des chenilles, distinction de hauteur selon le tourelleau."
+      },
+      {
+        "url": "https://www.onwar.com/wwii/tanks/germany/ge067tiger1.html",
+        "title": "PzKpfw VI Ausf. E, Tiger I",
+        "publisher": "OnWar.com",
+        "accessed": "2027-01-01",
+        "note": "Contrôle de la masse et du gabarit. Les cotes de largeur et hauteur diffèrent selon la configuration."
+      },
+      {
+        "url": "https://www.alanhamby.com/technical.shtml",
+        "title": "Tiger I Information Center · Technical specifications",
+        "publisher": "Alan Hamby, source secondaire",
+        "accessed": "2027-01-01",
+        "note": "Haut de caisse 1,78 m, axe de tir 2,195 m, garde au sol 470 mm et galets 800 × 75 mm, 96 maillons par côté et quatre groupes doubles et quatre triples. Relevés physiques indépendants encore requis."
+      },
+      {
+        "url": "https://ru.wikipedia.org/wiki/Тигр_(танк)",
+        "title": "Тигр · конструкция",
+        "publisher": "Wikipédia (ru), source secondaire",
+        "accessed": "2027-01-01",
+        "note": "Tourelle décalée de 165 mm vers arrière, chemin de roulement de 1 850 mm. Valeurs à corroborer par relevés."
+      },
+      {
+        "url": "https://ja.wikipedia.org/wiki/ティーガーI",
+        "title": "ティーガーI · 構造",
+        "publisher": "Wikipédia (ja), source secondaire",
+        "accessed": "2027-01-01",
+        "note": "Diamètre de chemin de roulement 1 850 mm, hauteur entre plancher et toit de tourelle 1,57 m, banquette de chargeur à droite. Coordonnées non cotées."
+      }
+    ],
+    "exteriorNotes": [
+      "Caisse large à flancs verticaux, tourelle à paroi arrière courbe et large masque transversal.",
+      "Huit axes de galets imbriqués par côté. Chenilles de combat et tourelleau cylindrique haut."
+    ],
+    "interiorNotes": [
+      "Conducteur côté gauche et opérateur radio côté droit, boîte de vitesses entre les deux.",
+      "Chef derrière le tireur à gauche de la pièce. Chargeur à droite, près de la trappe de flanc."
+    ],
+    "unknowns": [
+      "La notice allemande donne plusieurs largeurs dont 3,54 m. La valeur de 3,56 m provient de la fiche anglaise.",
+      "Les engins à tourelleau bas ont une hauteur différente. Aucun numéro de châssis attribué.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "box-turret",
+    "geometry": {
+      "wheels": 8,
+      "radius": 0.4,
+      "trackWidth": 0.72,
+      "turretWidth": 2.52,
+      "turretLength": 2.93,
+      "gunLength": 3.58,
+      "gunRadius": 0.116,
+      "hullHeight": 1.78,
+      "turretHeight": 0.944,
+      "gunHeight": 2.195,
+      "turretOffset": -0.165
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "tiger-ii",
+    "name": "Tiger II Ausf. B · tourelle de série",
+    "country": "Allemagne",
+    "year": 1944,
+    "era": "1939–1945",
+    "dimensions": {
+      "lengthHull": 7.38,
+      "width": 3.75,
+      "height": 3.09,
+      "lengthOverall": 10.29
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "radio",
+        "label": "Radio et mitrailleur de caisse",
+        "compartment": "hull",
+        "side": "right"
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "left"
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "right"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "left"
+      }
+    ],
+    "massTonnes": 69.8,
+    "sources": [
+      {
+        "url": "https://tankmuseum.org/tank_collection/tiger-ii",
+        "title": "Tiger II",
+        "publisher": "The Tank Museum, Bovington",
+        "accessed": "2027-01-01",
+        "note": "Exemplaire du musée, armement long, masse de série, nombre de postes."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Tiger_II",
+        "title": "Tiger II",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Table des dimensions et masses par tourelle, architecture et galets.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Bundesarchiv_Bild_101I-721-0398-21A%2C_Frankreich%2C_Panzer_VI_%28Tiger_II%2C_K%C3%B6nigstiger%29.jpg/330px-Bundesarchiv_Bild_101I-721-0398-21A%2C_Frankreich%2C_Panzer_VI_%28Tiger_II%2C_K%C3%B6nigstiger%29.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      },
+      {
+        "url": "https://de.wikipedia.org/wiki/Panzerkampfwagen_VI_Tiger_II",
+        "title": "Panzerkampfwagen VI Tiger II",
+        "publisher": "Wikipédia (de)",
+        "accessed": "2027-01-01",
+        "note": "Largeur avec bandes de combat, différence avec les chenilles de transport et variantes de tourelle."
+      },
+      {
+        "url": "https://www.onwar.com/wwii/tanks/germany/ge068tiger2.html",
+        "title": "PzKpfw VI Ausf. B, Tiger II",
+        "publisher": "OnWar.com",
+        "accessed": "2027-01-01",
+        "note": "Contrôle de la longueur et des bandes de combat de 80 cm."
+      }
+    ],
+    "exteriorNotes": [
+      "Glacis oblique, flancs supérieurs inclinés et nez de tourelle plat avec masque saillant.",
+      "Long tube de 8,8 cm, neuf axes de grands galets acier se chevauchant par flanc et chenilles larges."
+    ],
+    "interiorNotes": [
+      "Deux postes de caisse à l’avant et trois en tourelle. Tourelleau du chef côté gauche.",
+      "La partie arrière de la tourelle de série est prolongée pour le rangement."
+    ],
+    "unknowns": [
+      "Modèle de série uniquement. L’illustration d’archives peut montrer une tourelle initiale à front arrondi.",
+      "Écart de 1 cm entre notices sur la longueur totale. Implantation fine des rangements à relever.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "sloped-turret",
+    "geometry": {
+      "wheels": 9,
+      "radius": 0.4,
+      "trackWidth": 0.8,
+      "turretWidth": 2.75,
+      "turretLength": 3.62,
+      "gunLength": 4.87,
+      "gunRadius": 0.113,
+      "hullHeight": 1.855,
+      "turretHeight": 0.995,
+      "gunHeight": 2.39,
+      "turretOffset": 0.075
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "panther-g",
+    "name": "Panther Ausf. G · série 1944",
+    "country": "Allemagne",
+    "year": 1944,
+    "era": "1939–1945",
+    "dimensions": {
+      "lengthHull": 6.87,
+      "width": 3.42,
+      "height": 3.1,
+      "lengthOverall": 8.86
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "radio",
+        "label": "Radio et mitrailleur de caisse",
+        "compartment": "hull",
+        "side": "right"
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "left"
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "right"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "left"
+      }
+    ],
+    "massTonnes": 45.5,
+    "sources": [
+      {
+        "url": "https://tanks-encyclopedia.com/ww2/germany/panzer-v_panther.php",
+        "title": "Panzer V Panther Ausf.D, A, and G",
+        "publisher": "Tank Encyclopedia",
+        "accessed": "2027-01-01",
+        "note": "Table Panther Ausf.G, gabarit externe, masse, modifications de caisse et équipage."
+      },
+      {
+        "url": "https://ru.wikipedia.org/wiki/%D0%9F%D0%B0%D0%BD%D1%82%D0%B5%D1%80%D0%B0_(%D1%82%D0%B0%D0%BD%D0%BA)",
+        "title": "Пантера (танк)",
+        "publisher": "Wikipédia (ru)",
+        "accessed": "2027-01-01",
+        "note": "Longueur de caisse de la famille et patins de 660 mm."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Panther_tank",
+        "title": "Panther tank",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Production du G, galets, glacis et comparaison des gabarits généraux.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Bundesarchiv_Bild_183-H26258%2C_Panzer_V_%22Panther%22.jpg/330px-Bundesarchiv_Bild_183-H26258%2C_Panzer_V_%22Panther%22.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      },
+      {
+        "url": "https://tankmuseum.org/tank-nuts/tank-collection/panther",
+        "title": "Panther",
+        "publisher": "The Tank Museum, Bovington",
+        "accessed": "2027-01-01",
+        "note": "Référence photographique de la collection, équipage et canon."
+      },
+      {
+        "url": "https://www.onwar.com/wwii/tanks/germany/ge026pantherg.html",
+        "title": "PzKpfw V Ausf. G, Panther",
+        "publisher": "OnWar.com",
+        "accessed": "2027-01-01",
+        "note": "Début de production en mars 1944. Largeurs de 3,27 et 3,42 m selon les jupes. La longueur hors tout y est donnée à 8,66 m."
+      }
+    ],
+    "exteriorNotes": [
+      "Glacis sans volet frontal du conducteur, rotule de caisse à droite et flancs du modèle G.",
+      "Huit axes de galets imbriqués. Masque arrondi de début de série et canon long de 7,5 cm."
+    ],
+    "interiorNotes": [
+      "Conducteur à gauche et radio à droite dans le compartiment avant.",
+      "Tourelle à trois postes. Observation du conducteur par le toit, tourelleau côté gauche."
+    ],
+    "unknowns": [
+      "Les 6,87 m de caisse sont une cote de famille. La table Ausf. G est privilégiée pour les autres mesures.",
+      "Les notices donnent également 2,99 m de hauteur. Le point supérieur de mesure varie selon les accessoires.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "sloped-turret",
+    "geometry": {
+      "wheels": 8,
+      "radius": 0.43,
+      "trackWidth": 0.66,
+      "turretWidth": 2.21,
+      "turretLength": 2.86,
+      "gunLength": 4.02,
+      "gunRadius": 0.101,
+      "hullHeight": 1.81,
+      "turretHeight": 0.949,
+      "gunHeight": 2.22,
+      "turretOffset": 0.393
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "panzer-iii-j",
+    "name": "Panzer III Ausf. J · 5 cm KwK 39 L/60",
+    "country": "Allemagne",
+    "year": 1942,
+    "era": "1939–1945",
+    "dimensions": {
+      "lengthHull": 5.52,
+      "width": 2.95,
+      "height": 2.5,
+      "lengthOverall": 6.28
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "radio",
+        "label": "Radio et mitrailleur de caisse",
+        "compartment": "hull",
+        "side": "right"
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "left"
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "right"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "center"
+      }
+    ],
+    "massTonnes": 21.5,
+    "sources": [
+      {
+        "url": "https://ru.wikipedia.org/wiki/Pz.Kpfw._III",
+        "title": "Pz.Kpfw. III",
+        "publisher": "Wikipédia (ru)",
+        "accessed": "2027-01-01",
+        "note": "Table des variantes tardives, colonne J1. Paire 5,52 et 6,28 m interprétée comme caisse et longueur avec tube."
+      },
+      {
+        "url": "https://de.wikipedia.org/wiki/Panzerkampfwagen_III",
+        "title": "Panzerkampfwagen III",
+        "publisher": "Wikipédia (de)",
+        "accessed": "2027-01-01",
+        "note": "Train de roulement et largeur des chenilles. La table agrège les J, L et M."
+      },
+      {
+        "url": "https://fr.wikipedia.org/wiki/Panzerkampfwagen_III",
+        "title": "Panzerkampfwagen III",
+        "publisher": "Wikipédia (fr)",
+        "accessed": "2027-01-01",
+        "note": "Caisse, répartition de l’équipage et comparaison des variantes."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Panzer_III",
+        "title": "Panzer III",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Canon KwK 39 L/60 du J long et emploi en 1942. Illustration générique.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/PzKpfwIIIF.Saumur.000a1y8q.jpg/330px-PzKpfwIIIF.Saumur.000a1y8q.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      }
+    ],
+    "exteriorNotes": [
+      "Six galets de route par bord, barbotins avant et poulies de tension arrière.",
+      "Tourelle à pans, portes latérales et canon long de 5 cm sans frein de bouche."
+    ],
+    "interiorNotes": [
+      "Postes avant de part et d’autre de la transmission, conducteur à gauche et radio à droite.",
+      "Tireur et chargeur de part et d’autre du canon, chef en retrait sous le tourelleau."
+    ],
+    "unknowns": [
+      "Le J à canon long est également appelé J1. Le tableau spécifique J1 est préféré aux cotes groupées J, L et M.",
+      "Les sources donnent aussi 6,41 m avec tube, avec des écarts de masse et de hauteur.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "box-turret",
+    "geometry": {
+      "wheels": 6,
+      "radius": 0.26,
+      "trackWidth": 0.4,
+      "turretWidth": 1.85,
+      "turretLength": 2.12,
+      "gunLength": 2.39,
+      "gunRadius": 0.071,
+      "hullHeight": 1.51,
+      "turretHeight": 0.789,
+      "gunHeight": 1.84,
+      "turretOffset": 0.104
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "panzer-iv-h",
+    "name": "Panzer IV Ausf. H · 7,5 cm KwK 40 L/48",
+    "country": "Allemagne",
+    "year": 1943,
+    "era": "1939–1945",
+    "dimensions": {
+      "lengthHull": 5.92,
+      "width": 2.88,
+      "height": 2.68,
+      "lengthOverall": 7.02,
+      "widthWithSkirts": 3.33
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "radio",
+        "label": "Radio et mitrailleur de caisse",
+        "compartment": "hull",
+        "side": "right"
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "left"
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "right"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "center"
+      }
+    ],
+    "massTonnes": 25,
+    "sources": [
+      {
+        "url": "https://tanks-encyclopedia.com/ww2/nazi_germany/panzer_iv_ausf_h",
+        "title": "Panzerkampfwagen IV Ausf.H",
+        "publisher": "Tank Encyclopedia",
+        "accessed": "2027-01-01",
+        "note": "Article consacré au H, masse, gabarit, jupes, schémas et photographies."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Panzer_IV",
+        "title": "Panzer IV",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Longueur de caisse et longueur avec canon pour le H, répartition intérieure et bogies.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/Panzermuseum_Munster_2010_0128_b.jpg/330px-Panzermuseum_Munster_2010_0128_b.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      },
+      {
+        "url": "https://de.wikipedia.org/wiki/Panzerkampfwagen_IV",
+        "title": "Panzerkampfwagen IV",
+        "publisher": "Wikipédia (de)",
+        "accessed": "2027-01-01",
+        "note": "Comparaison des chenilles et données des versions tardives."
+      },
+      {
+        "url": "https://www.onwar.com/wwii/tanks/germany/ge047pz4h.html",
+        "title": "PzKpfw IV Ausf. H",
+        "publisher": "OnWar.com",
+        "accessed": "2027-01-01",
+        "note": "Largeur de 3,33 m avec écrans, 2,88 m sans écrans. Masse de 26 t dans cette fiche."
+      }
+    ],
+    "exteriorNotes": [
+      "Huit petits galets en quatre bogies par côté. Tourelle polygonale, coffre arrière et tube à frein de bouche.",
+      "Jupes segmentées de caisse et écran périphérique de tourelle caractéristiques du H équipé. Sa largeur atteint 3,33 m avec les écrans."
+    ],
+    "interiorNotes": [
+      "Conducteur et radio de part et d’autre de la transmission avant. Arbre depuis le moteur arrière.",
+      "Tireur à gauche, chargeur à droite et chef sous le tourelleau à l’arrière."
+    ],
+    "unknowns": [
+      "Les sources donnent 25 ou 26 t selon l’équipement. La largeur retenue exclut les écrans.",
+      "Les jupes pouvaient être partielles ou absentes selon l’état du véhicule.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "box-turret",
+    "geometry": {
+      "wheels": 8,
+      "radius": 0.235,
+      "trackWidth": 0.4,
+      "turretWidth": 2.06,
+      "turretLength": 2.4,
+      "gunLength": 2.92,
+      "gunRadius": 0.096,
+      "hullHeight": 1.57,
+      "turretHeight": 0.899,
+      "gunHeight": 1.94,
+      "turretOffset": 0.085
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "m4a3-75",
+    "name": "M4A3(75)W Sherman · 75 mm M3, VVSS",
+    "country": "États-Unis",
+    "year": 1944,
+    "era": "1939–1945",
+    "dimensions": {
+      "lengthHull": 6.27,
+      "width": 2.67,
+      "height": 2.939,
+      "lengthOverall": 6.27
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "assistant",
+        "label": "Aide-conducteur et mitrailleur",
+        "compartment": "hull",
+        "side": "right"
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "right"
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "left"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "right"
+      }
+    ],
+    "massTonnes": 31.6,
+    "sources": [
+      {
+        "url": "https://afvdatabase.com/usa/m4sherman.html#M4A3(75)W",
+        "title": "Medium Tank M4 Sherman",
+        "publisher": "AFV Database, Chris Conners",
+        "accessed": "2027-01-01",
+        "note": "Chris Conners, rubrique M4A3(75)W. Toutes dimensions converties en mètres, masse, postes et montage VVSS, première acceptation de février 1944."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/M4_Sherman",
+        "title": "M4 Sherman",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Variantes de la famille Sherman et illustration de comparaison. Les intervalles généraux ne sont pas utilisés pour la version W.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/M4_Sherman_tank_-_Flickr_-_Joost_J._Bakker_IJmuiden.jpg/330px-M4_Sherman_tank_-_Flickr_-_Joost_J._Bakker_IJmuiden.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      },
+      {
+        "url": "https://www.onwar.com/wwii/tanks/usa/us019m4a375w.html",
+        "title": "M4A3(75)W Sherman",
+        "publisher": "OnWar.com",
+        "accessed": "2027-01-01",
+        "note": "Fiche M4A3(75)W, gabarit, masse et débord nul concordants."
+      }
+    ],
+    "exteriorNotes": [
+      "Caisse soudée à grandes trappes, glacis de 47 degrés et carter arrondi. Trois bogies verticaux VVSS à deux roues par côté.",
+      "Tourelle moulée à nuque haute et trappe ovale du chargeur. Canon M3 sous masque M34A1."
+    ],
+    "interiorNotes": [
+      "Chef derrière le tireur à droite de la tourelle. Chargeur à gauche. Deux hommes assis devant dans la caisse.",
+      "Version W à casiers humides de plancher et moteur Ford GAA à l’arrière."
+    ],
+    "unknowns": [
+      "Mesures avec garde-sable. La fiche donne un dépassement avant nul pour le M3 dans cette configuration.",
+      "Tourelleau et configuration exacte des casiers selon la série à confirmer.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "cast-turret",
+    "geometry": {
+      "wheels": 6,
+      "radius": 0.254,
+      "trackWidth": 0.4206,
+      "turretWidth": 2.286,
+      "turretLength": 2.498,
+      "gunLength": 1.764,
+      "gunRadius": 0.093,
+      "hullHeight": 1.786,
+      "turretHeight": 0.92,
+      "gunHeight": 2.24,
+      "turretOffset": 0.43
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "churchill-vii",
+    "name": "Churchill Mk VII · A22F",
+    "country": "Royaume-Uni",
+    "year": 1944,
+    "era": "1939–1945",
+    "dimensions": {
+      "lengthHull": 7.54,
+      "width": 3.25,
+      "height": 2.49,
+      "lengthOverall": 7.54
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "right"
+      },
+      {
+        "role": "assistant",
+        "label": "Aide-conducteur et mitrailleur",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "left"
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur et radio",
+        "compartment": "turret",
+        "side": "right"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "left"
+      }
+    ],
+    "massTonnes": 40.6,
+    "sources": [
+      {
+        "url": "https://www.onwar.com/wwii/tanks/uk/uk004churchill7.html",
+        "title": "Churchill Mark VII",
+        "publisher": "OnWar.com",
+        "accessed": "2027-01-01",
+        "note": "Référence de dimensions, masse et largeur des chenilles spécifique au modèle A22F."
+      },
+      {
+        "url": "https://www.historyofwar.org/articles/weapons_churchill_VII.html",
+        "title": "Churchill VII",
+        "publisher": "History of War",
+        "accessed": "2027-01-01",
+        "note": "Structure de la tourelle, évolution de la caisse et équipage. La cote de hauteur isolée de cette notice est écartée."
+      },
+      {
+        "url": "https://de.wikipedia.org/wiki/Churchill_(Panzer)",
+        "title": "Infantry Tank Mk IV Churchill",
+        "publisher": "Wikipédia (de)",
+        "accessed": "2027-01-01",
+        "note": "Table Mk VII, gabarit contradictoire à recouper."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Churchill_tank",
+        "title": "Churchill tank",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Compartiments, bogies et rôles de l’équipage de la série.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Tanks_and_Afvs_of_the_British_Army_1939-45_KID1265.jpg/330px-Tanks_and_Afvs_of_the_British_Army_1939-45_KID1265.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      },
+      {
+        "url": "https://fr.wikipedia.org/wiki/Churchill_(char)",
+        "title": "Churchill (char)",
+        "publisher": "Wikipédia (fr)",
+        "accessed": "2027-01-01",
+        "note": "Évolution de la forme des ouvertures sur le Mark VII."
+      }
+    ],
+    "exteriorNotes": [
+      "Longs trains enveloppants à onze bogies doubles par flanc et accès latéraux circulaires entre les brins.",
+      "Tourelle en partie moulée à toit soudé portant le canon britannique de 75 mm."
+    ],
+    "interiorNotes": [
+      "Deux hommes à l’avant, trois dans le compartiment de combat, moteur puis transmission à l’arrière.",
+      "Portes de flanc et trappes supérieures. La fonction radio revient au chargeur."
+    ],
+    "unknowns": [
+      "OnWar indique un débord nul. La table allemande du VII donne 7,37 × 3,33 × 2,78 m. Le gabarit du VII est à vérifier sur un exemplaire précis.",
+      "Latéralité des sièges proposée, sans plan de montage des postes.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "churchill",
+    "geometry": {
+      "wheels": 11,
+      "radius": 0.127,
+      "trackWidth": 0.559,
+      "turretWidth": 2.12,
+      "turretLength": 2.53,
+      "gunLength": 1.76,
+      "gunRadius": 0.096,
+      "hullHeight": 1.565,
+      "turretHeight": 0.85,
+      "gunHeight": 1.98,
+      "turretOffset": 0.31
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "cromwell-iv",
+    "name": "Cromwell Mk IV · A27M",
+    "country": "Royaume-Uni",
+    "year": 1944,
+    "era": "1939–1945",
+    "dimensions": {
+      "lengthHull": 6.35,
+      "width": 2.91,
+      "height": 2.49,
+      "lengthOverall": null
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "right"
+      },
+      {
+        "role": "machinegunner",
+        "label": "Mitrailleur de caisse",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": null
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur et radio",
+        "compartment": "turret",
+        "side": null
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": null
+      }
+    ],
+    "massTonnes": 28,
+    "sources": [
+      {
+        "url": "https://www.onwar.com/wwii/tanks/uk/uk009cromwell4.html",
+        "title": "Cromwell IV",
+        "publisher": "OnWar.com",
+        "accessed": "2027-01-01",
+        "note": "Gabarit du Mk IV, masse et chenilles de 35,6 cm."
+      },
+      {
+        "url": "https://tankmuseum.org/tank-nuts/tank-collection/cromwell",
+        "title": "Cromwell",
+        "publisher": "The Tank Museum, Bovington",
+        "accessed": "2027-01-01",
+        "note": "Exemplaire Cromwell IV du musée, configuration et photographies."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Cromwell_tank",
+        "title": "Cromwell tank",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Aménagement avant, suspension et configuration de 1944.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Cromwell_%28A27M%29_front-right_2017_Bovington.jpg/330px-Cromwell_%28A27M%29_front-right_2017_Bovington.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      }
+    ],
+    "exteriorNotes": [
+      "Caisse basse, cinq grands galets par flanc sans rouleaux porteurs et barbotins arrière.",
+      "Tourelle anguleuse à faces planes et canon britannique de 75 mm."
+    ],
+    "interiorNotes": [
+      "Conducteur avant droit séparé par une cloison du mitrailleur à gauche.",
+      "Trois postes de tourelle, dont celui de chargeur-radio. Moteur Meteor à l’arrière."
+    ],
+    "unknowns": [
+      "OnWar ne donne pas le débord avant du canon. La longueur retenue est celle de la caisse.",
+      "La place exacte de chaque membre en tourelle et le type de caisse restent à confirmer.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "box-turret",
+    "geometry": {
+      "wheels": 5,
+      "radius": 0.395,
+      "trackWidth": 0.356,
+      "turretWidth": 2.1,
+      "turretLength": 2.46,
+      "gunLength": 2.04,
+      "gunRadius": 0.092,
+      "hullHeight": 1.495,
+      "turretHeight": 0.844,
+      "gunHeight": 1.87,
+      "turretOffset": 0.357
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "t34-85",
+    "name": "T-34-85 · modèle 1944, ZiS-S-53",
+    "country": "URSS",
+    "year": 1944,
+    "era": "1939–1945",
+    "dimensions": {
+      "lengthHull": 6.1,
+      "width": 3.0,
+      "height": 2.72,
+      "lengthOverall": 8.15
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "machinegunner",
+        "label": "Mitrailleur de caisse",
+        "compartment": "hull",
+        "side": "right"
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "left"
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "right"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char et radio",
+        "compartment": "turret",
+        "side": "left"
+      }
+    ],
+    "massTonnes": 32,
+    "sources": [
+      {
+        "url": "https://www.onwar.com/wwii/tanks/ussr/su047t3485m44.html",
+        "title": "T-34-85 Model 1944",
+        "publisher": "OnWar.com",
+        "accessed": "2027-01-01",
+        "note": "Série 1944, ZiS-S-53, longueur totale 8,15 m, débord 2,05 m, hauteur et masse."
+      },
+      {
+        "url": "https://ru.wikipedia.org/wiki/%D0%A2-34-85",
+        "title": "Т-34-85",
+        "publisher": "Wikipédia (ru)",
+        "accessed": "2027-01-01",
+        "note": "Caisse de 6,10 m, patins de 500 mm et description détaillée des postes en tourelle et en caisse."
+      },
+      {
+        "url": "https://tanks-encyclopedia.com/ww2/soviet/soviet_t34-85",
+        "title": "T-34-85",
+        "publisher": "Tank Encyclopedia",
+        "accessed": "2027-01-01",
+        "note": "Forme et évolution de la tourelle et de la radio. Les dimensions du tableau final ne sont pas retenues."
+      },
+      {
+        "url": "https://tankmuseum.org/tank-nuts/tank-collection/t-34-85",
+        "title": "T-34/85",
+        "publisher": "The Tank Museum, Bovington",
+        "accessed": "2027-01-01",
+        "note": "Photos de la série T-34/85, masse et effectif."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/T-34",
+        "title": "T-34",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Illustration de comparaison de la famille T-34, sans reprise des dimensions du modèle de 76 mm.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Tank_T-34.JPG/330px-Tank_T-34.JPG",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      }
+    ],
+    "exteriorNotes": [
+      "Caisse aux parois inclinées avec grand volet de conduite en glacis. Cinq grands galets par bord.",
+      "Tourelle moulée agrandie avec tourelleau reculé à gauche et canon de 85 mm."
+    ],
+    "interiorNotes": [
+      "Conducteur à gauche et mitrailleur à droite. En tourelle le tireur précède le chef à gauche du canon.",
+      "Chargeur à droite sur siège suspendu. Radio fixée en tourelle et absence de plancher tournant complet."
+    ],
+    "unknowns": [
+      "Hauteur donnée à 2,70 m dans la notice russe. Les largeurs de patins diffèrent selon les notices et séries.",
+      "Dessins de fonderie, trappes et détails des roues à préciser par usine.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "cast-turret",
+    "geometry": {
+      "wheels": 5,
+      "radius": 0.415,
+      "trackWidth": 0.5,
+      "turretWidth": 2.2,
+      "turretLength": 2.77,
+      "gunLength": 3.4,
+      "gunRadius": 0.11,
+      "hullHeight": 1.575,
+      "turretHeight": 0.976,
+      "gunHeight": 2.034,
+      "turretOffset": 0.497
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "kv1-1941",
+    "name": "KV-1 · fin 1941, ZiS-5",
+    "country": "URSS",
+    "year": 1941,
+    "era": "1939–1945",
+    "dimensions": {
+      "lengthHull": 6.675,
+      "width": 3.32,
+      "height": 2.71,
+      "lengthOverall": 7.1
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "center"
+      },
+      {
+        "role": "radio",
+        "label": "Radio et mitrailleur de caisse",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "left"
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "left"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "right"
+      }
+    ],
+    "massTonnes": 47.5,
+    "sources": [
+      {
+        "url": "https://ru.wikipedia.org/wiki/%D0%9A%D0%92-1",
+        "title": "КВ-1",
+        "publisher": "Wikipédia (ru)",
+        "accessed": "2027-01-01",
+        "note": "Masse spécifique de 1941, longueur de caisse, largeur, hauteur, postes et passage au ZiS-5 en automne."
+      },
+      {
+        "url": "https://www.onwar.com/wwii/tanks/ussr/su012kv1m41.html",
+        "title": "KV-1 Model 1941",
+        "publisher": "OnWar.com",
+        "accessed": "2027-01-01",
+        "note": "Longueur totale indiquée sur la fiche du modèle 1941, masse de 45 tonnes et chenilles de 65 cm dans cette source."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Kliment_Voroshilov_tank",
+        "title": "KV tank family",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Photographie et comparaison des versions du KV-1. La masse de la fiche générique diffère.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/%D0%9A%D0%92-1_%D1%83_%D0%B4%D0%B8%D0%BE%D1%80%D0%B0%D0%BC%D1%8B_%C2%AB%D0%9F%D1%80%D0%BE%D1%80%D1%8B%D0%B2_%D0%B1%D0%BB%D0%BE%D0%BA%D0%B0%D0%B4%D1%8B_%D0%9B%D0%B5%D0%BD%D0%B8%D0%BD%D0%B3%D1%80%D0%B0%D0%B4%D0%B0%C2%BB._%D0%92%D0%B8%D0%B4_%D1%81%D0%BF%D0%B5%D1%80%D0%B5%D0%B4%D0%B8-%D1%81%D0%BF%D1%80%D0%B0%D0%B2%D0%B0.JPG/330px-%D0%9A%D0%92-1_%D1%83_%D0%B4%D0%B8%D0%BE%D1%80%D0%B0%D0%BC%D1%8B_%C2%AB%D0%9F%D1%80%D0%BE%D1%80%D1%8B%D0%B2_%D0%B1%D0%BB%D0%BE%D0%BA%D0%B0%D0%B4%D1%8B_%D0%9B%D0%B5%D0%BD%D0%B8%D0%BD%D0%B3%D1%80%D0%B0%D0%B4%D0%B0%C2%BB._%D0%92%D0%B8%D0%B4_%D1%81%D0%BF%D0%B5%D1%80%D0%B5%D0%B4%D0%B8-%D1%81%D0%BF%D1%80%D0%B0%D0%B2%D0%B0.JPG",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      }
+    ],
+    "exteriorNotes": [
+      "Six galets de route par bord, train de roulement à barres de torsion. Caisse large à flancs verticaux.",
+      "Tourelle soudée à nuque rectangulaire retenue parmi plusieurs fabrications. Canon de 76,2 mm."
+    ],
+    "interiorNotes": [
+      "Conduite proche de l’axe et poste radio à gauche du conducteur.",
+      "Chef à droite de la pièce, tireur et chargeur à sa gauche dans la disposition décrite pour le KV-1."
+    ],
+    "unknowns": [
+      "Les notices donnent des masses de 45 à 47,5 t, selon la série et le blindage.",
+      "La longueur hors tout de 7,10 m provient d’une autre fiche que les 6,675 m de caisse. Débord exact à recouper sur un même char.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "box-turret",
+    "geometry": {
+      "wheels": 6,
+      "radius": 0.3,
+      "trackWidth": 0.7,
+      "turretWidth": 2.3,
+      "turretLength": 2.697,
+      "gunLength": 2.156,
+      "gunRadius": 0.098,
+      "hullHeight": 1.648,
+      "turretHeight": 0.955,
+      "gunHeight": 2.052,
+      "turretOffset": 0.31
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "is2-1944",
+    "name": "IS-2 · modèle 1944, glacis redressé",
+    "country": "URSS",
+    "year": 1944,
+    "era": "1939–1945",
+    "dimensions": {
+      "lengthHull": 6.77,
+      "width": 3.07,
+      "height": 2.63,
+      "lengthOverall": 9.83
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "center"
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur",
+        "compartment": "turret",
+        "side": "left"
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur",
+        "compartment": "turret",
+        "side": "right"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char et radio",
+        "compartment": "turret",
+        "side": "left"
+      }
+    ],
+    "massTonnes": 46,
+    "sources": [
+      {
+        "url": "https://ru.wikipedia.org/wiki/%D0%98%D0%A1-2",
+        "title": "ИС-2",
+        "publisher": "Wikipédia (ru)",
+        "accessed": "2027-01-01",
+        "note": "Caisse, longueur totale, largeur, hauteur, disposition des postes et évolution du nez de caisse."
+      },
+      {
+        "url": "https://www.onwar.com/wwii/tanks/ussr/su005is2m.html",
+        "title": "IS-2m",
+        "publisher": "OnWar.com",
+        "accessed": "2027-01-01",
+        "note": "Fiche du modèle 1944, canon D-25T, masse et dimensions arrondies."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/IS-2",
+        "title": "IS-2",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Équipage et variantes du glacis. Gabarit générique différent.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/%D0%9C%D0%B5%D0%BC%D0%BE%D1%80%D1%96%D0%B0%D0%BB%D1%8C%D0%BD%D0%B8%D0%B9_%D0%BA%D0%BE%D0%BC%D0%BF%D0%BB%D0%B5%D0%BA%D1%81_%C2%AB%D0%A1%D0%B0%D0%BF%D1%83%D0%BD-%D0%B3%D0%BE%D1%80%D0%B0%C2%BB2.JPG/330px-%D0%9C%D0%B5%D0%BC%D0%BE%D1%80%D1%96%D0%B0%D0%BB%D1%8C%D0%BD%D0%B8%D0%B9_%D0%BA%D0%BE%D0%BC%D0%BF%D0%BB%D0%B5%D0%BA%D1%81_%C2%AB%D0%A1%D0%B0%D0%BF%D1%83%D0%BD-%D0%B3%D0%BE%D1%80%D0%B0%C2%BB2.JPG",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      }
+    ],
+    "exteriorNotes": [
+      "Glacis supérieur continu du modèle 1944, six galets de route et barbotins arrière.",
+      "Tourelle arrondie en acier moulé, masque volumineux et long tube de 122 mm à frein de bouche."
+    ],
+    "interiorNotes": [
+      "Poste de conduite unique au centre de la partie avant.",
+      "Tireur et chef dans la moitié gauche de la tourelle, chargeur à droite. Aucun poste radio distinct."
+    ],
+    "unknowns": [
+      "Hauteurs publiées entre 2,63 et 2,73 m. La série d’usine, les équipements de toit et le profil exact du masque restent à identifier.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "cast-turret",
+    "geometry": {
+      "wheels": 6,
+      "radius": 0.275,
+      "trackWidth": 0.65,
+      "turretWidth": 2.393,
+      "turretLength": 2.925,
+      "gunLength": 4.474,
+      "gunRadius": 0.137,
+      "hullHeight": 1.515,
+      "turretHeight": 1.011,
+      "gunHeight": 2.027,
+      "turretOffset": 0.387
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "b1-bis",
+    "name": "Char B1 bis · APX 4",
+    "country": "France",
+    "year": 1940,
+    "era": "1939–1945",
+    "dimensions": {
+      "lengthHull": 6.37,
+      "width": 2.58,
+      "height": 2.79,
+      "lengthOverall": null
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur et tireur du 75 mm",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "loader",
+        "label": "Chargeur du 75 mm",
+        "compartment": "hull",
+        "side": "right"
+      },
+      {
+        "role": "radio",
+        "label": "Opérateur radio",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "commander",
+        "label": "Chef, tireur et chargeur du 47 mm",
+        "compartment": "turret",
+        "side": "center"
+      }
+    ],
+    "massTonnes": 31.5,
+    "sources": [
+      {
+        "url": "https://tanks-encyclopedia.com/ww2/france/char_b1_bis.php",
+        "title": "Char B1 Bis",
+        "publisher": "Tank Encyclopedia",
+        "accessed": "2027-01-01",
+        "note": "Dimensions du B1 bis, effectif, vues intérieures, deux emplacements d’armes, train de roulement et accès moteur."
+      },
+      {
+        "url": "https://www.onwar.com/wwii/tanks/france/fr001b1bis.html",
+        "title": "Char B1-bis",
+        "publisher": "OnWar.com",
+        "accessed": "2027-01-01",
+        "note": "Masse, effectif et période de production. Autres cotes, dont 6,30 m hors tout, à vérifier."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Char_B1",
+        "title": "Char B1",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Illustration, cumul des fonctions et seize roues par côté. Le tableau initial vise le B1 antérieur.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/93/Renault_B1_bis%2CTanks_in_the_Mus%C3%A9e_des_Blind%C3%A9s%2C_France%2C_pic-9.jpg/330px-Renault_B1_bis%2CTanks_in_the_Mus%C3%A9e_des_Blind%C3%A9s%2C_France%2C_pic-9.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      }
+    ],
+    "exteriorNotes": [
+      "Chenilles enveloppantes et entrée latérale. Grille de refroidissement sur le flanc gauche.",
+      "Poste de conduite en saillie à gauche et canon de 75 mm en caisse à droite. Pièce de 47 mm sur petite tourelle APX 4."
+    ],
+    "interiorNotes": [
+      "Le conducteur assure aussi le pointage du 75 mm de caisse. Son chargeur et le radio travaillent en caisse.",
+      "Chef seul dans la tourelle de 47 mm. Couloir étroit d’accès au compartiment moteur."
+    ],
+    "unknowns": [
+      "Gabarit du B1 bis à distinguer du premier B1. La longueur publiée ne distingue pas le dépassement des pièces.",
+      "Positions exactes du radio et du chargeur non relevées. La géométrie principale décrit la tourelle de 47 mm.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "b1",
+    "geometry": {
+      "wheels": 16,
+      "radius": 0.116,
+      "trackWidth": 0.5,
+      "turretWidth": 1.4,
+      "turretLength": 1.603,
+      "gunLength": 1.039,
+      "gunRadius": 0.074,
+      "hullHeight": 1.946,
+      "turretHeight": 0.713,
+      "gunHeight": 2.22,
+      "turretOffset": 0.458
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "somua-s35",
+    "name": "SOMUA S35 · APX 1 CE",
+    "country": "France",
+    "year": 1940,
+    "era": "1939–1945",
+    "dimensions": {
+      "lengthHull": 5.38,
+      "width": 2.12,
+      "height": 2.62,
+      "lengthOverall": null
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "radio",
+        "label": "Radio et aide-chargeur",
+        "compartment": "hull",
+        "side": "right"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char et tireur",
+        "compartment": "turret",
+        "side": "center"
+      }
+    ],
+    "massTonnes": 19.5,
+    "sources": [
+      {
+        "url": "https://fr.wikipedia.org/wiki/Somua_S35",
+        "title": "SOMUA S35",
+        "publisher": "Wikipédia (fr)",
+        "accessed": "2027-01-01",
+        "note": "Dimensions, masse, assemblage du blindage et emploi de la radio."
+      },
+      {
+        "url": "https://ru.wikipedia.org/wiki/S35",
+        "title": "S35 (танк)",
+        "publisher": "Wikipédia (ru)",
+        "accessed": "2027-01-01",
+        "note": "Longueur de caisse de 5,38 m. Hauteur donnée à 2,63 m dans cette notice."
+      },
+      {
+        "url": "https://tankmuseum.org/tank-nuts/tank-collection/somua-s35",
+        "title": "SOMUA S35",
+        "publisher": "The Tank Museum, Bovington",
+        "accessed": "2027-01-01",
+        "note": "Équipage et comparaison avec le véhicule capturé et modifié du musée."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/SOMUA_S35",
+        "title": "SOMUA S35",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Type de tourelle, galets et assistance au chargement.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Char_1935_S_Somua_1.jpg/330px-Char_1935_S_Somua_1.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      }
+    ],
+    "exteriorNotes": [
+      "Caisse en grands éléments moulés boulonnés. Quatre bogies à deux galets et roue de tension, derrière les protections latérales.",
+      "Tourelle moulée à coupole française fermée, canon court de 47 mm SA 35."
+    ],
+    "interiorNotes": [
+      "Conducteur et équipier radio en caisse avant. Tourelle principalement occupée par le chef de char.",
+      "Le diamètre du chemin de roulement permet une aide au chargement depuis la caisse."
+    ],
+    "unknowns": [
+      "Équipement radio variable selon la fonction et la date. Ne pas reproduire la coupole découpée de certains véhicules capturés.",
+      "Aucune cote distincte de dépassement longitudinal du tube retenue.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "cast-turret",
+    "geometry": {
+      "wheels": 8,
+      "radius": 0.188,
+      "trackWidth": 0.359,
+      "turretWidth": 1.426,
+      "turretLength": 1.674,
+      "gunLength": 1.02,
+      "gunRadius": 0.067,
+      "hullHeight": 1.778,
+      "turretHeight": 0.716,
+      "gunHeight": 2.114,
+      "turretOffset": 0.393
+    },
+    "geometryStatus": "estimated"
+  },
+  {
+    "id": "type97-chi-ha",
+    "name": "Type 97 Chi-Ha · canon de 57 mm",
+    "country": "Japon",
+    "year": 1939,
+    "era": "1939–1945",
+    "dimensions": {
+      "lengthHull": 5.52,
+      "width": 2.33,
+      "height": 2.23,
+      "lengthOverall": 5.55
+    },
+    "crew": [
+      {
+        "role": "driver",
+        "label": "Conducteur",
+        "compartment": "hull",
+        "side": "right"
+      },
+      {
+        "role": "machinegunner",
+        "label": "Mitrailleur de caisse",
+        "compartment": "hull",
+        "side": "left"
+      },
+      {
+        "role": "gunner",
+        "label": "Tireur et chargeur",
+        "compartment": "turret",
+        "side": "left"
+      },
+      {
+        "role": "commander",
+        "label": "Chef de char",
+        "compartment": "turret",
+        "side": "right"
+      }
+    ],
+    "massTonnes": 14.3,
+    "sources": [
+      {
+        "url": "https://ja.wikipedia.org/wiki/%E4%B9%9D%E4%B8%83%E5%BC%8F%E4%B8%AD%E6%88%A6%E8%BB%8A",
+        "title": "九七式中戦車",
+        "publisher": "Wikipédia (ja)",
+        "accessed": "2027-01-01",
+        "note": "Distinction entre longueur de caisse et hors tout, masse selon chargement et emplacement des quatre hommes du 57 mm."
+      },
+      {
+        "url": "https://www.onwar.com/wwii/tanks/japan/ja019t97chiha.html",
+        "title": "Type 97 Chi-Ha",
+        "publisher": "OnWar.com",
+        "accessed": "2027-01-01",
+        "note": "Contrôle du gabarit, patins de 30,5 cm et masse au combat du modèle de base."
+      },
+      {
+        "url": "https://en.wikipedia.org/wiki/Type_97_Chi-Ha_medium_tank",
+        "title": "Type 97 Chi-Ha medium tank",
+        "publisher": "Wikipédia (en)",
+        "accessed": "2027-01-01",
+        "note": "Architecture générale, postes avant, antenne, rôle et comparaison avec le type à canon de 47 mm.",
+        "photoUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e8/Type_97_Chi-Ha_in_the_Great_Patriotic_War_Museum_5-jun-2014.jpg/330px-Type_97_Chi-Ha_in_the_Great_Patriotic_War_Museum_5-jun-2014.jpg",
+        "photoNote": "Illustration de la fiche consultée pour la silhouette de la famille. Variante et droits de la photographie à contrôler séparément."
+      }
+    ],
+    "exteriorNotes": [
+      "Caisse rivetée avec six galets par côté. Tourelle décalée vers l’avant droit et coupole du chef.",
+      "Canon court de 57 mm et mitrailleuse en nuque de tourelle. Antenne semi-circulaire selon équipement."
+    ],
+    "interiorNotes": [
+      "Poste du conducteur à droite avec mitrailleur à gauche. Groupe moteur arrière.",
+      "Deux hommes dans la petite tourelle. Le tireur-chargeur est à gauche et le chef à droite."
+    ],
+    "unknowns": [
+      "La masse de 14,3 t correspond au type de 57 mm hors pleine charge. La fiche OnWar donne 15 t en ordre de combat.",
+      "Les dimensions et l’équipage de la tourelle Shinhōtō de 47 mm ne sont pas applicables.",
+      "Géométrie secondaire estimée à partir des gabarits et silhouettes. Coordonnées des postes, dégagements et profil intérieur non relevés."
+    ],
+    "layout": "box-turret",
+    "geometry": {
+      "wheels": 6,
+      "radius": 0.247,
+      "trackWidth": 0.305,
+      "turretWidth": 1.57,
+      "turretLength": 1.714,
+      "gunLength": 0.907,
+      "gunRadius": 0.078,
+      "hullHeight": 1.46,
+      "turretHeight": 0.65,
+      "gunHeight": 1.725,
+      "turretOffset": 0.317
+    },
+    "geometryStatus": "estimated"
+  }
+]
