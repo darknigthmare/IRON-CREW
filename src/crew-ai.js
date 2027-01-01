@@ -1,5 +1,6 @@
 // Décisions déterministes, calculées sur l'horloge de la simulation. Les seules
 // données requises pour reprendre une tâche voyagent dans l'état de la partie.
+import { gaze } from './crew-profiles.js'
 import { rolesFor } from './crew-roles.js'
 import { remainingMetres } from './missions.js'
 
@@ -267,7 +268,13 @@ export function tracking(s) {
     return target
 }
 
-function assignment(s, role) {
+// La marche autour du char est signalée par le poste local en solo et par
+// la liste des équipiers à pied de la simulation partagée en coopération.
+export function crewOutside(s, inputs) {
+  return rolesFor(s.vehicle).some((role) => inputs[role]?.outside || s.walkers?.[role])
+}
+
+function assignment(s, role, inputs) {
   if (s.phase !== 'playing') return 'wait'
   if (role === 'loader' && s.loading) return 'load'
   if (role === 'driver' && (s.incident || s.brake || s.hold) && Math.abs(s.speed) >= 0.5) return 'brake'
@@ -279,6 +286,7 @@ function assignment(s, role) {
   if (s.truckFault && role === 'gunner') return s.truckDuty === 'ai' ? 'repair' : 'observe'
   switch (role) {
     case 'driver':
+      if (s.yielding) return Math.abs(s.speed) < 0.5 ? 'wait' : 'brake'
       if (s.hold || s.time < 1.2 || (s.arrived && !s.obstructed)) return 'wait'
       if (s.detour?.length || s.obstructed) return 'detour'
       if (s.brake || Math.hypot(s.goal.x - s.x, s.goal.z - s.z) < 30) return 'brake'
@@ -286,6 +294,7 @@ function assignment(s, role) {
     case 'loader':
       return s.carried ? 'carry' : 'wait'
     case 'gunner':
+      if (crewOutside(s, inputs)) return 'wait'
       if (s.obstructed) return 'blocked'
       return tracking(s) ? 'track' : 'observe'
     case 'commander':
@@ -300,11 +309,15 @@ export function syncCrew(s, inputs) {
   releaseOrders(s, inputs)
   let current = s.crewAI ?? {}
   for (const role of rolesFor(s.vehicle)) {
-    const task = inputs[role] ? undefined : assignment(s, role)
+    const task = inputs[role] ? undefined : assignment(s, role, inputs)
     if (current[role]?.task === task) continue
     if (current === s.crewAI) current = { ...current }
-    if (task) current[role] = { task, since: s.time }
-    else delete current[role]
+    if (task) {
+      // Enregistrer seulement les deux angles de départ. Le regard continue
+      // sa course lors d'un nouvel ordre, sans dépendre de la cadence écran.
+      const from = gaze(s, role, 0.32 * (s.steering ?? 0))
+      current[role] = { task, since: s.time, from }
+    } else delete current[role]
   }
   s.crewAI = current
 }

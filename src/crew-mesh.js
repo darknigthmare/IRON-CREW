@@ -389,8 +389,10 @@ function harness(f, chest, role) {
 
 function boots(f, parent, k, driver) {
   const foot = group(parent)
+  foot.name = k < 0 ? 'Botte gauche' : 'Botte droite'
   f.ball(foot, rubber, 0, 0, -0.054, 0.066, 0.059, 0.144)
   const shaft = group(foot)
+  shaft.name = 'Tige'
   shaft.rotation.x = driver ? 0.76 : 0
   f.turn(
     shaft,

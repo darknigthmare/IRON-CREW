@@ -9,19 +9,13 @@ export const PROFILES = {
 const ramp = (t) => Math.min(1, Math.max(0, t))
 
 // L'horloge de jeu pilote aussi le replay. Aucun état de pose à resynchroniser.
-export function posture(s, role, steer = 0) {
+export function gaze(s, role, steer = 0) {
   const phase = PROFILES[role].phase
   const t = s.time
   const assignment = s.crewAI?.[role]
   const attention = ramp((t - (assignment?.since ?? 0)) * 3)
   const task = assignment?.task
-  const speech = s.radio.at(-1)
-  const age = speech && t - speech.time
-  const speaking = speech?.role === role && age >= 0 && age < Math.min(3, speech.text.length * 0.053)
   const wave = Math.sin(t * 0.72 + phase)
-  const cycle = (t + phase) % (3.3 + phase * 0.32)
-  const blink = ramp(1 - Math.abs(cycle - 0.08) * 12.5)
-  const breathing = Math.sin(t * (s.incident ? 2.3 : 1.41) + phase)
   let yaw = wave * 0.073,
     tilt = -0.06
   switch (task) {
@@ -59,9 +53,28 @@ export function posture(s, role, steer = 0) {
       tilt = -0.21
       break
   }
+  const from = assignment?.from
+  const p = attention * attention * (3 - 2 * attention)
   return {
-    yaw: yaw * attention,
-    pitch: tilt * attention + 0.018 * breathing + (speaking ? 0.033 * Math.sin(t * 8) : 0) + 0.09 * s.recoil,
+    yaw: (from?.yaw ?? 0) * (1 - p) + yaw * p,
+    tilt: (from?.tilt ?? 0) * (1 - p) + tilt * p,
+  }
+}
+
+export function posture(s, role, steer = 0) {
+  const phase = PROFILES[role].phase
+  const t = s.time
+  const { yaw, tilt } = gaze(s, role, steer)
+  const speech = s.radio.at(-1)
+  const age = speech && t - speech.time
+  const speaking = speech?.role === role && age >= 0 && age < Math.min(3, speech.text.length * 0.053)
+  const wave = Math.sin(t * 0.72 + phase)
+  const cycle = (t + phase) % (3.3 + phase * 0.32)
+  const blink = ramp(1 - Math.abs(cycle - 0.08) * 12.5)
+  const breathing = Math.sin(t * (s.incident ? 2.3 : 1.41) + phase)
+  return {
+    yaw,
+    pitch: tilt + 0.018 * breathing + (speaking ? 0.033 * Math.sin(t * 8) : 0) + 0.09 * s.recoil,
     blink,
     breathing,
     mouth: speaking ? 0.16 + 0.28 * Math.abs(Math.sin(age * 14) * Math.cos(age * 7)) : 0,

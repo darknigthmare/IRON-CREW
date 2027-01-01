@@ -105,6 +105,9 @@ export class Recorder {
     if (a.time === t) return a
     const f = (t - a.time) / (b.time - a.time)
     const pose = { ...a, time: t }
+    // Un changement de halte ou le début du sauvetage remet le temps à zéro.
+    if (a.stage === b.stage && a.rescued === b.rescued && b.atStop > a.atStop)
+      pose.atStop += (b.atStop - a.atStop) * f
     for (const k of linear) pose[k] = a[k] + (b[k] - a[k]) * f
     if (a.dispatched && b.dispatched) {
       for (const k of truck) pose[k] = a[k] + (b[k] - a[k]) * f

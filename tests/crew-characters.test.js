@@ -84,3 +84,19 @@ test('ordre depuis le clavier ou le tactile, avec interdiction de piloter un aut
   assert.deepEqual(actions(), [])
   assert.doesNotMatch(touchControls(session), /tap:[LX]/)
 })
+
+test('Le regard continue sa trajectoire quand un ordre remplace le précédent en cours de mouvement', async () => {
+  const { syncCrew } = await import('../src/crew-ai.js')
+  const s = createSim()
+  s.time = 12
+  s.loading = 1
+  syncCrew(s, {})
+  s.time += 0.18
+  const before = posture(s, 'loader')
+  assert.ok(before.yaw < -0.15)
+  s.loading = 0
+  syncCrew(s, {})
+  assert.deepEqual(posture(s, 'loader'), before)
+  s.time += 0.42
+  assert.ok(Math.abs(posture(s, 'loader').yaw) < 0.08)
+})

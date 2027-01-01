@@ -3,7 +3,14 @@ import { createTank } from './tank.js'
 import { forge } from './forge.js'
 import { createWalker } from './boarding.js'
 import { truckPose } from './convoy.js'
-import { bridgeSite, inspectorPose, semaphore } from './interventions.js'
+import {
+  bridgeSite,
+  inspectorAccess,
+  inspectorPose,
+  evacueePose,
+  rearStep,
+  semaphore,
+} from './interventions.js'
 import { contactPatch } from './world-shadow.js'
 import { props } from './world-props.js'
 import { sign } from './world-art.js'
@@ -235,9 +242,10 @@ function teamShelters(scene, terrain, textures) {
   }
 }
 
-function personnel(scene, terrain) {
+function personnel(scene, terrain, textures) {
   const f = forge({ low: true })
   const people = []
+  let steps
   function actor(i, role) {
     const body = createWalker(f, scene, role)
     body.shadow = contactPatch(scene, 0.95, 0.78, 0.6, terrain)
@@ -245,13 +253,14 @@ function personnel(scene, terrain) {
     f.finish()
     return body
   }
-  function pose(i, role, s, x, z, heading, motion, stride) {
+  function pose(i, role, time, p) {
     const body = people[i] || actor(i, role)
     body.root.visible = true
-    body.root.position.set(x, terrain.height(x, z), z)
-    body.root.rotation.y = heading
-    body.update(s.time, { motion, stride })
-    body.shadow(x, z, heading)
+    body.root.position.set(p.x, terrain.height(p.x, p.z) + (p.elevation ?? 0), p.z)
+    // Les personnages regardent vers -Z dans le repère du modèle.
+    body.root.rotation.y = p.yaw + Math.PI
+    body.update(time, p)
+    if (!p.elevation) body.shadow(p.x, p.z, -body.root.rotation.y)
   }
   return (s, near) => {
     for (const body of people) {
@@ -259,39 +268,37 @@ function personnel(scene, terrain) {
       body.root.visible = false
       body.shadow.hide()
     }
-    if (s.truckFault && s.inspectorTime > 0 && near(s, 120)) {
-      const p = inspectorPose(s)
-      pose(0, 'gunner', s, p.x, p.z, p.yaw + Math.PI, p.walking ? 'walk' : 'repair', s.inspectorTime * 2)
-    }
-    const p = terrain.route[4]
-    if (!near(p, 145)) return
+    if (steps) steps.visible = false
+    if (s.truckFault && s.inspectorTime > 0 && inspectorAccess(s) === null && near(s, 120))
+      pose(0, 'gunner', s.time, inspectorPose(s))
+    const site = terrain.route[4]
+    if (!near(site, 145)) return
     const truck = truckPose(s, terrain)
     if (!truck) return
-    for (const [i, role] of ['gunner', 'driver', 'loader', 'commander'].entries()) {
-      const team = i < 2 ? 'Iris' : 'Atlas',
-        k = i < 2 ? -1 : 1
-      const t = s.evacOrder === team ? T.MathUtils.clamp(s.boarding * 1.17 - (i % 2) * 0.17, 0, 1) : 0
-      if (t >= 1) continue
-      const x0 = p.x + k * (9 + (i % 2) * 1.3),
-        z0 = p.z + 24 + (i % 2) * 1.15
-      // Contourner la caisse puis emprunter le marchepied arrière.
-      const z1 = truck.z + 3.89
-      const x =
-        t < 0.7
-          ? T.MathUtils.lerp(x0, truck.x + 2.6 * k, t / 0.7)
-          : T.MathUtils.lerp(truck.x + 2.6 * k, truck.x + 0.44 * k, (t - 0.7) / 0.3)
-      const z = T.MathUtils.lerp(z0, z1, Math.min(1, t / 0.7))
-      const face = t > 0 && t < 0.7 ? Math.atan2(x0 - truck.x - 2.6 * k, z0 - z1) : k * Math.PI * 0.5
-      pose(
-        i,
-        role,
-        s,
-        x,
-        z,
-        face,
-        t ? 'walk' : i % 2 ? 'idle' : 'forward',
-        t * Math.hypot(x0 - truck.x, z0 - z1),
+    if (s.evacOrder && !s.evacuated && s.boarding < 1) {
+      steps ??= batch(scene, textures, 'Marchepied d’Aurore', ({ box }) => {
+        const { start, depth, height, count } = rearStep
+        box(0, height * count - 0.045, 3.46, 2.08, 0.09, 0.39, steel)
+        for (let n = 1; n <= count; n++) {
+          const z = start - depth * n,
+            y = height * n
+          box(0, y - 0.045, z, 2.08, 0.09, depth, steel)
+          box(0, y - 0.025, z + depth / 2, 2.08, 0.05, 0.022, yellow)
+          for (const k of [-1, 1]) box(k * 0.98, y / 2, z, 0.065, y, 0.082, steel)
+        }
+      })
+      steps.visible = true
+      const base = terrain.height(truck.x, truck.z)
+      const rear = terrain.height(
+        truck.x - rearStep.start * Math.sin(truck.yaw),
+        truck.z + rearStep.start * Math.cos(truck.yaw),
       )
+      steps.position.set(truck.x, base, truck.z)
+      steps.rotation.set(Math.atan2(base - rear, rearStep.start), -truck.yaw, 0, 'YXZ')
+    }
+    for (const [i, role] of ['gunner', 'driver', 'loader', 'commander'].entries()) {
+      const person = evacueePose(s, i, truck, site)
+      if (person) pose(i, role, s.time, person)
     }
   }
 }
@@ -308,7 +315,7 @@ export function fieldScenery(scene, terrain, textures) {
     const visible = near({ x: s.towX, z: s.towZ }, textures.low ? 165 : 270)
     if (visible) tow ??= recovery(scene, terrain, textures)
     if (near(site, 290)) shelters ??= teamShelters(scene, terrain, textures)
-    if (s.truckFault || near(site, 145)) workers ??= personnel(scene, terrain)
+    if (s.truckFault || near(site, 145)) workers ??= personnel(scene, terrain, textures)
     tower?.(s, near)
     bridge?.(s, near)
     tow?.(s, !!visible)

@@ -198,6 +198,7 @@ export function createScene(canvas, prefs, mapId = 'orne') {
             m.dispose()
           }
         if (obj.isInstancedMesh) obj.dispose()
+        if (obj.isSkinnedMesh) obj.skeleton.dispose()
       })
       renderer.dispose()
     },
@@ -458,6 +459,8 @@ export class Play {
     if (this.socket && !this.socket.online) return
     if (!rolesFor(this.s.vehicle).includes(role))
       return this.notify('Le Bélier 04 A possède un chargeur automatique.')
+    if (this.s.truckFault && this.s.inspectorTime > 0 && role === 'gunner')
+      return this.notify('Le tireur est sorti pour inspecter Aurore. Attendez son retour à bord.')
     if (this.crew[role] && role !== this.role) return this.notify('Poste déjà occupé.')
     if (this.socket) this.send({ type: 'role', role })
     else this.seat(role)
@@ -748,9 +751,11 @@ export class Play {
         (Math.abs(u) > 2 || Math.abs(d) > 3.7)
       )
     }
+    const x0 = w.x,
+      z0 = w.z
     if (clear(w.x + dx, w.z)) w.x += dx
     if (clear(w.x, w.z + dz)) w.z += dz
-    w.stride += Math.hypot(dx, dz)
+    w.stride += Math.hypot(w.x - x0, w.z - z0)
   }
 
   endBoarding() {
@@ -777,15 +782,15 @@ export class Play {
       { ...this.s, time: t, radio: [{ role, text, id: -line[0] - 1, time: line[0] }] },
       'outside',
       dt,
-      { x: this.s.x + 4.4 - Math.min(2.15, t * 0.717), z: this.s.z - 2, stride: t * 0.717 },
+      { x: this.s.x + 3.6, z: this.s.z - 2 },
       -2,
     )
     for (const seat of rolesFor(this.s.vehicle)) {
       const pose = boardingPose(seat, t)
       const port = this.audio.ports[seat]?.input || this.audio.master
       if (this.boardingSteps[seat] !== pose.step) {
-        if (pose.step > 3) this.audio.clunk(port, 0.29)
-        else if (pose.step && seat !== 'driver') this.audio.pulse(port, 128, 0.27, 0.12)
+        if (pose.metal) this.audio.clunk(port, 0.29)
+        else if (pose.step) this.audio.pulse(port, 128, 0.27, 0.12)
       }
       if (!this.boardingSteps[seat + 'Lid'] && pose.lid > 0) this.audio.clunk(port, 0.49)
       this.boardingSteps[seat] = pose.step

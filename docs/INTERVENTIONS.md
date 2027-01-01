@@ -7,7 +7,7 @@ Dans **Jouer en solo**, choisir **Secours Aurore** et le poste de chef. Cet exer
 Attendre le regroupement. Quand Aurore signale la surchauffe, ouvrir **M** et répartir les rôles.
 
 - Pour inspecter soi-même, descendre avec **E** et longer le char vers le camion. Le capot se trouve à l’avant du camion, du côté du Bélier. Une première pression sur **R** identifie la durite. Attendre deux secondes, puis appuyer de nouveau sur **R** au même endroit. Le moteur repart après quatre secondes de contrôle de pression. Revenir près du char pour remonter avec **E**.
-- Pour envoyer le tireur, rester au poste de chef et ouvrir la trappe avec **F**. L’inspecteur rejoint le capot à pied. Fermer la trappe suspend sa progression. Il doit revenir à bord avant le départ.
+- Pour envoyer le tireur, rester au poste de chef et ouvrir la trappe avec **F**. Une fois la tourelle alignée, le tireur ouvre son accès, descend les marchepieds et contourne le blindé pour rejoindre le capot. Son poste reste réservé pendant le trajet. Fermer la trappe suspend sa progression. Il doit revenir à bord avant le départ.
 
 ## Pont de l’Écluse
 
@@ -27,5 +27,5 @@ Faire demi-tour et stationner face au sud à moins de neuf mètres du fanion. De
 
 ## Vérification
 
-- `node --test tests/interventions.test.js` vérifie les cinq mécanismes, la relecture, les sauvegardes, les matrices 3D et les deux trajets complets à 20 Hz. Sous la pluie avec le pilote IA, le trajet par la digue et le dépannage IA couvrent environ 8 952 m en 1 067 secondes. Par le bac avec intervention manuelle, le trajet couvre environ 8 101 m en 966 secondes. Dans ces essais, les actions à pied sont injectées aux points d’interaction et la visée est centrée automatiquement. Les véhicules parcourent l’intégralité de la route.
+- `node --test tests/interventions.test.js` vérifie les cinq mécanismes, la relecture, les sauvegardes, les matrices 3D et les deux trajets complets à 20 Hz. Sous la pluie avec le pilote IA, le trajet par la digue et le dépannage IA couvrent environ 8 952 m en 1 084 secondes. Par le bac avec intervention manuelle, le trajet couvre environ 8 101 m en 966 secondes. Dans ces essais, les actions à pied sont injectées aux points d’interaction et la visée est centrée automatiquement. Les véhicules parcourent l’intégralité de la route.
 - `node scripts/check-interventions.cjs` utilise Playwright et Chromium avec WebGL logiciel. Définir `CHROMIUM` si nécessaire et `IRON_SHOTS` pour enregistrer des captures. Le script accélère le temps de simulation et commande le départ, l’inspection IA et le détour depuis l’interface.

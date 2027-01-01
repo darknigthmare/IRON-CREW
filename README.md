@@ -25,6 +25,12 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
 
+## Bots et animations · 0.9.1
+
+Le pilote IA freine devant le deuxième char et les bots suspendent le tir pendant une inspection à pied. Dans **Secours Aurore**, le tireur passe désormais par sa trappe, contourne la caisse puis rejoint le capot. Les appuis sur les marches, les bottes, les gestes des mécaniciens et la marche en coopération ont été revus.
+
+[Audit et essais à reproduire](docs/AUDIT_091.md) · [20 propositions pour la suite](docs/PRIORITES_091.md)
+
 ## Embarquement · 0.9.0
 
 Dans **Jouer en solo**, choisissez votre poste puis **Embarquer**. L’équipage grimpe sur le Bélier et rejoint ses sièges. **Espace** passe la scène. L’option **Embarquement animé** dans Paramètres règle les départs suivants.
@@ -86,7 +92,7 @@ Le **Musée des blindés** présente trente études 3D de variantes réelles, av
 
 Les GLB du musée utilisent Git LFS. Après clonage, lancez `git lfs pull` avant la compilation. Avec Blender 4.3.2, `blender --background --python scripts/vehicles/build.py` régénère les trente fichiers natifs dans `build/vehicles`. Ils sont aussi fournis dans l’archive de livraison.
 
-## Jouer à IRON CREW 0.9.0
+## Jouer à IRON CREW 0.9.1
 
 L’académie propose **six opérations, un terrain d’essai, un atelier et un éditeur** sur trois cartes distinctes de 64 km² chacune. Deux opérations spéciales complètent la campagne, dont une sur une quatrième carte de 256 km². Le Bélier 04 embarque quatre personnes. Sur le 04 A, le chargement automatique ramène l’équipage à trois. Les deux véhicules sont fictifs. L’IA occupe chaque siège libre.
 

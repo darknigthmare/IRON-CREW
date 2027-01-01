@@ -7,7 +7,7 @@ import {
 import { escorted, convoyReady, convoyLabel } from './convoy.js'
 import { terrainFor } from './terrain.js'
 import { DEFENSE_SECONDS } from './missions.js'
-import { mechanic, interventionDelay, wrongWay } from './crew-ai.js'
+import { crewOutside, mechanic, interventionDelay, wrongWay } from './crew-ai.js'
 import { rolesFor } from './crew-roles.js'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -100,8 +100,17 @@ export function hint(s, role) {
   if (role === 'driver' && s.separated) return 'Ralentissez. Vérifiez le camion avec la caméra arrière.'
   if (s.arrived && s.goal.task === 'supply')
     return 'Restez huit secondes à l’arrêt pour refaire le stock et réviser le char.'
+  if (s.arrived && s.crewAI?.gunner?.task === 'wait' && liveTarget(s) >= 0 && crewOutside(s, {}))
+    return 'Tir suspendu jusqu’au retour de l’équipage à bord.'
   if (role === 'driver' && s.obstructed)
     return 'Recentrer le char sur la route pour dégager la vue du tireur.'
+  if (s.arrived && s.obstructed) {
+    if (!s.crewAI?.driver) return 'Vue masquée. Demandez au conducteur de se recentrer.'
+    if (!s.hold) return 'Vue masquée. Le conducteur se recentre sur la route.'
+    return s.commanderPresent && role !== 'commander'
+      ? 'Vue masquée. Le chef doit donner l’ordre de départ.'
+      : 'Vue masquée. Appuyez sur O pour laisser le conducteur se recentrer.'
+  }
   if (role === 'driver' && s.arrived) return 'Maintenir le char à l’arrêt.'
   if (role === 'driver' && !s.engine) return 'Démarrer le moteur.'
   if (s.hold && role !== 'driver' && !s.arrived)
@@ -502,17 +511,23 @@ export function updateMission(s, inputs, dt) {
   const next = liveTarget(s)
   if (next !== -1) {
     if (!wasThere) say(s, 'radio', s.goal.label + '. Chef, désignez les disques du parcours.')
-    if (s.marked === -1 && confirm) designate(s, next)
+    if (s.marked === -1 && confirm && (mark || !crewOutside(s, inputs))) designate(s, next)
+    const gunner = s.crewAI?.gunner
     if (
       s.marked >= 0 &&
       !inputs.gunner &&
       inputs.loader &&
       !s.round &&
       !s.loading &&
-      s.time - s.markTime >= 3 &&
-      s.time - s.markTime - dt < 3
-    )
-      say(s, 'gunner', s.carried ? 'J’attends le chargement.' : 'Chargeur, il me faut un obus.')
+      gunner?.task === 'track' &&
+      !crewOutside(s, inputs)
+    ) {
+      // Après une relève ou une sortie, le disque peut être désigné depuis
+      // longtemps. Laisser trois secondes au chargeur à partir du relais.
+      const waiting = s.time - Math.max(s.markTime, gunner.since, s.shot?.time ?? 0)
+      if (waiting >= 3 && waiting - dt < 3)
+        say(s, 'gunner', s.carried ? 'J’attends le chargement.' : 'Chargeur, il me faut un obus.')
+    }
     return
   }
   if (free(s)) return

@@ -3,6 +3,7 @@
 import { convoyReady, truckPose } from './convoy.js'
 import { terrainFor } from './terrain.js'
 import { halfGauge } from './suspension.js'
+import { walkingFeet } from './footwork.js'
 import { seats } from './seats.js'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -19,6 +20,7 @@ export function interventionState(terrain, waitingTeam) {
     truckFault: false,
     truckDuty: null,
     inspectorTime: 0,
+    inspectorActive: false,
     inspection: null,
     repairStart: null,
     crossing: null,
@@ -153,19 +155,164 @@ export function fieldAction(s, walker) {
   return 'Anneau verrouillé. Remontez dans le Bélier pour actionner le treuil.'
 }
 
-// L'inspecteur IA suit le même parcours que le joueur et doit satisfaire
-// au même test de proximité. Il revient après le contrôle de pression.
+// Repère de la caisse. X vers le flanc droit, Z vers l'arrière.
+function beside(vehicle, x, z) {
+  const c = Math.cos(vehicle.yaw),
+    d = Math.sin(vehicle.yaw)
+  return { x: vehicle.x + c * x - d * z, z: vehicle.z + d * x + c * z }
+}
+
+// L'horloge de chaque trajet suit sa longueur réelle, y compris au retour.
+// La direction de regard anticipe les changements de cap sur un demi-pas.
+function path(points) {
+  let length = 0
+  for (let i = 0; i < points.length; i++) {
+    if (i) length += distance(points[i - 1], points[i])
+    points[i].at = length
+  }
+  return points
+}
+
+function sample(points, at) {
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1],
+      b = points[i]
+    if (at > b.at || b.at === a.at) continue
+    const t = clamp((at - a.at) / (b.at - a.at))
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }
+  }
+  return points.at(-1)
+}
+
+function walkingPose(points, fraction) {
+  const stride = points.at(-1).at * clamp(fraction)
+  const heading = (a, b) => Math.atan2(b.x - a.x, b.z - a.z)
+  let yaw = heading(points[0], points[1])
+  for (let i = 1; i < points.length - 1; i++) {
+    const a = points[i],
+      b = points[i + 1]
+    const halfTurn = Math.min(0.7, (a.at - points[i - 1].at) / 2, (b.at - a.at) / 2)
+    const t = clamp(0.5 + (stride - a.at) / (2 * halfTurn))
+    yaw += angle(heading(a, b) - yaw) * t
+    if (t < 1) break
+  }
+  return { ...sample(points, stride), stride, yaw, motion: 'walk' }
+}
+
+// Les semelles se rejoignent avant un changement d'appui. Le compteur
+// repart du chemin réellement parcouru, même après pause ou rembobinage.
+function walk(p, length) {
+  const travelled = p.stride > length ? p.stride - length : p.stride
+  const t = clamp(Math.min(travelled, length - travelled) / 0.55)
+  p.walkWeight = t * t * (3 - 2 * t)
+  p.feet = walkingFeet(p.stride).map(({ offset, height, roll }) => ({
+    offset: offset * p.walkWeight,
+    height: height * p.walkWeight,
+    roll: roll * p.walkWeight,
+  }))
+  return p
+}
+
+// Sortie aux poignées du tireur. Si le camion est du côté opposé,
+// contourner les coins de la caisse avant de se présenter face au capot.
+function inspectorPath(s) {
+  const truck = truckPose(s)
+  const approach = beside(truck, 0, -5.25)
+  const dx = approach.x - s.x,
+    dz = approach.z - s.z
+  const side = dx * Math.cos(s.yaw) + dz * Math.sin(s.yaw)
+  const rear = dz * Math.cos(s.yaw) - dx * Math.sin(s.yaw)
+  const points = [beside(s, 2.24, -0.78)]
+  if (side < 2.52) {
+    const end = rear < 0 ? -4.24 : 4.24
+    points.push(beside(s, 2.52, end))
+    if (Math.abs(rear) < 4.24) points.push(beside(s, -2.52, end))
+  }
+  points.push(approach, hoodPoint(s))
+  return path(points)
+}
+
+// Les trois premières unités de l'horloge servent à franchir la trappe.
+// La séquence extérieure prend le relais au pied des prises du tireur.
+const accessEnd = 3,
+  firstStep = 3.35
+export function inspectorAccess(s) {
+  return s.truckFault && s.inspectorTime > 0 && s.inspectorTime <= accessEnd
+    ? s.inspectorTime / accessEnd
+    : null
+}
+
 export function inspectorPose(s) {
-  const a = { x: s.x - 2.6, z: s.z + 1 },
-    b = hoodPoint(s)
-  const t = clamp(s.inspectorTime / 9)
+  const points = inspectorPath(s)
+  const p = walkingPose(points, (s.inspectorTime - firstStep) / (9 - firstStep))
+  const pressure = s.repairStart === null ? 0 : s.time - s.repairStart
+  const returning = pressure >= 4
+  const active = !s.incident && s.phase === 'playing' && (s.inspectorActive ?? s.hatch > 0.96)
+  p.walking = active && s.inspectorTime > firstStep && s.inspectorTime < 9
+  if (!p.walking) p.motion = 'idle'
+  if (returning) p.stride = 2 * points.at(-1).at - p.stride
+  p.yaw += Math.PI * clamp(pressure - 3)
+  const pivot = clamp((s.inspectorTime - accessEnd) / (firstStep - accessEnd))
+  const startYaw = -Math.PI / 2 - s.yaw
+  p.yaw = startYaw + angle(p.yaw - startYaw) * pivot
+  // À hauteur de radiateur, la clé reste en main seulement pendant le
+  // serrage. La posture accroupie de réparation des chenilles est trop basse.
+  if (active && s.inspectorTime === 9 && s.inspection !== null && s.repairStart === null) {
+    p.tool = 'wrench'
+    p.reach = clamp((s.time - s.inspection) / 0.28)
+    p.lean = 0.1 * p.reach
+  }
+  return walk(p, points.at(-1).at)
+}
+
+// Deux départs espacés de deux secondes. Les marchepieds et les appuis
+// sont exprimés dans le même repère que le hayon.
+export const rearStep = { start: 4.83, depth: 0.34, height: 0.35, count: 3 }
+export function evacueePose(s, i, truck = truckPose(s), site = terrainFor(s.mapId).route[4]) {
+  const team = teams[Math.floor(i / 2)],
+    k = i < 2 ? -1 : 1,
+    slot = i % 2
+  const selected = (s.evacuated ?? s.evacOrder) === team
+  const elapsed = selected ? s.boarding * 12 - slot * 2 : 0
+  // Comparer les secondes entières de la rotation. Avec 1,17 - 0,17 le
+  // deuxième passager pouvait rester indéfiniment accroché au pare-chocs.
+  if (selected && (s.evacuated || s.boarding >= 1 || elapsed >= 10)) return null
+  const start = { x: site.x + k * (11 + slot * 1.35), z: site.z + 24 + slot * 1.15 }
+  if (elapsed <= 0 || !truck)
+    return { ...start, yaw: (-k * Math.PI) / 2, motion: slot ? 'idle' : 'forward', stride: 0 }
+  const { start: back, depth, height, count } = rearStep
+  const approach = beside(truck, k * 0.52, back)
+  const pathToTruck = path([start, beside(truck, k * 2.7, back), approach])
+  const p = walkingPose(pathToTruck, elapsed / 8)
+  const standingYaw = (-k * Math.PI) / 2
+  p.yaw = standingYaw + angle(p.yaw - standingYaw) * clamp(elapsed / 0.4)
+  const turn = clamp((elapsed - 7.57) / 0.43)
+  p.yaw += angle(Math.PI - truck.yaw - p.yaw) * turn
+  if (elapsed < 8) return walk(p, pathToTruck.at(-1).at)
+  // Poser chaque pied sur son échelon avant de lever le suivant.
+  const phase = ((elapsed - 8) * count) / 2,
+    step = Math.floor(phase),
+    u = phase - step
+  const feet = [0, 1].map((foot) => {
+    const support = step - ((step + foot) % 2)
+    const a = Math.max(0, support),
+      b = Math.min(count, support + 2)
+    const t = support === step ? 0 : u * u * (3 - 2 * u)
+    return { level: a + (b - a) * t, lift: 0.14 * Math.sin(Math.PI * t) }
+  })
+  const level = (feet[0].level + feet[1].level) / 2
   return {
-    x: a.x + (b.x - a.x) * t,
-    z: a.z + (b.z - a.z) * t,
-    yaw:
-      Math.atan2(b.x - a.x, b.z - a.z) +
-      (s.repairStart !== null && s.time - s.repairStart >= 4 ? Math.PI : 0),
-    walking: t < 1,
+    ...p,
+    ...beside(truck, k * 0.52, back - depth * level),
+    motion: 'idle',
+    elevation: height * level,
+    reach: clamp(phase),
+    lean: 0.17 * clamp(phase),
+    crouch: 0.13 * Math.abs(feet[0].level - feet[1].level),
+    feet: feet.map((f) => ({
+      offset: (level - f.level) * depth,
+      height: (f.level - level) * height + f.lift,
+    })),
   }
 }
 
@@ -372,17 +519,33 @@ function truckRepair(s, inputs, dt, say) {
     say(s, 'radio', 'Aurore à l’arrêt. Surchauffe. Chef, répartissez les rôles sur la carte.')
   }
   if (s.truckDuty === 'ai') {
-    if (inputs.gunner) {
-      say(s, 'radio', 'Le tireur doit être libre. Reprenez le poste chef.')
+    // Sans tireur humain la visée revient naturellement dans l'axe.
+    // Ne jamais ouvrir l'accès pendant cette rotation.
+    const aligned = Math.abs(s.turret) < 1e-6 && Math.abs(s.elevation) < 1e-6 && !s.recoil
+    s.inspectorActive =
+      !!inputs.commander && !inputs.commander.outside && s.hatch > 0.96 && !inputs.gunner && aligned
+    if (!s.inspectorActive) {
+      if (inputs.gunner) say(s, 'radio', 'Le tireur doit être libre. Reprenez le poste chef.')
+      // Ne pas comptabiliser la suspension de surveillance dans les deux
+      // secondes de travail. Le contrôle de pression est autonome.
+      if (s.inspection !== null && s.repairStart === null) s.inspection = Math.min(s.time, s.inspection + dt)
       return false
     }
     const returning = s.repairStart !== null && s.time - s.repairStart >= 4
-    if (returning) s.inspectorTime = Math.max(0, s.inspectorTime - dt)
-    else if (inputs.commander && s.hatch > 0.96 && !inputs.commander.outside) {
-      s.inspectorTime = Math.min(9, s.inspectorTime + dt)
-      if (s.inspectorTime === 9) inspect(s, inspectorPose(s))
+    if (returning || s.inspectorTime < 9) {
+      // Conserver la plage 0..9 des sauvegardes et limiter les grands
+      // détours à une marche rapide de 2,35 mètres par seconde.
+      const access = returning ? s.inspectorTime <= accessEnd : s.inspectorTime < accessEnd
+      const rate = access
+        ? accessEnd / 8
+        : Math.min((9 - firstStep) / 9, ((9 - firstStep) * 2.35) / inspectorPath(s).at(-1).at)
+      s.inspectorTime = returning
+        ? Math.max(0, s.inspectorTime - dt * rate)
+        : Math.min(9, s.inspectorTime + dt * rate)
     }
+    if (s.inspectorTime === 9 && s.repairStart === null) inspect(s, inspectorPose(s))
     if (s.inspectorTime) return false
+    s.inspectorActive = false
   }
   if (s.repairStart === null || s.time - s.repairStart < 4) return false
   s.truckFault = false

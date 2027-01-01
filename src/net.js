@@ -70,6 +70,44 @@ const continuous = [
 ]
 const wrapped = ['yaw', 'turret']
 
+function blendAngle(a, b, fraction) {
+  const delta = b - a
+  return a + Math.atan2(Math.sin(delta), Math.cos(delta)) * fraction
+}
+
+function walkerPose(w, next, fraction) {
+  if (!next) return w
+  const dx = next.x - w.x,
+    dz = next.z - w.z
+  const path = next.stride - w.stride
+  const distance = Math.hypot(dx, dz)
+  // Après saturation de la liaison, deux occupants successifs peuvent
+  // porter le même rôle. Ne pas tracer un trajet impossible à travers la caisse.
+  if (path < 0 || distance > path + 1e-6) return w
+  const pose = {
+    ...w,
+    x: w.x + dx * fraction,
+    z: w.z + dz * fraction,
+    stride: w.stride + path * fraction,
+    yaw: blendAngle(w.yaw, next.yaw, fraction),
+  }
+  if (Number.isFinite(w.heading) && Number.isFinite(next.heading))
+    pose.heading = blendAngle(w.heading, next.heading, fraction)
+  for (const key of ['steps', 'stepLength']) {
+    if (Number.isFinite(w[key]) && Number.isFinite(next[key]))
+      pose[key] = w[key] + (next[key] - w[key]) * fraction
+  }
+  // Le pas appartient au déplacement entre les deux poses. L'état de
+  // départ peut encore montrer une inspection ou deux pieds à l'arrêt.
+  if (distance > 1e-8) {
+    pose.motion = 'walk'
+    pose.working = false
+    pose.tool = null
+    if (w.motion !== 'walk' || next.motion !== 'walk') pose.heading = Math.atan2(dx, -dz)
+  } else if (w.motion === 'walk') pose.motion = 'idle'
+  return pose
+}
+
 function motion(pose, a, b, fraction) {
   for (const k of continuous) {
     // Les chenilles et le camion d’escorte sont absents des anciennes trames.
@@ -77,24 +115,30 @@ function motion(pose, a, b, fraction) {
   }
   for (const k of wrapped) {
     if (!Number.isFinite(a[k]) || !Number.isFinite(b[k])) continue
-    const delta = b[k] - a[k]
-    pose[k] += Math.atan2(Math.sin(delta), Math.cos(delta)) * fraction
+    pose[k] = blendAngle(a[k], b[k], fraction)
   }
   if (a.walkers && a.walkers !== b.walkers) {
     pose.walkers = { ...a.walkers }
     for (const [role, w] of Object.entries(a.walkers)) {
-      const next = b.walkers?.[role]
-      if (!next || next.stride < w.stride) continue
-      const angle = next.yaw - w.yaw
-      pose.walkers[role] = {
-        ...w,
-        x: w.x + (next.x - w.x) * fraction,
-        z: w.z + (next.z - w.z) * fraction,
-        stride: w.stride + (next.stride - w.stride) * fraction,
-        yaw: w.yaw + Math.atan2(Math.sin(angle), Math.cos(angle)) * fraction,
-      }
+      pose.walkers[role] = walkerPose(w, b.walkers?.[role], fraction)
     }
   }
+}
+
+// Une coupure peut figer le pied en l'air et la bouche ouverte. Rester
+// à la dernière position reçue. Le travail en cours reste autoritaire.
+function stalledPose(s) {
+  let pose = s
+  for (const [role, w] of Object.entries(s.walkers || {})) {
+    if (w.motion !== 'walk' && !w.talking) continue
+    if (pose === s) pose = { ...s, walkers: { ...s.walkers } }
+    pose.walkers[role] = { ...w, talking: false, motion: w.motion === 'walk' ? 'idle' : w.motion }
+  }
+  if (s.platoon?.other) {
+    const other = stalledPose(s.platoon.other)
+    if (other !== s.platoon.other) pose = { ...pose, platoon: { ...s.platoon, other } }
+  }
+  return pose
 }
 
 function interpolate(a, b, time) {
@@ -102,6 +146,9 @@ function interpolate(a, b, time) {
   if (time >= b.time) return b
   const fraction = (time - a.time) / (b.time - a.time)
   const pose = { ...a, time }
+  // Un changement de halte ou le début du sauvetage remet le temps à zéro.
+  if (a.stage === b.stage && a.rescued === b.rescued && b.atStop > a.atStop)
+    pose.atStop += (b.atStop - a.atStop) * fraction
   motion(pose, a, b, fraction)
   if (a.platoon?.other && b.platoon?.other) {
     const other = { ...a.platoon.other, time }
@@ -133,6 +180,7 @@ export class SnapshotBuffer {
   frames = []
 
   push(state, now) {
+    this.stalled = undefined
     const previous = this.frames.at(-1)
     const gap = previous ? state.time - previous.time : 0
     if (
@@ -158,6 +206,7 @@ export class SnapshotBuffer {
 
   pose(now) {
     const latest = this.frames.at(-1)
+    if (latest && now - this.receivedAt > 250) return (this.stalled ??= stalledPose(latest))
     if (this.frames.length < 2) return latest
     const age = Math.max(0, now - this.receivedAt) / 1000
     const delay = Math.min(0.12, 0.05 + 2 * this.jitter)

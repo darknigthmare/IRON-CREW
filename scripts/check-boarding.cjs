@@ -44,6 +44,45 @@ const { mkdirSync } = require('node:fs')
         return board.call(this, window.stopAt === null ? dt : 0)
       }
     })
+    // Tester le GLB livré, après application des os. Les tests Node des
+    // appuis n'ont pas besoin de charger les textures de la combinaison.
+    const cuffs = await p.evaluate(async () => {
+      const { forge } = await import('/src/forge.js')
+      const { createWalker, boardingPose } = await import('/src/boarding.js')
+      const f = forge({ low: true })
+      const actor = createWalker(f, { add() {} }, 'driver')
+      f.finish()
+      if (!(await actor.ready)) throw new Error('Modèle du conducteur absent')
+      let suit
+      actor.root.traverse((o) => {
+        if (o.isSkinnedMesh) suit = o
+      })
+      const feet = ['Botte gauche', 'Botte droite'].map((n) =>
+        actor.root.getObjectByName(n).getObjectByName('Tige'),
+      )
+      const { position } = suit.geometry.attributes
+      let samples = 0,
+        maxRadius = 0
+      const pt = actor.root.position.clone()
+      for (const t of [0, 1.3, 3.8, 4.2, 5.4, 6.1, 7.5, 8.35, 9.3]) {
+        const pose = boardingPose('driver', t)
+        actor.root.position.set(pose.x, pose.y, pose.z)
+        actor.root.rotation.y = pose.yaw
+        actor.update(t, pose)
+        actor.root.updateMatrixWorld()
+        for (let i = 0; i < position.count; i++) {
+          if (position.getY(i) > -1.48) continue
+          suit.getVertexPosition(i, pt)
+          suit.localToWorld(pt)
+          feet[Number(position.getX(i) > 0)].worldToLocal(pt)
+          maxRadius = Math.max(maxRadius, Math.hypot(pt.x, pt.z))
+          samples++
+        }
+      }
+      return { samples, maxRadius }
+    })
+    console.log('Bas du pantalon dans la tige', cuffs)
+    assert.ok(cuffs.samples > 500 && cuffs.maxRadius < 0.069)
     await click('solo')
     await click('deploy')
     await p.waitForFunction(() => window.session?.view.boarding > 0)

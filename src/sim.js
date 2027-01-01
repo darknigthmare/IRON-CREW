@@ -23,6 +23,7 @@ import { rolesFor } from './crew-roles.js'
 import {
   bendSpeed,
   crewOrders,
+  crewOutside,
   followRoad,
   guideDriver,
   pace,
@@ -268,6 +269,30 @@ function driveAI(s, terrain) {
   return { drive: drive * clamp(1 - Math.abs(turn), 0, 1), steer: clamp(turn * gain, -1, 1) }
 }
 
+// Un équipier à pied ou un deuxième véhicule peut repartir à tout moment.
+// Limiter l'allure à la distance libre devant la caisse sans mémoriser
+// un détour, ni imposer d'ordre de halte au chef.
+function followPlatoon(s, ai) {
+  const waiting = s.yielding
+  s.yielding = false
+  if (!ai?.drive || !s.platoon?.other) return
+  const dx = Math.sin(s.yaw)
+  const dz = -Math.cos(s.yaw)
+  const horizon = 6 + Math.max(0, s.speed) ** 2 / 6
+  for (let d = 1; d <= horizon; d++) {
+    if (!hullBlocked(s, s.x + dx * d, s.z + dz * d)) continue
+    // Ralentissement progressif de 3 m/s², puis trois mètres libres à
+    // l'arrêt. Garder la direction disponible si la route tourne.
+    ai.drive = Math.min(ai.drive, Math.sqrt(6 * Math.max(0, d - 4)) / 17)
+    if (s.speed > 0 && s.speed ** 2 > 10 * (d - 1)) ai.brake = true
+    if (!ai.drive) {
+      s.yielding = true
+      if (!waiting) say(s, 'driver', 'Passage occupé. J’attends que la voie soit libre.')
+    }
+    return
+  }
+}
+
 function moveHull(s, input, dt, terrain) {
   const { onRoad, blocked, height } = terrain
   const previousZ = s.z
@@ -281,6 +306,7 @@ function moveHull(s, input, dt, terrain) {
     say(s, 'driver', s.engine ? 'Moteur en marche.' : 'Moteur coupé.')
   }
   const ai = input ? null : driveAI(s, terrain)
+  if (s.platoon || s.yielding) followPlatoon(s, ai)
   const { drive = 0, steer = 0 } = input || ai
   s.brake = has(input, 'brake') || !!ai?.brake || (s.brake && !parked(s))
   const road = onRoad(s.x, s.z)
@@ -489,15 +515,16 @@ function fire(s, automatic = false) {
   } else say(s, 'gunner', 'Tir manqué.')
 }
 
-function aim(s, input, dt) {
+function aim(s, inputs, dt) {
   s.recoil = Math.max(0, s.recoil - dt * 1.8)
+  const input = inputs.gunner
   if (input) {
     if (s.obstructed) s.obstructed = false
     s.turret = angle(s.turret + (input.turn || 0) * dt * TURN_RATE)
     s.elevation = clamp(s.elevation + (input.lift || 0) * dt * LIFT_RATE, -0.31, 0.48)
     if (has(input, 'fire')) fire(s)
   } else {
-    if (s.incident) return
+    if (s.incident || crewOutside(s, inputs)) return
     const target = tracking(s)
     const { turn, lift } = target ? aimAt(s, target) : { turn: -s.turret, lift: -s.elevation }
     s.turret = angle(s.turret + clamp(turn, -dt * TURN_RATE, dt * TURN_RATE))
@@ -546,8 +573,11 @@ export function step(s, inputs, dt) {
   guideDriver(s, inputs, say, terrain)
   if (!automatic) loader(s, inputs.loader, dt)
   if (s.operation !== 'iris') animateTargets(s)
-  aim(s, inputs.gunner, dt)
-  if (automatic) automaticLoader(s, inputs.gunner, dt)
+  // Le tireur a quitté son poste. Laisser le centrage se terminer après
+  // reprise d'une ancienne sauvegarde et l'automate finir son cycle.
+  const stations = s.truckFault && s.inspectorTime > 0 ? {} : inputs
+  aim(s, stations, dt)
+  if (automatic) automaticLoader(s, stations.gunner, dt)
   updateMission(s, inputs, dt)
   watchHatch(s, inputs)
   syncCrew(s, inputs)

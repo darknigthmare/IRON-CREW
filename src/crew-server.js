@@ -6,7 +6,7 @@ import { encodeSnapshot, FULL_INTERVAL, RESERVATION_MS } from './net.js'
 import { createDuel, tickDuel } from './duel.js'
 import { syncCrew } from './crew-ai.js'
 import { isVisit } from './free-drive.js'
-import { startPlatoon, tickPlatoon, transfer, footInput, moveWalkers } from './crew-world.js'
+import { startPlatoon, tickPlatoon, transfer, footInput, moveWalkers, finishWork } from './crew-world.js'
 import { relayVoice } from './voice-relay.js'
 import { isMapId } from './terrain.js'
 
@@ -316,7 +316,7 @@ export function attachCrew(server, path = '/crew') {
     for (const [role, w] of Object.entries(room.state.walkers)) {
       w.talking = room.crew.get(role)?.talkUntil > now
     }
-    if (advance) moveWalkers(room.state, inputs, dt)
+    moveWalkers(room.state, inputs, advance ? dt : 0)
     return inputs
   }
 
@@ -384,10 +384,14 @@ export function attachCrew(server, path = '/crew') {
           if (match.platoon) tickPlatoon(match, a, b, dt)
           else tickDuel(match.duel, a, b, dt)
           for (const input of Object.values(b)) input.actions.length = 0
-          if (tick % 3 === 0) broadcast(match.B)
+          finishWork(match.B.state)
         } else step(match.A.state, a, dt)
         for (const input of Object.values(a)) input.actions.length = 0
-        if (tick % 3 === 0) broadcast(match.A)
+        finishWork(match.A.state)
+        if (tick % 3 === 0) {
+          if (match.B) broadcast(match.B)
+          broadcast(match.A)
+        }
       }
     }
   }, 1000 / 60)

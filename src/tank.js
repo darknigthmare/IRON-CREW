@@ -412,7 +412,6 @@ export function createTank(scene, options = {}) {
     // Le simulateur filtre déjà le braquage. Inférer la consigne à partir du
     // dernier cap faisait bouger les mains du conducteur en pause et au rembobinage.
     const vacantRoles = march(s, view, terrainFor(s.mapId).height)
-    if (s.truckFault && s.inspectorTime > 0) vacantRoles.add('gunner')
     const steer = 0.32 * clamp(s.steering ?? 0, -1, 1)
     const outside = role === 'outside'
     hands(camera, outside && view.vacant && s.handSignal, s.time)
