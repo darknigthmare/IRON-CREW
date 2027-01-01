@@ -51,7 +51,7 @@ Chromium a reçu uniquement le HTML compilé, sans accès réseau. Une commande 
 
 Le premier parcours sous la pluie en temps réel a atteint la dernière liaison mais dépassé le délai de 390 secondes du banc de test. Le rendu logiciel SwiftShader de cet environnement est trop lent pour évaluer la jouabilité à vitesse normale. Un nouvel essai sous la pluie à horloge contrôlée a validé le débriefing en 2 min 31 s de jeu après une reprise. Le client sépare l’horloge de simulation du rendu et limite le nombre d’images en attente sur ce type de machine.
 
-![Débriefing sous la pluie](images/debriefing.jpg)
+![Débriefing au crépuscule](images/debriefing.jpg)
 
 ### Coût du modèle
 
