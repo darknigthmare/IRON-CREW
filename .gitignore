@@ -1,0 +1,17 @@
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+.idea/
+.vscode/
+node_modules/
+dist/
+build/
+*.suo
+*.user
+*.tmp
+*.log
+.env
+.env.*
+!.env.example
