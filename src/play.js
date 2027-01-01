@@ -1,3 +1,4 @@
+import { isVisit } from './free-drive.js'
 import { ordersFor } from './crew-roles.js'
 import { PROFILES } from './crew-profiles.js'
 import { crewUrl } from './lobby.js'
@@ -298,6 +299,8 @@ export class Play {
     this.runId = saved?.runId || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
     this.duty = saved?.duty || {}
     this.s = saved?.s ?? createSim(setup.mode, setup.weather, setup)
+    this.autoStage = this.s.stage
+    this.autoTime = this.s.time
     this.seat(saved?.role ?? setup.role)
     if (setup.net) await this.connect(setup)
     this.recorder.add(this.s)
@@ -507,10 +510,10 @@ export class Play {
       this.actions.push(key === 'A' ? 'ap' : 'he')
       return
     }
-    if (key === 'B' && this.s.mode === 'mission') {
+    if (key === 'B' || (this.s.mode === 'training' && isVisit(key))) {
       if (this.role !== 'commander' && this.crew?.commander)
         return this.notify('Le chef de char choisit l’itinéraire.')
-      this.actions.push('branch')
+      this.actions.push(key === 'B' ? 'branch' : key)
       return
     }
     const act = availableActions[this.role][key] || { R: 'repair', O: 'order', T: 'reset' }[key]
@@ -692,6 +695,19 @@ export class Play {
       this.duty[this.role] = (this.duty[this.role] || 0) + dt
     if (s.phase !== 'playing') return this.finish()
     const role = this.outside ? 'outside' : this.role
+    // Une reprise automatique indépendante du créneau manuel. En réseau
+    // seul le serveur détient le parcours. Ne pas quitter une inspection à pied.
+    if (
+      !this.socket &&
+      !this.outside &&
+      s.mode === 'mission' &&
+      s.route.some((p) => p.z < -1000) &&
+      (this.autoStage !== s.stage || s.time - this.autoTime >= 120)
+    ) {
+      this.autoTime = s.time
+      this.autoStage = s.stage
+      this.onCheckpoint?.()
+    }
     this.survey?.update(s, this.walker)
     this.audio.update(s, role, dt, this.walker, this.view.yaw)
     this.refreshUI()

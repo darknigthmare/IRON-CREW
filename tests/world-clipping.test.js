@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
-import { Scene, PerspectiveCamera, Frustum, Matrix4, DoubleSide } from 'three'
+import { FogExp2, Scene, PerspectiveCamera, Frustum, Matrix4, DoubleSide } from 'three'
 
 // Vite résout les imports de surface WebP. Ce contrôle géométrique ne
 // nécessite ni téléchargement, ni DOM, ni contexte WebGL.
@@ -32,7 +32,10 @@ test('le filtrage préserve panneaux de face, vitrages et objets projetant une o
     const slab = kit.plaque(0, -1, -10, 12, 12, null, 0, -Math.PI / 2)
     kit.box(20, 0, -10, 2, 60, 2, 0xffffff)
     kit.bake()
-    const block = scene.children.at(-1)
+    const far = kit.plaque(1800, 0, -5540, 3, 1, null)
+    const distant = kit.plaque(0, 0, -250, 2, 1, null)
+    const margin = kit.plaque(105, 0, -225, 2, 1, null)
+    const block = scene.getObjectByProperty('isInstancedMesh', true)
     const camera = new PerspectiveCamera(60, 1, 0.05, 100)
     function look(x, z, orientation = 0) {
       camera.position.set(x, 0, z)
@@ -52,5 +55,21 @@ test('le filtrage préserve panneaux de face, vitrages et objets projetant une o
     look(0, -20, Math.PI)
     assert.ok(back.visible && glass.visible && slab.visible)
     assert.equal(sign.visible, false)
+    assert.ok(!far.parent.visible)
+    camera.far = 600
+    camera.updateProjectionMatrix()
+    scene.fog = new FogExp2(0xcccccc, 0.01)
+    look(0, 0)
+    assert.ok(!distant.visible && margin.visible)
+    scene.fog.density = 0.004
+    look(0, 0)
+    assert.ok(distant.visible && margin.visible)
+    look(1800, -5500)
+    assert.ok(far.parent.visible && far.visible)
+    assert.ok(!sign.parent.visible)
+    kit.cull(camera, true)
+    assert.ok(!far.parent.visible)
+    look(0, 0)
+    assert.ok(sign.parent.visible && sign.visible && !far.parent.visible)
   }
 })

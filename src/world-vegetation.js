@@ -1,173 +1,11 @@
 import * as THREE from 'three'
 import { bough, firCard } from './world-spruce.js'
-import { paint, rng, foliage } from './world-art.js'
+import { rng, foliage } from './world-art.js'
+import { reservation, vergeProfile, woodland, canopyShade } from './world-woodland.js'
 import branchUrl from './textures/foliage.webp'
 
 const tau = Math.PI * 2
 const up = new THREE.Vector3(0, 1, 0)
-function roadDistance({ roadX, branch }, x, z) {
-  const lane = Math.abs(x - roadX(z))
-  return z < branch.start && z > branch.end ? Math.min(lane, Math.abs(x - branch.xAt(z))) : lane
-}
-
-// Bucket building footprints once. Nearby grass samples should not each
-// scan every landmark on the map or grow through the garage apron.
-function reservation(terrain) {
-  const lift = terrain.landmarks.find((item) => item.kind === 'lift')
-  const pylon = terrain.landmarks.find((item) => item.kind === 'pylon')
-  const grid = new Map()
-  const key = (x, z) => Math.floor(x / 32) * 128 + Math.floor(z / 32)
-  // Reserve the entire stopping zones for the observation tower, trucks,
-  // rescue tents and the route signs, including their immediate surroundings.
-  const stations = terrain.route.map(({ x, z }) => ({ x, z, w: 86, d: 43 }))
-  for (const item of [...terrain.buildings, ...terrain.landmarks, ...stations]) {
-    const x0 = item.x - item.w / 2 - 4,
-      x1 = item.x + item.w / 2 + 4
-    const z0 = item.z - item.d / 2 - 4,
-      z1 = item.z + item.d / 2 + 4
-    for (let x = x0; x <= x1 + 32; x += 32)
-      for (let z = z0; z <= z1 + 32; z += 32) {
-        const id = key(x, z)
-        if (!grid.has(id)) grid.set(id, [])
-        grid.get(id).push({ x0, x1, z0, z1 })
-      }
-  }
-  return (x, z) => {
-    if (z > 775 && Math.abs(x) < 27) return true
-    if (lift && pylon && x >= lift.x && x <= pylon.x) {
-      const line = lift.z + ((pylon.z - lift.z) * (x - lift.x)) / (pylon.x - lift.x)
-      if (Math.abs(z - line) < 8) return true
-    }
-    const lot = grid.get(key(x, z))
-    if (lot) for (const b of lot) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return true
-    return false
-  }
-}
-
-function inSightline(x, z, stops, lanes, route, trainingGoal, roadX) {
-  for (const p of stops) {
-    const dist = p.z - z
-    if (dist >= -68 && dist <= 14 && Math.abs(x - roadX(z)) < 16) return true
-    if (dist >= 0 && dist < 147 && Math.abs(x - p.x) < 14 + dist * 0.385) return true
-  }
-  for (const t of lanes) {
-    const from = t.stage ? route[t.stage] : trainingGoal
-    const a = (z - from.z) / (t.z - from.z)
-    if (a >= -0.24 && a <= 1.26 && Math.abs(x - from.x - (t.x - from.x) * a) < 15) return true
-  }
-  return false
-}
-
-// The cell index and the occlusion texture share a seed, so that the canopy
-// still shades the ground when the renderer has no shadow map.
-function woodland(region, reserved) {
-  const {
-    height,
-    roadX,
-    branch,
-    route,
-    trainingGoal,
-    buildings,
-    targets,
-    trainingTargets,
-    landmarks,
-    waterLevel,
-  } = region
-  const alpine = region.id === 'cimes',
-    delta = region.id === 'delta'
-  const lanes = [...targets, ...trainingTargets]
-  const stops = [...route, trainingGoal]
-  const rand = rng(alpine ? 2789 : delta ? 8849 : 12345)
-  const cells = new Map()
-  const ao = paint(1024, 1024, (ctx, w, h) => {
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(0, 0, w, h)
-    const blot = paint(64, 64, (c) => {
-      const g = c.createRadialGradient(32, 32, 1, 32, 32, 32)
-      g.addColorStop(0, '#1d211754')
-      g.addColorStop(0.63, '#1d211733')
-      g.addColorStop(1, '#1d211700')
-      c.fillStyle = g
-      c.fillRect(0, 0, 64, 64)
-    })
-    for (const b of [...buildings, ...landmarks])
-      ctx.drawImage(blot.image, (b.x - b.w) * 0.5 + 512, (b.z - b.d) * 0.5 + 512, b.w, b.d)
-    function add(x, z, size, species, shrub = false) {
-      if (
-        Math.max(Math.abs(x), Math.abs(z)) > 1000 ||
-        reserved(x, z) ||
-        roadDistance(region, x, z) < (shrub ? 8.7 : 11.2) ||
-        inSightline(x, z, stops, lanes, route, trainingGoal, roadX)
-      )
-        return
-      const y = height(x, z)
-      if ((delta && y < waterLevel + 1.6) || (alpine && y > 152)) return
-      const tint = new THREE.Color().setHSL(
-        0.151 + rand() * 0.067,
-        0.14 + rand() * 0.27,
-        0.54 + rand() * 0.31,
-      )
-      if (alpine) tint.setScalar(0.68 + rand() * 0.27)
-      if (delta) tint.multiplyScalar(0.84)
-      const w = size * (alpine ? 0.51 : species ? 0.51 : 1) * (0.73 + 0.34 * rand())
-      const h = size * (shrub ? 0.44 : 1)
-      const yaw = rand() * tau
-      // Only plant pines on slopes up to 45 degrees. Sample once per site,
-      // before painting its shadow, without changing the distribution elsewhere.
-      if (alpine) {
-        const dx = height(x + 3, z) - height(x - 3, z)
-        const dz = height(x, z + 3) - height(x, z - 3)
-        if (dx * dx + dz * dz > 6 ** 2) return
-      }
-      const id = Math.floor((x + 40) / 80) * 64 + Math.floor((z + 40) / 80)
-      if (!cells.has(id)) cells.set(id, { x: Math.round(x / 80) * 80, z: Math.round(z / 80) * 80, trees: [] })
-      cells.get(id).trees.push({ x, y, z, w, h, species, shrub, tint, yaw })
-      const radius = w * 0.32 + h * 0.092
-      ctx.drawImage(blot.image, x * 0.5 + 512 - radius, z * 0.5 + 512 - radius, 2 * radius, 2 * radius)
-      if (!shrub)
-        ctx.drawImage(
-          blot.image,
-          x * 0.5 + 512 - radius * 0.7,
-          z * 0.5 + 512 - radius * 0.7,
-          2 * radius,
-          2 * radius,
-        )
-    }
-    for (let i = 0; i < (alpine ? 186 : delta ? 58 : 155); i++) {
-      const x = rand() * 2100 - 1050,
-        z = rand() * 2100 - 1050,
-        species = rand() < 0.19 ? 1 : 0
-      for (let j = 0; j < 52; j++)
-        add(x + rand() * 130 - 65, z + rand() * 112 - 56, 10 + rand() * 11, species)
-    }
-    for (let i = -6; i < 7; i++)
-      for (let j = -11; j < 12; j++) {
-        if (rand() < (alpine ? 0.96 : 0.52)) continue
-        for (let k = 0; k < 8; k++) add(i * 116 - 43 + rand() * 3, j * 84 - 43 + k * 10, 13 + rand() * 6, 1)
-      }
-    for (let z = -965; z < 990; z += 6)
-      for (const side of [-1, 1]) {
-        const x = roadX(z) + side * (10 + rand() * 3)
-        if (Math.sin(z / 31 + side) > -0.2) add(x, z, 3 + rand() * 4, 0, true)
-        if (rand() < (delta ? 0.17 : 0.43))
-          add(x + side * rand() * 12, z + rand() * 5, 10 + rand() * 9, rand() < 0.3 ? 1 : 0)
-      }
-    for (let z = branch.end + 12; z < branch.start; z += 9) {
-      const x = branch.xAt(z)
-      if (Math.abs(x - roadX(z)) > 31)
-        add(x + (rand() > 0.5 ? -1 : 1) * (14 + rand() * 12), z, 8 + rand() * 9, 1, delta)
-    }
-    for (const side of [-1, 1])
-      for (let i = 0; i < 8; i++) {
-        const z = 773 - i * 6
-        add(side * (18 + (i % 2) * 4), z, 12 + rand() * 5, 0)
-        add(side * 16.5, z, 4 + rand() * 2.5, 0, true)
-      }
-  })
-  ao.anisotropy = 1
-  ao.colorSpace = THREE.NoColorSpace
-  return { cells, ao }
-}
 
 function geometry(parts) {
   const g = new THREE.BufferGeometry()
@@ -333,7 +171,6 @@ function grassTuft(low, far = false, reeds = false) {
 
 function swaying(options, time, kind) {
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, ...options })
-  material.userData.vegetation = true
   material.customProgramCacheKey = () => kind
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = time
@@ -393,7 +230,8 @@ export function vegetation(scene, low, region) {
   const alpine = region.id === 'cimes',
     delta = region.id === 'delta'
   const reserved = reservation(region)
-  const { cells, ao } = woodland(region, reserved)
+  const cellsAround = woodland(region, reserved)
+  const { texture: ao, refresh } = canopyShade(region)
   const time = { value: 0 }
   const atlas = alpine ? bough() : new THREE.TextureLoader().load(branchUrl, (texture) => texture.dispose())
   atlas.colorSpace = THREE.SRGBColorSpace
@@ -409,7 +247,11 @@ export function vegetation(scene, low, region) {
   const sprays = pool(
     scene,
     leaves,
-    swaying({ map: atlas, alphaTest: 0.28, vertexColors: true }, time, 'leaves'),
+    swaying(
+      { map: atlas, alphaTest: 0.28, vertexColors: true, color: alpine ? 0xffffff : 0xfffbc3 },
+      time,
+      'leaves',
+    ),
     bark.instanceMatrix.count,
     true,
   )
@@ -424,7 +266,7 @@ export function vegetation(scene, low, region) {
         map,
         side: THREE.DoubleSide,
         alphaTest: 0.29,
-        color: alpine ? 0xe5f2ff : delta ? 0xc2cbac : 0xbacba4,
+        color: alpine ? 0xe5f2ff : delta ? 0xc2cbac : 0xbac5b9,
       }),
       low ? 2400 : 5700,
     )
@@ -458,24 +300,28 @@ export function vegetation(scene, low, region) {
   const undergrowth = [stalks, rock, meadow]
   const all = [...canopy, ...undergrowth]
   for (const mesh of all) mesh.name = 'Végétation ' + region.id
+  // Les feuilles et les brins sont précalculés sans passe de lumière.
+  // La luminosité du ciel influe aussi sur leurs silhouettes lointaines.
+  const unlit = [sprays, ...cards, meadow, stalks].map(({ material }) => ({
+    color: material.color,
+    base: material.color.clone(),
+  }))
   const tint = new THREE.Color()
   function trees(cx, cz, limit) {
     const near = []
     const remote = []
     const detailedRange = (low ? 51 : 83) ** 2
-    const reach = limit + 57
-    for (let i = Math.ceil((cx - reach) / 80); i <= (cx + reach) / 80; i++)
-      for (let j = Math.ceil((cz - reach) / 80); j <= (cz + reach) / 80; j++) {
-        const cell = cells.get(i * 64 + j)
-        if (!cell || (cell.x - cx) ** 2 + (cell.z - cz) ** 2 > reach * reach) continue
-        for (const t of cell.trees) {
-          const d = (t.x - cx) ** 2 + (t.z - cz) ** 2
-          if (d > limit * limit) continue
-          t.range = d
-          if (d < detailedRange) near.push(t)
-          else remote.push(t)
-        }
+    const cells = cellsAround(cx, cz, limit)
+    refresh(cells, cx, cz, limit)
+    for (const cell of cells.values()) {
+      for (const t of cell.trees) {
+        const d = (t.x - cx) ** 2 + (t.z - cz) ** 2
+        if (d > limit * limit) continue
+        t.range = d
+        if (d < detailedRange) near.push(t)
+        else remote.push(t)
       }
+    }
     // Reserve the closest trunks first. The many silhouettes in the distance
     // are opaque cutouts and need no depth sorting.
     if (near.length > bark.instanceMatrix.count) near.sort((a, b) => a.range - b.range)
@@ -483,7 +329,8 @@ export function vegetation(scene, low, region) {
       const { x, y, z, w, h, yaw, species, shrub } = t
       if (t.range < detailedRange && bark.count < bark.instanceMatrix.count) {
         pose.position.set(x, y - (shrub ? h * 0.37 : 0), z)
-        pose.scale.set(w, h, w)
+        const crown = species && !alpine ? w * 0.75 : w
+        pose.scale.set(crown, h, crown)
         pose.quaternion.setFromAxisAngle(up, yaw)
         add(bark, pose, t.tint)
         add(sprays, pose, t.tint)
@@ -501,8 +348,10 @@ export function vegetation(scene, low, region) {
       }
     }
   }
+  const reach = low ? 30 : 52
+  const profile = vergeProfile(region, reach)
   function verge(cx, cz) {
-    const reach = low ? 30 : 52
+    profile.move(cz)
     for (let i = cx - reach; i < cx + reach; i += 2)
       for (let j = cz - reach; j < cz + reach; j += 2) {
         if (Math.abs(i) < 17 && j > 802 && j < 836) continue
@@ -510,7 +359,7 @@ export function vegetation(scene, low, region) {
         const x = i + 3.64 * rand() - 0.82,
           z = j + 3.64 * rand() - 0.82
         const dist = Math.sqrt((x - cx) ** 2 + (z - cz) ** 2)
-        if (dist > reach || dist < 4 || reserved(x, z) || roadDistance(region, x, z) < 7.46) continue
+        if (dist > reach || dist < 4 || reserved(x, z) || profile.distance(x, z) < 7.46) continue
         if (alpine && rand() > 0.23) continue
         const y = height(x, z)
         if (delta && y < waterLevel - 0.08) continue
@@ -528,14 +377,14 @@ export function vegetation(scene, low, region) {
         if (Math.abs(ix) < 13 && iz > 803 && iz < 836) continue
         if ((ix - cx) ** 2 + (iz - cz) ** 2 > (radius + 1.5) ** 2) continue
         const rand = rng((ix * 175933) ^ (iz * 716328))
-        const dist = roadDistance(region, ix, iz)
+        const dist = profile.distance(ix, iz)
         if (dist < 4.96 || reserved(ix, iz)) continue
         if (dist < 9 && rand() < 0.52) {
           const x = ix + rand(),
             z = iz + rand(),
             r = 0.043 + rand() ** 3 * 0.19
           const y = height(x, z)
-          if (roadDistance(region, x, z) > 6.7 && (!delta || y > waterLevel)) {
+          if (profile.distance(x, z) > 6.7 && (!delta || y > waterLevel)) {
             pose.position.set(x, y - r * 0.08, z)
             pose.rotation.set(rand() * 0.24, rand() * 4, rand() * 0.34)
             pose.scale.set(r, 0.45 * r, r * (rand() + 0.67))
@@ -547,7 +396,7 @@ export function vegetation(scene, low, region) {
         for (let i = 0; i < amount; i++) {
           const x = ix + rand(),
             z = iz + rand()
-          if (roadDistance(region, x, z) < 6.66 + rand() * 0.76) continue
+          if (profile.distance(x, z) < 6.66 + rand() * 0.76) continue
           const d = Math.sqrt((cx - x) ** 2 + (cz - z) ** 2)
           const s = (0.19 + rand() ** 1.5 * 0.46) * Math.min(1, (radius - d) / 3.2)
           if (s < 0.062) continue
@@ -566,6 +415,11 @@ export function vegetation(scene, low, region) {
     ao,
     update(camera, dt, indoors) {
       time.value += dt
+      const sky = scene.fog?.color
+      if (sky) {
+        const light = Math.min(1, 0.14 + (sky.r + sky.g + sky.b) * 0.5)
+        for (const item of unlit) item.color.copy(item.base).multiplyScalar(light)
+      }
       for (const mesh of all) mesh.visible = !indoors && mesh.count > 0
       if (indoors) return
       const cx = Math.round(camera.position.x / 6) * 6,
@@ -576,7 +430,9 @@ export function vegetation(scene, low, region) {
         az = Math.round(cz / 18) * 18
       // FogExp2 hides over 98% of a silhouette at two optical depths.
       // Refresh the canopy on weather changes even with a stationary camera.
-      const limit = Math.min(low ? 285 : 525, 2 / (scene.fog?.density || 0.0037))
+      // During a gradual sky change, rebuild only when another 12 m band enters view.
+      const distance = 2 / (scene.fog?.density || 0.0037)
+      const limit = Math.min(low ? 285 : 525, 12 * Math.ceil(distance / 12))
       if (tx !== ax || tz !== az || treeLimit !== limit) {
         treeLimit = limit
         tx = ax

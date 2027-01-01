@@ -1,5 +1,6 @@
 import { MAPS, terrainFor } from './terrain.js'
 
+export const surveyCount = MAPS.reduce((n, m) => n + terrainFor(m.id).survey.length, 0)
 export const surveyKeys = (log, mapId) => log.surveys?.[mapId] ?? []
 export function surveyTotal(log) {
   let count = 0
@@ -35,6 +36,7 @@ export class Survey {
     this.log.surveys[s.mapId] = [...keys, close.kind]
     const total = surveyTotal(this.log)
     if (total === 9 && !this.log.badges.includes('eclaireur')) this.log.badges.push('eclaireur')
+    if (total === surveyCount && !this.log.badges.includes('veilleur')) this.log.badges.push('veilleur')
     this.onVisit(close.label, total)
   }
 }

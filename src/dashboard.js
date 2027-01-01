@@ -1,4 +1,7 @@
 // Instruments embarqués, texturés sur des pupitres 3D. Aucune superposition écran.
+import { remainingMetres } from './missions.js'
+import { terrainFor } from './terrain.js'
+import { routeX } from './crew-ai.js'
 import { colors, group, paintSurface, quarter } from './armor.js'
 const { dark, panel, rubber, steel, steelLight, paint, black, yellow, red } = colors
 const PI = Math.PI
@@ -75,8 +78,11 @@ function navigation(c, s, x) {
   monitor(c, x, 47, 300, 203)
   const { goal } = s
   const heading = Math.round((s.yaw * 180) / PI + 3600) % 360
-  const bearing = goal ? Math.atan2(goal.x - s.x, s.z - goal.z) - s.yaw : 0
-  const d = goal && Math.round(Math.hypot(s.x - goal.x, s.z - goal.z))
+  const via = goal && (s.mode === 'mission' || s.visit)
+  const d = goal && Math.round(via ? remainingMetres(s) : Math.hypot(s.x - goal.x, s.z - goal.z))
+  const z = via ? s.z + Math.max(-35, Math.min(35, goal.z - s.z)) : goal?.z
+  const guideX = via && z !== goal.z ? routeX(s, terrainFor(s.mapId), z) : goal?.x
+  const bearing = goal ? Math.atan2(guideX - s.x, s.z - z) - s.yaw : 0
   label(c, 'CAP ' + String(heading).padStart(3, '0') + '°', x + 150, 85, 32, mint)
   rect(c, '#719a82', x + 18, 97, 264, 1)
   if (goal) {
@@ -91,7 +97,9 @@ function navigation(c, s, x) {
     c.fillStyle = amber
     c.fill()
     c.restore()
-    label(c, d + ' m', x + 192, 185, 43, ink)
+    const value = d < 1000 ? d + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km'
+    label(c, value, x + 192, 177, value.length > 6 ? 33 : 39, ink)
+    label(c, via ? 'PISTE' : 'DIRECT', x + 192, 217, 21, mint)
   } else label(c, 'LIBRE', x + 150, 190, 41, ink)
 }
 

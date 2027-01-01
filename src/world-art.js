@@ -9,7 +9,9 @@ export function paint(width, height, draw, repeat = false) {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  const ctx = canvas.getContext('2d')
+  // Les textures peintes sont lues immédiatement par grain() puis par WebGL.
+  // Garder le tampon sur CPU évite les allers-retours GPU à la création.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
   draw(ctx, width, height)
   const map = new THREE.CanvasTexture(canvas)
   map.colorSpace = THREE.SRGBColorSpace

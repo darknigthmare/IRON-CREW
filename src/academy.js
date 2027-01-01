@@ -4,7 +4,7 @@ import { terrainFor, isMapId, MAPS } from './terrain.js'
 import { sectorPicker, mapPanel } from './sector.js'
 import { drawMap } from './map.js'
 import { icon } from './art.js'
-import { OPERATIONS, getRoute, CUSTOM, customMinutes } from './missions.js'
+import { OPERATIONS, getRoute, CUSTOM, customMinutes, routeMetres } from './missions.js'
 import { badges, liveries, operationFor, rankOf, completed, nextMission, sectorLog } from './career.js'
 import { ROLES } from './sim.js'
 
@@ -34,7 +34,14 @@ export function missionPicker(setup) {
       o === CUSTOM ? 'Sur mesure' : '0' + (i + 1) + ' · ' + o.title,
     ]),
   )
-  return `<div class="picker">${choice('operation', all, operation, 'Opération')}${btn('custom', operation === 'custom' ? 'Modifier' : 'Éditeur', 'edit', 'flat')}</div>`
+  const routes = OPERATIONS.slice(3)
+    .map((op) => {
+      const path = getRoute(op.id, undefined, setup.mapId)
+      const km = (routeMetres(path, setup.mapId, setup.branch) / 1000).toFixed(1).replace('.', ',')
+      return `<button data-act="longRoute:${op.id}" aria-pressed="${operation === op.id}">${op.title} <b>${km} km</b></button>`
+    })
+    .join('')
+  return `<div class="longRoutes" aria-label="Opérations longue distance">${routes}</div><div class="picker">${choice('operation', all, operation, 'Opération')}${btn('custom', operation === 'custom' ? 'Modifier' : 'Éditeur', 'edit', 'flat')}</div>`
 }
 export function paintPicker(value) {
   return `<div class="swatches" aria-label="Peinture du blindé">${Object.entries(liveries)
@@ -60,7 +67,7 @@ export function customEditor(draft, mapId = 'orne', branch = false) {
     name + ' · Atelier',
     'Éditeur de mission',
     `<div class="split">
- <div class="brief"><h3>Itinéraire</h3><small>Sélectionnez les haltes dans l’ordre du trajet. Touchez une halte pour la retirer.</small><div class="seats stops">${stops.join('')}</div>
+ <div class="brief"><h3>Itinéraire</h3><small>Choisissez jusqu’à quatre haltes dans l’ordre du trajet. Touchez une halte pour la retirer.</small><div class="seats stops">${stops.join('')}</div>
  ${list('task', 'Exercice', disciplines)}${list('count', 'Disques par halte', { 2: '2', 3: '3', 4: '4' })}
  ${list('minutes', 'Durée limite', { 8: '8 min', 12: '12 min', 18: '18 min', 25: '25 min' })}
  ${check('incident', 'Simuler une panne moteur')}${check('returnHome', 'Retour à la base')}
@@ -83,12 +90,14 @@ export function career(log, name, tab = 'campaign', mapId = 'orne') {
   const campaign = `${sectorPicker(mapId, log)}<div class="split career"><div><h3>${terrainFor(mapId).name} · Campagne</h3>${OPERATIONS.map(
     (op, i) => {
       const rec = local.tours[op.id]
-      return `<button class="operation" data-act="chapter:${op.id}"><span>0${i + 1}</span><div>${op.title}<small>${rec ? rec.wins + ' succès · record ' + duration(rec.best) : op.minutes + ' min · ' + ['Sauvetage', 'Reconnaissance', 'Défense'][i]}</small></div>${icon(rec ? 'check' : 'next')}</button>`
+      return `<button class="operation" data-act="chapter:${op.id}"><span>0${i + 1}</span><div>${op.title}<small>${rec ? rec.wins + ' succès · record ' + duration(rec.best) : op.minutes + ' min · ' + ['Sauvetage', 'Reconnaissance', 'Défense', 'Ouverture de route', 'Patrouille et retour'][i]}</small></div>${icon(rec ? 'check' : 'next')}</button>`
     },
   ).join(
     '',
   )}</div><div><h3>Qualifications</h3>${ROLES.map((r) => `<div class="row qual">${icon(r)}${roles[r][0]}<b>${log.seats[r] || '—'}</b></div>`).join('')}
- <h3>Relevés de terrain · ${surveyKeys(log, mapId).length}/3</h3><small>${terrainFor(mapId)
+ <h3>Relevés de terrain · ${surveyKeys(log, mapId).length}/${terrainFor(mapId).survey.length}</h3><small>${terrainFor(
+   mapId,
+ )
    .survey.map((p) => (surveyKeys(log, mapId).includes(p.kind) ? '✓ ' : '○ ') + p.label)
    .join(' · ')}</small>
  <p>Le poste occupé le plus longtemps lors d’une victoire reçoit la qualification. Les exercices sur mesure figurent uniquement dans le journal.</p></div></div>`
@@ -106,7 +115,7 @@ export function career(log, name, tab = 'campaign', mapId = 'orne') {
     )
     .join('')
   dialog(
-    'Carrière · ' + rankOf(log) + ' · ' + total + '/9 missions',
+    'Carrière · ' + rankOf(log) + ' · ' + total + '/' + MAPS.length * OPERATIONS.length + ' missions',
     safe(name || 'Pilote'),
     `<div class="summary">${log.wins} succès &nbsp; / &nbsp; ${(log.distance / 1000).toFixed(1)} km &nbsp; / &nbsp; ${log.badges.length} distinctions</div>
  <div class="switch">${tabs}</div>${tab === 'campaign' ? campaign : tab === 'awards' ? honors : journal}

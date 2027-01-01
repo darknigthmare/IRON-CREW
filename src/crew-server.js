@@ -5,6 +5,7 @@ import { validateCustom, OPERATIONS, LIVERIES } from './missions.js'
 import { encodeSnapshot, FULL_INTERVAL } from './net.js'
 import { createDuel, tickDuel } from './duel.js'
 import { syncCrew } from './crew-ai.js'
+import { isVisit } from './free-drive.js'
 import { isMapId } from './terrain.js'
 
 const send = (ws, payload) => {
@@ -169,7 +170,12 @@ export function attachCrew(server, path = '/crew') {
             ? automaticGunner
             : actions[client.role]
         for (const act of msg.actions) {
-          if (!shared.includes(act) && !allowed.includes(act)) continue
+          if (
+            !shared.includes(act) &&
+            !allowed.includes(act) &&
+            !(room.state.mode === 'training' && isVisit(act))
+          )
+            continue
           if (!input.actions.includes(act)) input.actions.push(act)
         }
       }

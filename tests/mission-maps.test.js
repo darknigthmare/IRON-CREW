@@ -275,3 +275,32 @@ test(
     }
   },
 )
+
+test(
+  'WebSocket • le chef de char choisit une halte connue de son terrain d’essai',
+  { timeout: 9000 },
+  async (t) => {
+    const service = await createServer()
+    t.after(() => service.close())
+    service.server.listen(0, '127.0.0.1')
+    await once(service.server, 'listening')
+    const url = 'ws://127.0.0.1:' + service.server.address().port + '/crew'
+    const [host, guest] = await Promise.all([client(url), client(url)])
+    host.send({ type: 'join', role: 'commander', mode: 'training', mapId: 'cimes' })
+    const { code } = await host.wait('joined')
+    guest.send({ type: 'join', role: 'gunner', code })
+    await guest.wait('joined')
+    const terrain = terrainFor('cimes')
+    guest.send({ type: 'input', actions: ['visit:6', 'fire'] })
+    host.send({ type: 'input', actions: ['visit:8', 'visit:1,2', 'visit:07'] })
+    const denied = await host.wait('state', (m) => m.state.shots > 0)
+    assert.deepEqual(denied.state.goal, terrain.trainingGoal)
+    host.send({ type: 'input', actions: ['visit:7'], x: 14, z: 42 })
+    const accepted = await guest.wait('state', (m) => m.state.visit === '7')
+    assert.deepEqual(accepted.state.goal, terrain.route[7])
+    assert.deepEqual(accepted.state.route, [terrain.route[7]])
+    host.send({ type: 'input', actions: ['visit:range'] })
+    const back = await guest.wait('state', (m) => m.state.visit === 'range')
+    assert.deepEqual(back.state.goal, terrain.trainingGoal)
+  },
+)

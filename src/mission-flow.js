@@ -1,5 +1,6 @@
+import { terrainFor } from './terrain.js'
 import { DEFENSE_SECONDS } from './missions.js'
-import { mechanic, interventionDelay } from './crew-ai.js'
+import { mechanic, interventionDelay, wrongWay } from './crew-ai.js'
 import { rolesFor } from './crew-roles.js'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -7,6 +8,7 @@ const has = (input, key) => input?.actions?.includes(key)
 const parked = (s) => Math.abs(s.speed) < 0.5
 const liveTarget = (s) => s.targets.findIndex((t) => t.active !== false && t.stage === s.stage && !t.down)
 const free = (s) => s.mode === 'training'
+const touring = (s) => free(s) && s.visit && s.visit !== 'range'
 const observing = (s) => s.goal.task === 'recon' && !s.scanned
 const handover = (s) => s.goal.task === 'rescue' || (s.operation === 'bastion' && s.stage === 2)
 
@@ -31,6 +33,8 @@ export function objective(s) {
     if (s.canBypass) return 'Réparer les chenilles ou repartir au ralenti'
     return 'Panne • ' + names[s.fault] + ' • réparer à l’arrêt'
   }
+  if (touring(s))
+    return s.arrived ? 'Halte atteinte • exploration libre' : 'Itinéraire libre • ' + s.goal.label
   if (free(s))
     return liveTarget(s) < 0
       ? 'Série terminée. Réarmer les cibles ou explorer.'
@@ -42,6 +46,8 @@ export function objective(s) {
   }
   if (observing(s))
     return s.scan < 1 ? 'Observation • ' + Math.floor(s.scan * 100) + ' %' : 'Transmettre le relevé par radio'
+  if (s.goal.task === 'supply')
+    return 'Ravitaillement et révision • ' + Math.floor((s.atStop / 8) * 100) + ' %'
   if (s.goal.task === 'signal') return 'Confirmer la liaison radio avec Iris'
   if (s.goal.task === 'evac') return 'Débarquement des rescapés'
   if (s.goal.task === 'return') return 'Transmission du rapport'
@@ -66,7 +72,10 @@ export function hint(s, role) {
         : 'Réparer ou attendre la décision du chef.'
     return 'Lancer la réparation à l’arrêt.'
   }
-  if (free(s) && liveTarget(s) < 0) return 'Réarmer les cibles pour une nouvelle série.'
+  if (touring(s) && s.arrived) return 'Choisissez une destination sur la carte ou explorez à pied.'
+  if (free(s) && !touring(s) && liveTarget(s) < 0) return 'Réarmer les cibles pour une nouvelle série.'
+  if (s.arrived && s.goal.task === 'supply')
+    return 'Restez huit secondes à l’arrêt pour refaire le stock et réviser le char.'
   if (role === 'driver' && s.obstructed)
     return 'Recentrer le char sur la route pour dégager la vue du tireur.'
   if (role === 'driver' && s.arrived) return 'Maintenir le char à l’arrêt.'
@@ -85,8 +94,7 @@ export function hint(s, role) {
     return s.round ? 'Attendre le tir avant de charger.' : 'Introduire la munition dans la culasse.'
   }
   if (role === 'driver') {
-    const bearing = Math.atan2(s.goal.x - s.x, s.z - s.goal.z)
-    return Math.cos(bearing - s.yaw) < 0
+    return wrongWay(s, terrainFor(s.mapId))
       ? 'Faire demi-tour vers le prochain fanion.'
       : 'Suivre la route et freiner au point de rendez-vous.'
   }
@@ -104,7 +112,7 @@ export function hint(s, role) {
     if (handover(s))
       return s.rescued ? 'Attendre la fin de l’embarquement.' : 'Confirmer le transfert de l’équipage.'
   }
-  if (role === 'gunner' && (free(s) || s.arrived) && liveTarget(s) >= 0)
+  if (role === 'gunner' && !touring(s) && (free(s) || s.arrived) && liveTarget(s) >= 0)
     return s.round ? 'Viser le centre des disques et tirer.' : 'Attendre le chargeur.'
   return role === 'commander'
     ? 'Observer les environs depuis l’écoutille.'
@@ -125,6 +133,8 @@ function nextStop(s) {
       iris: 'Iris est à l’abri. Équipage au complet.',
       echo: 'Relais opérationnel. Registre remis à la base.',
       bastion: 'Défense réussie. Le convoi est en sécurité.',
+      traversee: 'Route du Nord ouverte. Les quatre postes avancés répondent.',
+      endurance: 'Longue Veille terminée. Patrouille de retour, rapport transmis.',
       custom: 'Parcours terminé. Tous les contrôles sont validés.',
     }
     return finish(s, 'won', result[s.operation])
@@ -143,6 +153,30 @@ function nextStop(s) {
   const heading = s.goal.z > old.z ? 'au sud' : 'au nord'
   const opening =
     old.task === 'recon' ? 'Relevé reçu.' : s.rescued ? 'Tout le monde à bord.' : 'Étape validée.'
+  if (s.operation === 'traversee' && s.goal.fault === 'tracks') {
+    const fork = terrainFor(s.mapId).branches[3]
+    say(
+      s,
+      'radio',
+      'Vers « ' +
+        s.goal.label +
+        ' », chaussée effondrée. Prenez « ' +
+        fork.name +
+        ' » pour ménager les chenilles.',
+    )
+    return
+  }
+  if (s.operation === 'endurance' && old.fault === 'radio') {
+    s.skyStart = s.time
+    s.departureWeather = s.weather
+    s.weather = s.weather === 'dusk' ? 'clear' : 'dusk'
+    say(
+      s,
+      'radio',
+      'Relais rétabli. Faites demi-tour vers « ' + s.goal.label + ' ». Changement de visibilité.',
+    )
+    return
+  }
   say(s, 'radio', opening + ' Prochaine halte ' + heading + ' • ' + s.goal.label + '.')
 }
 
@@ -296,10 +330,31 @@ export function updateMission(s, inputs, dt) {
     if (s.time >= s.deadline) return finish(s, 'lost', 'Délai dépassé. La liaison radio est perdue.')
     if (s.time >= s.deadline - 60 && s.time - dt < s.deadline - 60)
       say(s, 'radio', 'Une minute avant la perte de liaison.')
-    if (!s.ammo && !s.carried && !s.round && s.targets.some((t) => !t.down))
+    if (
+      !s.ammo &&
+      !s.carried &&
+      !s.round &&
+      s.targets.some(
+        (t) => !t.down && !s.route.slice(s.stage, t.stage).some((stop) => stop.task === 'supply'),
+      )
+    )
       return finish(s, 'lost', 'Réserve de munitions épuisée. Exercice interrompu.')
     defenseLimit(s, dt)
     if (s.phase !== 'playing') return
+  }
+  // Un ordre de navigation ne suffit pas. Le véhicule doit réellement avoir
+  // franchi la section endommagée de la chaussée pour subir la panne.
+  if (s.operation === 'traversee' && s.goal.fault === 'tracks' && !s.serviced) {
+    const t = terrainFor(s.mapId)
+    const b = t.branches[3]
+    const mid = (b.start + b.end) / 2
+    if (s.z <= mid) {
+      s.serviced = true
+      const damaged = s.z > mid - 42 && Math.abs(s.x - t.roadX(s.z)) < 14 * t.roadScale(s.z)
+      s.decision = damaged ? 'damaged' : 'detour'
+      if (damaged) return breakdown(s, 'tracks')
+      say(s, 'driver', 'Zone effondrée évitée. Les chenilles sont intactes.')
+    }
   }
   if (maintenance(s, inputs, dt)) return
   if (!s.arrived) {
@@ -315,8 +370,25 @@ export function updateMission(s, inputs, dt) {
   }
 
   s.warned = false
+  if (touring(s)) {
+    if (!wasThere) say(s, 'driver', 'Arrivée à « ' + s.goal.label + ' ». Pour repartir, ouvrez la carte.')
+    return
+  }
   const confirm = mark || (!inputs.commander && s.atStop > 2.5)
   const { task, fault, count } = s.goal
+  if (task === 'supply') {
+    if (!wasThere)
+      say(s, 'radio', 'Atelier mobile. Huit secondes à l’arrêt pour la révision et les munitions.')
+    if (s.atStop >= 8) {
+      // Ne pas compter deux fois une munition en cours de chargement.
+      s.resupplied = 19 - s.ammo - Number(!!s.round) - Number(!!s.carried)
+      s.ammo += s.resupplied
+      s.systems.engine = s.systems.tracks = 1
+      say(s, 'driver', 'Révision terminée. Réserve complétée.')
+      nextStop(s)
+    }
+    return
+  }
   if (task === 'signal') {
     if (!wasThere) say(s, 'radio', s.goal.label + '. Chef de char, confirmez la liaison avec Iris.')
     if (confirm) nextStop(s)
@@ -328,7 +400,11 @@ export function updateMission(s, inputs, dt) {
     return
   }
 
-  if (fault && !s.serviced && (s.operation === 'echo' || s.operation === 'custom')) {
+  if (
+    fault &&
+    !s.serviced &&
+    (s.operation === 'echo' || s.operation === 'custom' || s.operation === 'endurance')
+  ) {
     s.serviced = true
     return breakdown(s, fault)
   }

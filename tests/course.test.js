@@ -5,7 +5,7 @@ import { blocked, garage, height, roadX, route } from '../src/terrain.js'
 
 test('corridor routier libre pour le châssis sur les quatre tronçons', () => {
   const lengths = [370, 385, 472, 476]
-  for (const [index, goal] of route.entries()) {
+  for (const [index, goal] of route.slice(0, 4).entries()) {
     let length = 0
     for (let z = (route[index - 1] ?? garage).z; z > goal.z; z--) {
       const x = roadX(z),
@@ -40,7 +40,7 @@ for (const weather of ['clear', 'dusk', 'rain']) {
     }
     assert.deepEqual(
       halts,
-      route.map((r) => r.label),
+      route.slice(0, 4).map((r) => r.label),
     )
     assert.ok(restored && state.rescued)
     assert.equal(state.phase, 'won')

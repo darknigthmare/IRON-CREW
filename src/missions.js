@@ -27,6 +27,21 @@ export const OPERATIONS = [
     brief:
       'Protégez le convoi au crépuscule. À la Carrière puis au convoi, validez deux vagues de cibles en 75 secondes. Décidez du sort des chenilles et évacuez l’équipe.',
   },
+  {
+    id: 'traversee',
+    title: 'La Traversée',
+    minutes: 25,
+    weather: 'clear',
+    brief:
+      'Ouvrez la route du Nord. Reconnaissez le passage, restaurez la liaison et gagnez le dernier poste.',
+  },
+  {
+    id: 'endurance',
+    title: 'Longue Veille',
+    minutes: 65,
+    weather: 'rain',
+    brief: 'Rejoignez le poste avancé, ravitaillez le char et rentrez à la base après les exercices de nuit.',
+  },
 ]
 export const CUSTOM = {
   id: 'custom',
@@ -48,6 +63,12 @@ export const DEFENSE_SECONDS = 75
 
 export function missionBrief(operation, mapId = 'orne', weather) {
   const mission = OPERATIONS.find((item) => item.id === operation) ?? CUSTOM
+  if (operation === 'traversee' || operation === 'endurance') {
+    const { route, branches } = terrainFor(mapId)
+    if (operation === 'traversee')
+      return `Rejoignez « ${route[7].label} ». Relevez les positions, défendez « ${route[5].label} » et prenez la voie « ${branches[3].name} » pour épargner les chenilles.`
+    return `Aller-retour jusqu’à « ${route[7].label} ». Faites le plein de munitions à « ${route[5].label} », rétablissez la radio et protégez le retour à la base. Croisière IA à 29 km/h.`
+  }
   if (operation === 'echo' && weather && weather !== 'rain')
     return mission.brief.replace(' sous la pluie', '')
   if (operation === 'echo' && mapId === 'cimes') return mission.brief.replace('la pluie', 'la neige')
@@ -59,29 +80,52 @@ export function missionBrief(operation, mapId = 'orne', weather) {
   return `Protégez le convoi${!weather || weather === 'dusk' ? ' au crépuscule' : ''}. À ${second} puis à ${third}, validez deux vagues de cibles en 75 secondes. Décidez du sort des chenilles et évacuez l’équipe vers ${fourth}.`
 }
 
-// Longueur en plan calculée depuis le garage, par pas de cinq mètres au plus.
-// Les haltes sont communes aux deux routes, y compris au retour vers le sud.
+// Abscisses curvilignes à pas métrique. Une table par secteur utilisé.
+// Les deux routes ont le même point de départ. Le tracé bis est confondu
+// avec la route principale dans les zones où les voies se rejoignent.
+const distances = new WeakMap()
+function mileage(t, z, bis) {
+  let index = distances.get(t)
+  const { minZ, maxZ } = t.bounds
+  if (!index) {
+    index = [t.roadX, t.alternateX].map((xAt) => {
+      const row = new Float64Array(maxZ - minZ + 1)
+      let previous = xAt(maxZ)
+      for (let i = 1; i < row.length; i++) {
+        const x = xAt(maxZ - i)
+        row[i] = row[i - 1] + Math.hypot(1, x - previous)
+        previous = x
+      }
+      return row
+    })
+    distances.set(t, index)
+  }
+  const row = index[bis ? 1 : 0]
+  const at = Math.min(row.length - 1, Math.max(0, maxZ - z))
+  const i = Math.floor(at)
+  return row[i] + (row[Math.ceil(at)] - row[i]) * (at - i)
+}
+function length(t, from, to, bis) {
+  return Math.abs(mileage(t, from, bis) - mileage(t, to, bis))
+}
+
+export function remainingMetres(s) {
+  const t = terrainFor(s.mapId)
+  const fork = t.branchAt(s.z)
+  const exit = fork ? Math.max(fork.end, Math.min(fork.start, s.goal.z)) : s.z
+  const road = length(t, s.z, exit, s.branchActive) + length(t, exit, s.goal.z, s.branch)
+  return Math.max(road, Math.hypot(s.x - s.goal.x, s.z - s.goal.z))
+}
+
 export function routeMetres(stops, mapId = 'orne', alternate = undefined) {
-  const { garage, roadX, branch } = terrainFor(mapId)
+  const t = terrainFor(mapId)
   let distance = 0
-  let from = garage.z
+  let from = t.garage.z
   for (const { z } of stops) {
-    const n = Math.max(1, Math.ceil(Math.abs(z - from) / 5))
-    const step = (z - from) / n
-    let main = 0,
-      alternative = 0
-    let previous = roadX(from),
-      other = previous
-    for (let i = 1; i <= n; i++) {
-      const sample = from + step * i
-      const x = roadX(sample)
-      const via = branch && sample >= branch.end && sample <= branch.start ? branch.xAt(sample) : x
-      main += Math.hypot(step, x - previous)
-      alternative += Math.hypot(step, via - other)
-      previous = x
-      other = via
-    }
-    distance += alternate === undefined ? Math.max(main, alternative) : alternate ? alternative : main
+    distance +=
+      alternate === undefined
+        ? Math.max(length(t, from, z, false), length(t, from, z, true))
+        : length(t, from, z, alternate)
     from = z
   }
   return distance
@@ -100,7 +144,7 @@ export function validateCustom(config, mapId = 'orne') {
   if (
     !Array.isArray(sites) ||
     sites.length < 1 ||
-    sites.length > route.length ||
+    sites.length > 4 ||
     ![...sites].every((i) => Number.isInteger(i) && i >= 0 && i < route.length) ||
     new Set(sites).size !== sites.length ||
     !['fixed', 'moving', 'defense', 'recon'].includes(task) ||
@@ -117,6 +161,30 @@ export function getRoute(operation = 'iris', custom = DEFAULT_CUSTOM, mapId = 'o
   const { route, trainingGoal } = terrainFor(mapId)
   const stop = (index, task, count = 0, fault = null) => ({ ...route[index], task, count, fault })
   const base = () => ({ ...trainingGoal, label: 'Retour à la base', task: 'return', count: 0 })
+  if (operation === 'traversee')
+    return [
+      stop(1, 'recon'),
+      stop(3, 'moving', 2),
+      stop(4, 'recon', 2),
+      stop(5, 'defense', 4),
+      stop(6, 'recon', 0, 'tracks'),
+      stop(7, 'fixed', 3),
+    ]
+  if (operation === 'endurance')
+    return [
+      stop(0, 'recon'),
+      stop(2, 'moving', 3),
+      stop(4, 'defense', 5),
+      stop(5, 'supply'),
+      stop(6, 'fixed', 3),
+      stop(7, 'recon', 3, 'radio'),
+      stop(6, 'moving', 3),
+      stop(5, 'recon'),
+      stop(4, 'defense', 4),
+      stop(3, 'moving', 3),
+      stop(1, 'recon'),
+      base(),
+    ]
   if (operation === 'echo')
     return [
       stop(0, 'recon'),

@@ -6,7 +6,36 @@ import { siding } from './world-materials.js'
 // Projected, metre-scale surface maps. Each material family shares geometry
 // per cell, with detail groups only visible inside their draw distance.
 export function props(scene, low, textures) {
-  const tiles = []
+  // Une cellule couvre quatre lots de 120 m. Son volume de réveil englobe
+  // chaque sphère, augmentée de sa distance d'affichage propre. Un repère
+  // lointain peut ainsi émerger avant les premières maisons du même secteur.
+  const cells = new Map()
+  const corner = new THREE.Vector3()
+  function register(mesh) {
+    const sphere = mesh.userData.cullSphere || mesh.boundingSphere
+    const { x, z } = sphere.center
+    const key = mesh.userData.workshop ? 'atelier' : Math.floor(x / 240) + '/' + Math.floor(z / 240)
+    let cell = cells.get(key)
+    if (!cell) {
+      const group = new THREE.Group()
+      group.name = 'Décor · ' + key
+      group.visible = false
+      scene.add(group)
+      cell = { group, bounds: new THREE.Box3(), workshop: !!mesh.userData.workshop }
+      cells.set(key, cell)
+    }
+    const distance = sphere.radius + (mesh.userData.limit || (low ? 260 : 535))
+    mesh.userData.rangeSq = distance * distance
+    cell.bounds.expandByPoint(corner.copy(sphere.center).addScalar(distance))
+    cell.bounds.expandByPoint(corner.copy(sphere.center).addScalar(-distance))
+    // Le décor ne se déplace pas. Les transformées en coordonnées mondiales
+    // et l'orientation des plaques restent fixes pendant toute la sortie.
+    mesh.updateMatrix()
+    mesh.matrixAutoUpdate = false
+    mesh.matrixWorld.copy(mesh.matrix)
+    mesh.matrixWorldAutoUpdate = false
+    cell.group.add(mesh)
+  }
   const opaque = siding(textures, 'steel')
   const cement = siding(textures, 'concrete')
   const terra = siding(textures, 'tiles')
@@ -22,6 +51,7 @@ export function props(scene, low, textures) {
   const cone = new THREE.ConeGeometry(0.5, 1, 24)
   const tower = new THREE.CylinderGeometry(0.343, 0.5, 1, 28)
   const dome = new THREE.IcosahedronGeometry(0.5, 2)
+  const scree = new THREE.DodecahedronGeometry(0.5)
   const matte = low ? new THREE.MeshLambertMaterial() : new THREE.MeshStandardMaterial({ roughness: 0.84 })
   const temp = new THREE.Object3D()
   const batch = new Map()
@@ -62,6 +92,7 @@ export function props(scene, low, textures) {
   const spire = (...args) => shape(cone, opaque, ...args)
   const tapered = (...args) => shape(tower, cement, ...args)
   const globe = (...args) => shape(dome, matte, ...args)
+  const rock = (...args) => shape(scree, cement, ...args)
   const snow = (...args) => shape(cube, matte, ...args)
   function bake(workshop = false, limit) {
     for (const { geo, material, instances } of batch.values()) {
@@ -78,8 +109,7 @@ export function props(scene, low, textures) {
       // The box is much tighter than a sphere around elongated road furniture.
       // Keep off-screen shadow casters for the separate light frustum.
       if (low || !mesh.castShadow) mesh.computeBoundingBox()
-      scene.add(mesh)
-      tiles.push(mesh)
+      register(mesh)
     }
     batch.clear()
   }
@@ -98,26 +128,32 @@ export function props(scene, low, textures) {
     )
     mesh.userData.cullSphere = mesh.geometry.boundingSphere.clone()
     mesh.userData.cullSphere.center.copy(mesh.position)
-    tiles.push(mesh)
-    scene.add(mesh)
+    register(mesh)
     return mesh
   }
+  // Three.js applique FogExp2 à la profondeur dans la vue. Une distance
+  // radiale ferait disparaître des façades encore lisibles au bord de l’écran.
+  const forward = new THREE.Vector3()
   function cull(camera, indoors, view) {
-    for (const mesh of tiles) {
-      if (indoors && !mesh.userData.workshop) {
-        mesh.visible = false
-        continue
+    const fog = scene.fog
+    // À 2,35 profondeurs optiques il reste moins de 0,4 % de contraste.
+    const cutoff = fog?.isFogExp2 && fog.density > 0 ? 2.35 / fog.density : Infinity
+    forward.setFromMatrixColumn(camera.matrixWorld, 2).negate()
+    const plane = forward.dot(camera.position) + cutoff
+    for (const { group, bounds, workshop } of cells.values()) {
+      group.visible = (!indoors || workshop) && bounds.containsPoint(camera.position)
+      if (!group.visible) continue
+      for (const mesh of group.children) {
+        const { face, cullSphere, rangeSq } = mesh.userData
+        const sphere = cullSphere || mesh.boundingSphere
+        // Préserver les vitrages double face et les objets hors champ dont
+        // l'ombre peut rester visible à l'intérieur du champ de la caméra.
+        mesh.visible =
+          camera.position.distanceToSquared(sphere.center) < rangeSq &&
+          (cutoff === Infinity || forward.dot(sphere.center) - sphere.radius <= plane) &&
+          (!mesh.boundingBox || !view || view.intersectsBox(mesh.boundingBox)) &&
+          (!face || mesh.material.side !== THREE.FrontSide || face.distanceToPoint(camera.position) >= -0.001)
       }
-      const sphere = mesh.userData.cullSphere || mesh.boundingSphere
-      const d = camera.position.distanceTo(sphere.center) - sphere.radius
-      // A back-facing single-sided plate cannot contribute a fragment.
-      // Preserve the double-sided workshop windows and their interior light.
-      mesh.visible =
-        d < (mesh.userData.limit || (low ? 260 : 535)) &&
-        (!mesh.boundingBox || !view || view.intersectsBox(mesh.boundingBox)) &&
-        (!mesh.userData.face ||
-          mesh.material.side !== THREE.FrontSide ||
-          mesh.userData.face.distanceToPoint(camera.position) >= -0.001)
     }
   }
   const detail = (...args) => shape(cube, trim, ...args)
@@ -130,6 +166,7 @@ export function props(scene, low, textures) {
     spire,
     tapered,
     globe,
+    rock,
     snow,
     bake,
     cull,

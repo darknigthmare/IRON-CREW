@@ -42,9 +42,12 @@ test('carrière locale, poste dominant, distinctions et journal borné', () => {
     run.s.operation = id
     record(log, { ...run, runId: id })
   }
+  assert.equal(nextMission(log).id, 'traversee')
+  for (const id of ['traversee', 'endurance'])
+    record(log, { ...run, runId: id, s: { ...run.s, operation: id } })
   assert.equal(nextMission(log), undefined)
   assert.equal(rankOf(log), 'Vétéran')
-  assert.equal(log.wins, 3)
+  assert.equal(log.wins, 5)
   for (let n = 0; n < 40; n++) record(log, { ...run, runId: 'custom' + n })
   assert.equal(log.history.length, 24)
   assert.equal(log.tours.custom, undefined)
@@ -112,4 +115,26 @@ test('manette standard, zone morte et détection du front de pression', () => {
   assert.deepEqual(reader.poll(pad).press, [])
   reader.poll(null)
   assert.deepEqual(reader.poll(pad).press, ['Space'])
+})
+
+test('une patrouille reprise après échec compte une seule victoire et un seul trajet', () => {
+  const log = freshLog()
+  const run = {
+    runId: 'nord',
+    role: 'commander',
+    duty: { commander: 1680 },
+    s: createSim('mission', 'rain', { mapId: 'cimes', operation: 'endurance' }),
+  }
+  Object.assign(run.s, { phase: 'lost', time: 3900, distance: 18700 })
+  record(log, run)
+  assert.equal(log.wins, 0)
+  assert.equal(log.distance, 18700)
+  Object.assign(run.s, { phase: 'won', time: 3200, distance: 20836 })
+  record(log, run)
+  record(log, run)
+  assert.equal(log.wins, 1)
+  assert.equal(log.sectors.cimes.endurance.wins, 1)
+  assert.equal(log.distance, 20836)
+  assert.equal(log.history.length, 1)
+  assert.equal(log.history[0].won, true)
 })

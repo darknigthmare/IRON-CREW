@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera, Scene } from 'three'
 import { MAPS, terrainFor } from '../src/terrain.js'
-import { approachNotice, bends, forkNotices, foundation } from '../src/world-placement.js'
+import { approachNotice, bends, forkNotices, foundation, milestones } from '../src/world-placement.js'
+import { outposts, subsidence } from '../src/world-outposts.js'
 import { cablePoint, landmarks } from '../src/world-landmarks.js'
 
 function panel(terrain, { x, z, yaw }, half) {
@@ -40,18 +41,39 @@ for (const { id } of MAPS) {
       }
     const forks = forkNotices(terrain)
     for (const fork of forks) panel(terrain, fork, 3.06)
-    assert.equal(forks[0].split, -forks[1].split)
+    assert.equal(forks.length, terrain.branches.length * 2)
+    for (const [i, b] of terrain.branches.entries()) {
+      const pair = forks.slice(i * 2, i * 2 + 2)
+      assert.equal(pair[0].split, -pair[1].split)
+      assert.ok(pair[0].z > b.start && pair[1].z < b.end)
+      assert.ok(pair.every((p) => p.name === b.name))
+    }
     const turns = bends(terrain, forks)
     assert.ok(turns.length)
     for (const turn of turns) {
       panel(terrain, turn, 0.99)
       assert.ok(forks.every((fork) => Math.abs(turn.z - fork.z) >= 18))
-      assert.equal(Math.sign(roadX(turn.z) - turn.x), turn.direction)
+      const centre = turn.secondary ? terrain.alternateX(turn.z) : roadX(turn.z)
+      assert.equal(Math.sign(centre - turn.x), turn.direction)
+    }
+    assert.ok(turns.some((t) => t.secondary && t.z < -1000))
+    const marks = milestones(terrain, [...turns, ...forks])
+    assert.ok(marks.length >= 5)
+    let z = terrain.garage.z,
+      metres = 0
+    for (const mark of marks) {
+      panel(terrain, mark, 0.88)
+      while (z > mark.z) {
+        const next = Math.max(mark.z, z - 0.25)
+        metres += Math.hypot(roadX(next) - roadX(z), next - z)
+        z = next
+      }
+      assert.ok(Math.abs(metres - mark.km * 1000) < 0.1)
     }
   })
 
   test(id + ' • les fondations des habitations et des repères suivent les pentes au sec', () => {
-    for (const site of [...terrain.buildings, ...terrain.landmarks]) {
+    for (const site of [...terrain.buildings, ...terrain.landmarks, ...terrain.outposts]) {
       const { x, z, w, d } = site
       const { y, depth } = foundation(site, height)
       assert.ok(terrain.blocked(x, z))
@@ -92,6 +114,51 @@ for (const { id } of MAPS) {
       plates.map((p) => p.name),
       terrain.landmarks.map((p) => p.label),
     )
+    const runNorth = outposts(scene, kit, terrain)
+    const roles = {
+      orne: 'Roue de la scierie',
+      cimes: 'Anémomètre',
+      delta: 'Antenne du sémaphore',
+    }
+    const rotor = scene.getObjectByName(roles[id])
+    assert.ok(rotor)
+    camera.position.copy(rotor.position)
+    runNorth({ time: 12 }, camera, false)
+    const orientation = rotor.quaternion.clone()
+    runNorth({ time: 16 }, camera, false)
+    assert.ok(rotor.visible && !orientation.equals(rotor.quaternion))
+    runNorth({ time: 1 }, camera, true)
+    assert.ok(!rotor.visible)
+    runNorth({ time: 12 }, camera, false)
+    assert.ok(rotor.visible && orientation.equals(rotor.quaternion))
+    camera.position.z += 780
+    runNorth({ time: 12 }, camera, false)
+    assert.ok(!rotor.visible)
+    const markers = [],
+      rubble = []
+    subsidence(
+      {
+        ...kit,
+        box() {},
+        drum() {},
+        light() {},
+        spire(x, y, z) {
+          markers.push({ x, z })
+        },
+        rock(x, y, z) {
+          rubble.push({ x, z })
+        },
+      },
+      terrain,
+    )
+    const fork = terrain.branches[3]
+    const mid = (fork.start + fork.end) / 2
+    assert.ok(markers.length && rubble.length)
+    for (const { x, z } of [...markers, ...rubble]) {
+      assert.ok(Math.abs(z - mid) <= 20)
+      assert.ok(Math.abs(x - terrain.roadX(z)) / terrain.roadScale(z) < 6.5)
+      assert.ok(Math.abs(x - terrain.alternateX(z)) > 200)
+    }
     const names = {
       orne: ['Ailes du moulin'],
       cimes: ['Cabine amont', 'Cabine aval'],

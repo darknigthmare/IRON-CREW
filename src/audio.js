@@ -1,3 +1,5 @@
+import { skyBlend } from './sky-cycle.js'
+import { terrainFor } from './terrain.js'
 // Bruitages de synthèse originaux. Les sources continues sont créées au
 // premier geste et ne dépendent ni d’un téléchargement ni du framerate.
 const limit = (n) => Math.max(0, Math.min(1, n))
@@ -202,21 +204,26 @@ export class AudioRig {
     follow(this.location.pan, side * 0.85, now)
     follow(this.vehicle.gain, 1 / Math.max(1, distance / 6), now)
     const speed = limit(Math.abs(s.speed) / 17)
-    const rpm = 25 + speed * 39 + Math.sin(s.time * 17) * 0.42 + Math.sin(s.time * 8) * 0.59
+    const offRoad = speed && !terrainFor(s.mapId).onRoad(s.x, s.z)
+    const load = limit(
+      speed * (0.28 + (offRoad ? 0.36 : 0) + Math.max(0, s.pitch * Math.sign(s.speed)) * 3.2),
+    )
+    const rpm = 25 + speed * 36 + load * 12 + Math.sin(s.time * 17) * 0.42 + Math.sin(s.time * 8) * 0.59
     const gust = 0.7 + 0.13 * Math.cos(s.time * 0.5) + 0.17 * Math.sin(s.time)
     const traverse = prev ? Math.abs(s.turret - prev.turret) + Math.abs(s.elevation - prev.elevation) : 0
     const servo = limit(traverse / Math.max(dt * 0.29, 0.001))
     if (!prev) follow(this.bus.gain, 1, now)
     follow(this.block.frequency, 395 + open * 400 + speed * 180, now)
     follow(this.engine.hz, rpm, now, 0.12)
-    follow(this.engine.level, s.engine ? 0.095 + speed * 0.065 : 0, now, 0.21)
+    follow(this.engine.level, s.engine ? 0.095 + speed * 0.055 + load * 0.04 : 0, now, 0.21)
     follow(this.exhaust.hz, rpm * 4.7, now)
-    follow(this.exhaust.level, s.engine ? 0.32 + speed * 0.19 : 0, now, 0.2)
+    follow(this.exhaust.level, s.engine ? 0.32 + speed * 0.14 + load * 0.18 : 0, now, 0.2)
     follow(this.tracks.level, speed * (0.22 + 0.1 * open), now)
-    follow(this.tracks.hz, 220 + 590 * speed, now)
-    const snow = s.mapId === 'cimes' && s.weather === 'rain'
-    follow(this.wind.level, (0.009 + 0.085 * open) * (gust + speed) * (snow ? 1.65 : 1), now)
-    follow(this.rain.level, s.weather === 'rain' && !snow ? 0.025 + open * 0.052 : 0, now)
+    follow(this.tracks.hz, (offRoad ? 130 : 220) + (offRoad ? 400 : 590) * speed, now)
+    const { rain } = skyBlend(s)
+    const snow = s.mapId === 'cimes'
+    follow(this.wind.level, (0.009 + 0.085 * open) * (gust + speed) * (snow ? 1 + rain * 0.65 : 1), now)
+    follow(this.rain.level, snow ? 0 : rain * (0.025 + open * 0.052), now)
     follow(this.air.level, (0.045 + 0.13 * open) * gust, now)
     follow(this.pump.level, servo * 0.32, now, 0.07)
     follow(this.pump.hz, 480 + servo * 280, now)

@@ -1,4 +1,4 @@
-import { Survey } from './survey.js'
+import { Survey, surveyCount } from './survey.js'
 import { isMapId } from './terrain.js'
 import { hasEmbeddedModels } from './model-data.js'
 import { boarding, lookupSeats } from './lobby.js'
@@ -31,8 +31,12 @@ function persist(key, value) {
     return false
   }
 }
-function checkpoint() {
-  return readCheckpoint(read('mission-v1'))
+function checkpoint(slot = 'mission-v1') {
+  return readCheckpoint(read(slot))
+}
+function saveRun(slot) {
+  const { role, s, duty, runId } = session
+  return persist(slot, { role, s, duty, runId })
 }
 const touch = matchMedia('(pointer:coarse)').matches
 const prefs = {
@@ -160,7 +164,7 @@ function setBriefing() {
   const { free } = boarding(setup)
   if (!free.includes(setup.role)) setup.role = free.includes('gunner') ? 'gunner' : free[0] || null
   screen = 'briefing'
-  briefing(setup, prefs.touch, checkpoint(), stats)
+  briefing(setup, prefs.touch, checkpoint(), stats, checkpoint('expedition-v1'))
 }
 function togglePause(map = false) {
   if (!session) return
@@ -190,6 +194,8 @@ function finish() {
   if (!persist('stats', stats))
     notify('Stockage local indisponible. Bilan conservé jusqu’à la fermeture du jeu.')
   if (checkpoint()?.runId === session.runId) persist('mission-v1', null)
+  if (session.s.phase === 'won' && checkpoint('expedition-v1')?.runId === session.runId)
+    persist('expedition-v1', null)
   screen = 'report'
   session.pause()
   report(session, stats, awards)
@@ -241,11 +247,15 @@ async function deploy(outside = false, saved = null) {
           label +
           ' · ' +
           count +
-          '/9' +
-          (count === 9 ? ' · Éclaireur' : '') +
+          '/' +
+          surveyCount +
+          (count === 9 ? ' · Éclaireur' : count === surveyCount ? ' · Veilleur' : '') +
           (stored ? '' : ' · Mémoire temporaire'),
       )
     })
+    session.onCheckpoint = () => {
+      if (!saveRun('expedition-v1')) notify('Sauvegarde automatique indisponible sur cet appareil.')
+    }
     await session.start(setup, outside, saved)
     if (screen !== 'loading') return
     $('#cover').hidden = true
@@ -341,7 +351,7 @@ function action(value) {
         join: false,
         code: '',
         role: session.role,
-        weather: session.s.weather,
+        weather: session.s.departureWeather ?? session.s.weather,
         operation: session.s.operation,
         livery: session.s.livery,
         custom: session.s.custom || setup.custom,
@@ -368,6 +378,12 @@ function action(value) {
         else edit()
       }
       document.querySelector('[data-act="sector:' + arg + '"]')?.focus({ preventScroll: true })
+      break
+    }
+    case 'visit': {
+      const stop = $('#destination').value
+      resume()
+      session.command('visit:' + stop)
       break
     }
     case 'branch':
@@ -406,6 +422,11 @@ function action(value) {
         refreshBriefing()
       }
       break
+    case 'longRoute':
+      setup.operation = arg
+      setup.weather = operationFor(arg).weather
+      refreshBriefing()
+      break
     case 'custom':
       draft = validateCustom(setup.custom)
       edit()
@@ -415,7 +436,9 @@ function action(value) {
       if (draft.sites.includes(i)) {
         if (draft.sites.length === 1) return notify('Gardez au moins une halte.')
         draft.sites = draft.sites.filter((v) => v !== i)
-      } else draft.sites.push(i)
+      } else if (draft.sites.length === 4)
+        return notify('Quatre haltes maximum. Retirez une halte pour la remplacer.')
+      else draft.sites.push(i)
       edit()
       break
     }
@@ -494,9 +517,10 @@ function action(value) {
     case 'deploy':
       deploy()
       break
+    case 'autoRestore':
     case 'restore':
       {
-        const saved = checkpoint()
+        const saved = checkpoint(a === 'restore' ? 'mission-v1' : 'expedition-v1')
         if (!saved) return notify('Sauvegarde introuvable.')
         setup = {
           ...setup,
@@ -513,12 +537,7 @@ function action(value) {
       }
       break
     case 'save': {
-      const ok = persist('mission-v1', {
-        role: session.role,
-        s: session.s,
-        duty: session.duty,
-        runId: session.runId,
-      })
+      const ok = saveRun('mission-v1')
       notify(
         ok
           ? 'Mission sauvegardée. Retrouvez-la dans Jouer en solo.'

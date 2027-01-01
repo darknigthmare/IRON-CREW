@@ -1,5 +1,6 @@
 // Simulation partagée entre le joueur solo et le serveur. Mètres, secondes,
 // angles en radians. Les valeurs sont des règles de jeu fictives.
+import { requestStop } from './free-drive.js'
 import { isMapId, terrainFor } from './terrain.js'
 
 import {
@@ -15,6 +16,7 @@ import {
 import { say, updateMission, objective, breakdown } from './mission-flow.js'
 import { rolesFor } from './crew-roles.js'
 import {
+  bendSpeed,
   crewOrders,
   followRoad,
   guideDriver,
@@ -211,6 +213,7 @@ function driveAI(s, terrain) {
   }
   if (!s.detour?.length && s.time >= (s.checkRoad ?? 0)) {
     s.checkRoad = s.time + 0.2
+    s.bendSpeed = bendSpeed(s, terrain)
     if (obstacleAhead(s, terrain.blocked)) {
       s.detour = detour(s, terrain)
       if (s.detour.length) {
@@ -238,12 +241,11 @@ function driveAI(s, terrain) {
   const turn = angle(Math.atan2(x - s.x, s.z - z) - s.yaw)
   const radius = Math.max(4, Math.hypot(x - s.x, z - s.z))
   const gain = clamp((2 * speed) / (radius * steeringRate(speed)), 1.7, 5)
-  const drive = d < 6 ? 0 : Math.min(pace(s), Math.sqrt(Math.max(0, d - 5) * 7)) / 17
+  const drive = d < 6 ? 0 : Math.min(pace(s), s.bendSpeed ?? 16, Math.sqrt(Math.max(0, d - 5) * 7)) / 17
   return { drive: drive * clamp(1 - Math.abs(turn), 0, 1), steer: clamp(turn * gain, -1, 1) }
 }
 
-function moveHull(s, input, dt) {
-  const terrain = terrainFor(s.mapId)
+function moveHull(s, input, dt, terrain) {
   const { onRoad, blocked, height } = terrain
   const previousZ = s.z
   if (input) {
@@ -261,11 +263,17 @@ function moveHull(s, input, dt) {
   const power = s.engine && !s.incident && !s.brake
   const traction = Math.min(1, s.systems.tracks + 0.15)
   const powerRatio = Math.min(1, s.systems.engine + 0.1) * traction
-  const targetSpeed = power ? drive * powerRatio * (drive < 0 ? 6 : road ? 17 : 10) : 0
+  // Le tangage filtré des chenilles donne la pente longitudinale. Garder
+  // le frein de stationnement à vitesse nulle, même dans une descente.
+  const incline = Math.sin(s.pitch)
+  const climb = clamp(1 - 2 * (Math.sign(drive) * incline - 0.12), 0, 1)
+  const targetSpeed = power ? drive * powerRatio * climb * (drive < 0 ? 6 : road ? 17 : 10) : 0
   const braking = !targetSpeed || s.speed * targetSpeed < 0 || Math.abs(targetSpeed) < Math.abs(s.speed)
   // En montagne les précipitations sont des chutes de neige.
   const grip = s.weather !== 'rain' ? 1 : s.mapId === 'cimes' ? (road ? 0.79 : 0.64) : road ? 0.87 : 0.73
-  const acceleration = grip * (s.brake ? 10 : braking ? 5.2 : road ? 3.9 : 2.6)
+  const effort = grip * (s.brake ? 10 : braking ? 5.2 : road ? 3.9 : 2.6)
+  const gravity = 9.81 * incline * (braking ? Math.sign(s.speed) : -Math.sign(drive))
+  const acceleration = clamp(effort + clamp(gravity, -3, 3), 0.7, 10)
   s.speed = approach(s.speed, targetSpeed, acceleration * dt)
   s.steering = approach(s.steering, power ? steer : 0, dt * 5)
   s.yaw = angle(s.yaw + s.steering * traction * steeringRate(s.speed) * dt)
@@ -278,9 +286,11 @@ function moveHull(s, input, dt) {
     s.z = z
     const meters = Math.abs(s.speed * dt)
     s.distance += meters
-    const wear = road ? 0.000024 : 0.00018 / grip
+    // Au rythme des longues traversées, un parcours routier de 10 km
+    // use les chenilles de 4,8 %. Le hors-piste exige un suivi plus régulier.
+    const wear = road ? 0.0000048 : (0.00018 * (1 + 2 * Math.abs(incline))) / grip
     s.systems.tracks = Math.max(0.25, s.systems.tracks - meters * wear)
-    s.systems.engine = Math.max(0.4, s.systems.engine - meters * 0.000017)
+    s.systems.engine = Math.max(0.4, s.systems.engine - meters * (road ? 0.0000034 : 0.000017))
   } else {
     if (Math.abs(s.speed) > 9) breakdown(s, 'engine')
     else if (Math.abs(s.speed) > 2) say(s, 'driver', 'Obstacle. Il faut dégager les chenilles.')
@@ -479,9 +489,11 @@ export function step(s, inputs, dt) {
     s.hold = !s.hold
     say(s, 'commander', s.hold ? 'Conducteur, halte.' : 'Conducteur, en route pour ' + s.goal.label + '.')
   }
-  if (!isFree(s) && command('branch')) switchRoad(s, terrainFor(s.mapId), say)
-  moveHull(s, inputs.driver, dt)
-  guideDriver(s, inputs, say)
+  const terrain = terrainFor(s.mapId)
+  if (isFree(s)) requestStop(s, inputs, terrain, say)
+  if (command('branch')) switchRoad(s, terrain, say)
+  moveHull(s, inputs.driver, dt, terrain)
+  guideDriver(s, inputs, say, terrain)
   if (!automatic) loader(s, inputs.loader, dt)
   if (s.operation !== 'iris') animateTargets(s)
   aim(s, inputs.gunner, dt)

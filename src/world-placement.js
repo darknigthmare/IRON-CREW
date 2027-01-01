@@ -38,7 +38,7 @@ function beforeStop(terrain, stop, distance, step) {
 export function approachNotice(terrain, stop, step) {
   const z = beforeStop(terrain, stop, 60, step)
   const yaw = azimuth(terrain, z)
-  const offset = 6.7 + 2.42 / Math.cos(yaw)
+  const offset = 6.7 * terrain.roadScale(z) + 2.42 / Math.cos(yaw)
   const center = terrain.roadX(z)
   const side = nearBranch(terrain, center + step * offset, z, offset + 0.4) ? -step : step
   const x = center + side * offset
@@ -46,14 +46,17 @@ export function approachNotice(terrain, stop, step) {
 }
 
 export function forkNotices(terrain) {
-  const { roadX, branch, height } = terrain
-  const middle = (branch.start + branch.end) / 2
-  const turn = Math.sign(branch.xAt(middle) - roadX(middle))
-  return [1, -1].map((step) => {
-    const end = step === 1 ? branch.start : branch.end
-    const z = beforeStop(terrain, { x: roadX(end), z: end }, 37, step)
-    const x = roadX(z) - 10.4
-    return { x, y: height(x, z), z, yaw: azimuth(terrain, z) + (step < 0 ? Math.PI : 0), split: turn * step }
+  const { roadX, branches, height } = terrain
+  return branches.flatMap((branch) => {
+    const middle = (branch.start + branch.end) / 2
+    const turn = Math.sign(branch.xAt(middle) - roadX(middle))
+    return [1, -1].map((step) => {
+      const end = step === 1 ? branch.start : branch.end
+      const z = beforeStop(terrain, { x: roadX(end), z: end }, 37, step)
+      const yaw = azimuth(terrain, z) + (step < 0 ? Math.PI : 0)
+      const x = roadX(z) - (7.2 * terrain.roadScale(z) + 3.2 / Math.abs(Math.cos(yaw)))
+      return { x, y: height(x, z), z, yaw, split: turn * step, name: branch.name }
+    })
   })
 }
 
@@ -73,21 +76,60 @@ export function bends(terrain, forks) {
   const signs = []
   const { roadX, route, trainingGoal, blocked } = terrain
   const stops = [...route, trainingGoal]
-  for (let z = 682; z > -891; z -= 8) {
-    const turn = azimuth(terrain, z + 31) - azimuth(terrain, z - 31)
-    if (Math.abs(turn) < 0.205 || stops.some((p) => Math.abs(p.z - z) < 72)) continue
-    const direction = Math.sign(turn)
-    for (const zz of [z + 11, z - 8]) {
-      const yaw = azimuth(terrain, zz)
-      const x = roadX(zz) - direction * (7.12 + 1.03 / Math.cos(yaw))
-      if (nearBranch(terrain, x, zz, 9) || forks.some((fork) => Math.abs(zz - fork.z) < 18)) continue
-      if (!blocked(x, zz, 0.92) && clearLane(terrain, x, zz)) signs.push({ x, z: zz, yaw, direction })
+  function mark(road, from, to, secondary) {
+    for (let z = from; z > to; z -= 8) {
+      const turn = azimuth(road, z + 31) - azimuth(road, z - 31)
+      if (Math.abs(turn) < 0.205 || stops.some((p) => Math.abs(p.z - z) < 72)) continue
+      const direction = Math.sign(turn)
+      for (const zz of [z + 11, z - 8]) {
+        const yaw = azimuth(road, zz)
+        const offset = 7.12 * terrain.roadScale(zz, secondary) + 1.03 / Math.cos(yaw)
+        const x = road.roadX(zz) - direction * offset
+        if (secondary ? Math.abs(x - roadX(zz)) < 9 * terrain.roadScale(zz) : nearBranch(terrain, x, zz, 9))
+          continue
+        if (forks.some((fork) => Math.abs(zz - fork.z) < 18)) continue
+        if (stops.some((p) => zz < p.z && zz > p.z - 165 && zz < -1000)) continue
+        if (!blocked(x, zz, 1.05) && clearLane(terrain, x, zz))
+          signs.push({ x, z: zz, yaw, direction, secondary })
+      }
+      z -= 80
     }
-    z -= 80
   }
+  mark(terrain, 682, route.at(-1).z, false)
+  for (const b of terrain.branches) mark({ roadX: b.xAt }, b.start + 1, b.end, true)
   return signs
 }
 
-export function nearBranch({ branch }, x, z, margin = 7) {
-  return z <= branch.start && z >= branch.end && Math.abs(x - branch.xAt(z)) < margin
+export function nearBranch(terrain, x, z, margin = 7) {
+  const branch = terrain.branchAt(z)
+  return !!branch && Math.abs(x - branch.xAt(z)) < margin * terrain.roadScale(z, true)
+}
+
+// Le point kilométrique reste un repère géographique de la voie principale,
+// quel que soit le trajet choisi par le pilote. Pas de borne en travers d'une
+// intersection ou au milieu de l'annonce d'une halte.
+export function milestones(terrain, panels) {
+  const { roadX, garage, route, blocked } = terrain
+  const signs = []
+  let length = 0,
+    km = 1
+  for (let z = garage.z; z > route.at(-1).z; z--) {
+    const segment = Math.hypot(1, roadX(z) - roadX(z - 1))
+    length += segment
+    if (length < km * 1000) continue
+    const zz = z - 1 + (length - km * 1000) / segment
+    const yaw = azimuth(terrain, zz)
+    const offset = 7.25 * terrain.roadScale(zz) + 0.88 / Math.cos(yaw)
+    if (!route.some((p) => zz < p.z + 75 && zz > p.z - 170)) {
+      for (const side of [1, -1]) {
+        const x = roadX(zz) + side * offset
+        if (nearBranch(terrain, x, zz, 9) || blocked(x, zz, 1.16)) continue
+        if (panels.some((p) => Math.hypot(p.x - x, p.z - zz) < 16)) continue
+        signs.push({ x, z: zz, yaw, km })
+        break
+      }
+    }
+    km++
+  }
+  return signs
 }

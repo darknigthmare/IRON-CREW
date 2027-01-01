@@ -25,9 +25,11 @@ export const badges = {
   sauveteur: ['Secouriste', 'Évacuer l’équipage d’Iris.'],
   depannage: ['Mécanicien', 'Terminer une opération après une réparation.'],
   pluie: ['Intempéries', 'Terminer une opération sous la pluie ou la neige.'],
-  eclaireur: ['Éclaireur', 'Consigner les neuf relevés du terrain d’essai.'],
+  eclaireur: ['Éclaireur', 'Consigner neuf relevés sur les terrains d’essai.'],
+  veilleur: ['Veilleur', 'Relever les vingt et un repères des trois secteurs.'],
   explorateur: ['Tout-terrain', 'Réussir une opération de campagne sur chacune des trois cartes.'],
-  atlas: ['Cartographe', 'Réussir les trois opérations de campagne sur chaque carte.'],
+  atlas: ['Cartographe', 'Terminer Iris, Écho et Bastion dans les trois secteurs.'],
+  grandNord: ['Grand Nord', 'Boucler les cinq opérations dans chacun des trois secteurs.'],
   polyvalent: ['Polyvalent', 'Se qualifier aux quatre postes.'],
   collectif: ['Esprit de corps', 'Réussir avec au moins un coéquipier en réseau.'],
 }
@@ -40,8 +42,16 @@ export function sectorLog(log, mapId) {
 }
 export function record(log, run) {
   const { s, duty, runId, cooperated } = run
-  if (s.mode !== 'mission' || s.phase === 'playing' || log.history.some((h) => h.id === runId)) return []
+  if (s.mode !== 'mission' || s.phase === 'playing') return []
   const won = s.phase === 'won'
+  // La reprise automatique survit à un échec. La victoire remplace son
+  // bilan sans recompter tous les kilomètres déjà parcourus avant la reprise.
+  const prior = log.history.findIndex((h) => h.id === runId)
+  if (prior !== -1) {
+    if (!won || log.history[prior].won) return []
+    log.distance -= log.history[prior].distance
+    log.history.splice(prior, 1)
+  }
   const role = ROLES.reduce((a, b) => ((duty[b] || 0) > (duty[a] || 0) ? b : a), run.role)
   const id = s.operation || 'iris'
   const mapId = s.mapId ?? 'orne'
@@ -51,7 +61,7 @@ export function record(log, run) {
     mapId,
     role,
     won,
-    weather: s.weather,
+    weather: s.departureWeather ?? s.weather,
     duration: s.time,
     distance: s.distance,
     hits: s.hits,
@@ -76,11 +86,12 @@ export function record(log, run) {
     sansFaute: s.hits > 0 && s.hits === s.shots,
     sauveteur: id === 'iris' && s.rescued,
     depannage: s.repairs > 0,
-    pluie: s.weather === 'rain',
+    pluie: (s.departureWeather ?? s.weather) === 'rain',
     polyvalent: ROLES.every((r) => log.seats[r]),
     collectif: cooperated,
     explorateur: MAPS.every(({ id }) => completed(sectorLog(log, id)) > 0),
-    atlas: MAPS.every(({ id }) => completed(sectorLog(log, id)) === OPERATIONS.length),
+    atlas: MAPS.every(({ id }) => ['iris', 'echo', 'bastion'].every((op) => sectorLog(log, id).tours[op])),
+    grandNord: MAPS.every(({ id }) => completed(sectorLog(log, id)) === OPERATIONS.length),
   }
   const earned = Object.keys(awards).filter((b) => awards[b] && !log.badges.includes(b))
   log.badges.push(...earned)

@@ -1,3 +1,4 @@
+import { skyBlend } from './sky-cycle.js'
 import * as THREE from 'three'
 import { rng, paint } from './world-art.js'
 
@@ -18,6 +19,7 @@ function shower(scene, low, snow) {
   geo.setAttribute('position', new THREE.BufferAttribute(drops, 3))
   const uniforms = {
     uTime: { value: 0 },
+    precipitation: { value: 1 },
     uTank: { value: new THREE.Vector3() },
     uHeading: { value: new THREE.Vector2() },
   }
@@ -27,7 +29,7 @@ function shower(scene, low, snow) {
     transparent: true,
     depthWrite: false,
     vertexShader: `
-      uniform float uTime;
+      uniform float uTime, precipitation;
       uniform vec3 uTank;
       uniform vec2 uHeading;
       varying float strength;
@@ -56,6 +58,7 @@ function shower(scene, low, snow) {
         strength = dry ? 0. : smoothstep(.7,1.9,d)*(1.-smoothstep(10.,16.,d))*(.04+endPoint*.48);
         p += endPoint*v*.026;
         #endif
+        strength *= precipitation;
         gl_Position = projectionMatrix*viewMatrix*vec4(p,1.);
       }
     `,
@@ -75,7 +78,8 @@ function shower(scene, low, snow) {
   stream.frustumCulled = false
   scene.add(stream)
   return (s, active) => {
-    stream.visible = active
+    stream.visible = active > 0
+    uniforms.precipitation.value = active
     uniforms.uTime.value = s.time
     uniforms.uTank.value.set(s.x, s.y, s.z)
     uniforms.uHeading.value.set(Math.cos(s.yaw), Math.sin(s.yaw))
@@ -104,37 +108,21 @@ function headlights(scene) {
   }
   scene.add(rig)
   return (s, active) => {
-    rig.visible = active
+    rig.visible = active > 0
+    flare.opacity = active
+    for (const child of rig.children) if (child.isSpotLight) child.intensity = active * 1090
     rig.position.set(s.x, s.y, s.z)
     rig.rotation.set(s.pitch, -s.yaw, s.roll, 'YXZ')
   }
 }
 
 export function weather(scene, low, region) {
-  let rain,
-    lights,
-    previous = 'clear'
-  const vegetation = new Map()
-  scene.traverse((mesh) => {
-    if (
-      mesh.isInstancedMesh &&
-      mesh.material.isMeshBasicMaterial &&
-      (mesh.material.alphaTest > 0 || mesh.material.userData.vegetation)
-    ) {
-      vegetation.set(mesh.material, mesh.material.color.clone())
-    }
-  })
+  let rain, lights
   return (s) => {
-    const current = s.weather || 'clear'
-    if (previous !== current) {
-      if (current === 'rain') rain ??= shower(scene, low, region.id === 'cimes')
-      if (current === 'dusk') lights ??= headlights(scene)
-      for (const [material, color] of vegetation) {
-        material.color.copy(color).multiplyScalar(current === 'dusk' ? 0.16 : current === 'rain' ? 0.56 : 1)
-      }
-      previous = current
-    }
-    rain?.(s, current === 'rain')
-    lights?.(s, current === 'dusk')
+    const blend = skyBlend(s)
+    if (blend.rain > 0) rain ??= shower(scene, low, region.id === 'cimes')
+    if (blend.dusk > 0) lights ??= headlights(scene)
+    rain?.(s, blend.rain)
+    lights?.(s, blend.dusk)
   }
 }

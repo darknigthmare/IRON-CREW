@@ -172,9 +172,10 @@ function dustBeams(scene) {
   return shaftsMesh
 }
 
-// Le tableau d'atelier reprend la courbe réelle et les haltes du secteur.
-// Les symboles sont fixes, même en salle partagée ou pendant une reprise.
-function routeBoard({ name, roadX, route, branch, garage, landmarks }) {
+// Schéma de liaison du garage, une bande par halte pour garder lisibles
+// les quatre premières stations rapprochées. Le kilométrage est mesuré
+// le long de la chaussée principale et ne dépend pas de cet espacement.
+function routeBoard({ name, roadX, route, branches, garage }) {
   return paint(1024, 640, (c, w, h) => {
     c.fillStyle = '#192e2a'
     c.fillRect(0, 0, w, h)
@@ -193,34 +194,46 @@ function routeBoard({ name, roadX, route, branch, garage, landmarks }) {
       c.font = 'bold ' + size + 'px sans-serif'
       c.fillText(t, x, y, limit)
     }
-    text('SECTEUR   /   ' + name.toUpperCase(), 35, 68, 46, '#ffecbc', 948)
-    const X = (x) => 263 + x * 0.61,
-      Y = (z) => 352 + 0.26 * z
-    function line(from, to, xAt, color) {
-      c.strokeStyle = color
-      c.lineWidth = 8
-      c.beginPath()
-      for (let z = from; z >= to; z -= 2) c.lineTo(X(xAt(z)), Y(z))
-      c.stroke()
+    text('SECTEUR   /   ' + name.toUpperCase(), 35, 68, 46, '#ffecbc', 730)
+    text('8 × 8 km', 814, 68, 40, '#efaa5a')
+    const sites = [garage, ...route]
+    const X = (x) => 265 + x * 0.08
+    const Y = (i) => 563 - i * 53
+    const distances = [0]
+    for (let i = 1; i < sites.length; i++) {
+      const a = sites[i - 1].z,
+        b = sites[i].z
+      const line = (from, to, xAt, color) => {
+        let metres = 0
+        c.strokeStyle = color
+        c.lineWidth = 7
+        c.beginPath()
+        let x = xAt(from)
+        for (let z = from; z >= to; z--) {
+          const next = xAt(z)
+          if (z !== from) metres += Math.hypot(1, next - x)
+          c.lineTo(X(next), Y(i - 1 + (a - z) / (a - b)))
+          x = next
+        }
+        c.stroke()
+        return metres
+      }
+      const fork = branches.find((p) => p.start <= a && p.end >= b)
+      if (fork) line(fork.start, fork.end, fork.xAt, '#efa342')
+      distances.push(distances.at(-1) + line(a, b, roadX, '#ecede0'))
     }
-    line(branch.start, branch.end, branch.xAt, '#efa342')
-    line(garage.z, route.at(-1).z, roadX, '#ecede0')
-    for (const [i, p] of [garage, ...route].entries()) {
+    for (const [i, p] of sites.entries()) {
       c.beginPath()
-      c.arc(X(p.x), Y(p.z), 21, 0, Math.PI * 2)
-      c.fillStyle = '#cf7138'
+      c.arc(X(p.x), Y(i), 18, 0, Math.PI * 2)
+      c.fillStyle = '#b9592a'
       c.fill()
-      text(i, X(p.x) - 9, Y(p.z) + 10, 31, '#ffefcc')
-      text('0' + i, 550, 157 + 65 * i, 30, '#efaa5a')
-      text(i ? p.label : 'Départ atelier', 615, 157 + 65 * i, 38, '#f1e5c4', 378)
+      text(i, X(p.x) - 8, Y(i) + 10, 28, '#ffefcc')
+      text('0' + i, 534, 151 + 53 * i, 28, '#efaa5a')
+      text(i ? p.label : 'Départ atelier', 590, 151 + 53 * i, 32, '#f1e5c4', 291)
+      text((distances[i] / 1000).toFixed(1).replace('.', ',') + ' km', 893, 151 + 53 * i, 26, '#b8d7ce', 110)
     }
-    for (const p of landmarks) {
-      c.fillStyle = '#75c9cb'
-      c.fillRect(X(p.x) - 6, Y(p.z) - 6, 12, 12)
-    }
-    text('ITINÉRAIRE BIS', 550, 524, 27, '#efaa5a')
-    text(branch.name, 550, 577, 40, '#f1e5c4')
-    text('N ↑', 53, 153, 29, '#c7ccb5')
+    text('N ↑', 43, 151, 28, '#c7ccb5')
+    text('SCHÉMA   /   DÉTOURS EN ORANGE', 35, 617, 24, '#efaa5a')
     grain(c, w, h, 18)
   })
 }

@@ -128,7 +128,8 @@ test('Éditeur • schéma, refus des entrées invalides et copie sans alias', (
   for (const field of [
     { sites: [] },
     { sites: [1, 1] },
-    { sites: [4] },
+    { sites: [8] },
+    { sites: [0, 1, 2, 3, 4] },
     { sites: [0.3] },
     { task: 'autre' },
     { count: 5 },

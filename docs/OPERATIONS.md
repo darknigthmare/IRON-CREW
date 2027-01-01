@@ -1,16 +1,18 @@
 # Opérations de l’académie
 
-Les trois missions se déroulent au choix dans le Val d’Orne, les Cimes de Sagne ou le Delta des Forges, à bord de deux variantes fictives du Bélier. Chaque poste libre passe à l’IA. Le chef donne le départ avec **O** si le conducteur est automatisé. Le conducteur humain démarre avec **F**. À chaque halte, immobilisez le char à moins de 30 m du fanion. **M** ouvre la carte et le journal radio.
+Les cinq missions se déroulent au choix dans le Val d’Orne, les Cimes de Sagne ou le Delta des Forges, à bord de deux variantes fictives du Bélier. Chaque poste libre passe à l’IA. Le chef donne le départ avec **O** si le conducteur est automatisé. Le conducteur humain démarre avec **F**. À chaque halte, immobilisez le char à moins de 30 m du fanion. **M** ouvre la carte et le journal radio.
 
 Au poste de chef, **L** bascule entre allure normale et réduite pour le conducteur IA. **X** suspend ou autorise le tir du tireur IA en conservant le suivi du disque. Consultez le [guide des équipiers IA](CREW_AI.md) pour essayer ces consignes et comprendre les relèves.
 
-Les noms du tableau correspondent au Val d’Orne. Les [autres secteurs](SECTEURS.md) conservent les mêmes règles et changent la géométrie des parcours. La touche **B**, la croix directionnelle bas ou le bouton de la carte changent la consigne de route pour la prochaine bifurcation. Cette commande revient au chef de char. Un autre joueur peut l’utiliser en l’absence de chef humain. Le conducteur humain reste libre de choisir la voie au volant.
+Les noms du tableau correspondent au Val d’Orne. Les [autres secteurs](GRANDS_SECTEURS.md) conservent les mêmes règles et changent la géométrie des parcours. La touche **B**, la croix directionnelle bas ou le bouton de la carte changent la consigne de route pour la prochaine bifurcation. Cette commande revient au chef de char. Un autre joueur peut l’utiliser en l’absence de chef humain. Le conducteur humain reste libre de choisir la voie au volant.
 
 | Opération | Limite | Parcours et décisions |
 | --- | --- | --- |
 | Iris | 12 min | Confirmez le contact au Belvédère, validez deux disques à la Carrière puis trois au convoi. Réparez les chenilles, confirmez l’embarquement et conduisez les rescapés au poste de secours. |
 | Relais Écho | 18 min | Observez au Belvédère, au convoi et au poste de secours. Rétablissez la radio. Validez huit disques sur les deux passages à la Carrière et au convoi. Au retour vers le sud, les disques restent au nord. Rapport final au pas de tir. |
 | Bastion | 12 min | Après deux cibles mobiles, défendez la Carrière puis le convoi. Chaque secteur impose deux vagues en 75 s, même si vous quittez la zone. Après la Carrière, réparez en huit secondes ou confirmez par radio pour repartir immédiatement avec une chenille abîmée. Évacuez ensuite les rescapés. |
+| La Traversée | 25 min | Rejoignez l’Abbaye. Après la défense de la Scierie, prenez la Grande prairie pour contourner la chaussée dégradée. |
+| Longue Veille | 65 min | Partez vers l’Abbaye, faites réviser le char et complétez les munitions à la Scierie. Réparez la radio au nord et rentrez au pas de tir. |
 
 En reconnaissance, le chef ouvre l’écoutille avec **F**, observe **quatre secondes** à l’arrêt puis confirme avec **Espace**. L’équipage dispose d’un obus engagé et de dix-huit en réserve. Le terrain d’essai offre une réserve illimitée et **T** réarme ses trois cibles.
 
@@ -25,7 +27,7 @@ Le hors-piste accélère l’usure des chenilles, surtout sous la pluie. Les cho
 
 ## Scénarios et réseau
 
-`src/missions.js` expose `OPERATIONS`, `getRoute(operation, custom, mapId)` et `validateCustom(custom, mapId)`. L’éditeur utilise une liste ordonnée d’un à quatre sites distincts, d’indice 0 à 3 du sud au nord. Les quatre exercices sont `fixed`, `moving`, `recon` et `defense`. Choisissez 2 à 4 disques par site et un délai de 8, 12, 18 ou 25 minutes. Sur les trajets de plus de 5 280 m avec un délai de huit minutes, le briefing indique un ajustement automatique à neuf ou dix minutes. Le retour et la panne moteur à mi-parcours sont indépendants.
+`src/missions.js` expose `OPERATIONS`, `getRoute(operation, custom, mapId)` et `validateCustom(custom, mapId)`. L’éditeur utilise une liste ordonnée d’un à quatre sites distincts, d’indice 0 à 7 du sud au nord. Les quatre exercices sont `fixed`, `moving`, `recon` et `defense`. Choisissez 2 à 4 disques par site et un délai de 8, 12, 18 ou 25 minutes. Le briefing relève le délai s’il ne suffit pas pour le trajet prévu. Le calcul retient le plus long tracé à chaque étape, divise la longueur totale par 660 m par minute et arrondit à la minute supérieure. Le retour et la panne moteur à mi-parcours sont indépendants.
 
 ```js
 import { createSim, step } from './src/sim.js'
@@ -40,7 +42,7 @@ Sur WebSocket `/crew`, un message `join` avec `role` et sans code crée une sall
 
 ## Vérification
 
-- **Parcours et éditeur.** `node scripts/check-crew.mjs` a validé les trois opérations et 256 parcours sur chaque variante, sous la pluie et avec les réparations effectuées par les équipiers IA. L’option `--branch` vérifie les routes secondaires. Le [relevé de simulation](SECTEURS.md) détaille les durées.
+- **Parcours et éditeur.** `node scripts/check-crew.mjs` vérifie les cinq opérations et seize configurations personnalisées par variante et secteur, avec précipitations et équipage IA. L’option `--branch` vérifie les voies secondaires. L’option `--academy` remplace l’échantillon de l’éditeur par les 256 configurations des quatre premières haltes. Le [relevé de simulation](GRANDS_SECTEURS.md) détaille les durées.
 - **Réplication.** Le serveur simule à 60 Hz et transmet à 20 Hz. Avec `delta: true`, `decodeSnapshot(previous, packet)` applique les messages `patch` entre les états complets. Sur Écho jouée par l’IA, les 6 151 états décodés étaient identiques aux originaux. Les données JSON représentaient 3,27 Mo contre 23,17 Mo en état complet, soit 86 % de moins hors transport.
 - **Duel local à huit clients.** `node --test tests/duel-network.test.js` a validé un duel complet entre deux équipages de quatre clients WebSocket simultanés. Au Belvédère, A a validé 2 disques sur 2 en 29,23 s de simulation, B aucun. Le serveur a refusé un poste déjà occupé. Après le premier tir, l’IA a repris le chargement HE pendant la déconnexion du chargeur A. Celui-ci a rejoint sa place avant le dernier tir. Les huit clients ont reçu le même verdict et le même temps final.
 - **Portée.** Ce test utilise des commandes scriptées sur une machine locale. La latence Internet, la charge de plusieurs salles et les performances de huit navigateurs avec rendu 3D restent à mesurer.

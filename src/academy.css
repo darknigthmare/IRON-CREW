@@ -498,3 +498,61 @@
   font: 500 12px var(--mono);
   color: var(--gold);
 }
+.longRoutes,
+.scales {
+  display: flex;
+  gap: 7px;
+}
+.longRoutes button,
+.scales button {
+  flex: 1;
+  background: #0c121069;
+  border: 1px solid var(--line);
+  padding: 8px 6px;
+  font-size: 15px;
+  line-height: 1.2;
+}
+.longRoutes b {
+  color: var(--gold);
+  font: 500 13px var(--mono);
+  white-space: nowrap;
+}
+.longRoutes button:is(:hover, [aria-pressed='true']),
+.scales button:is(:hover, [aria-pressed='true']) {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: #ac854619;
+}
+.mapSheet {
+  min-width: 0;
+  align-self: start;
+}
+.scales {
+  margin-top: 6px;
+}
+.scales button {
+  font-size: 14px;
+  padding: 6px 3px;
+}
+.mapSheet canvas {
+  cursor: zoom-in;
+  display: block;
+}
+.mapSheet canvas[data-local='true'] {
+  cursor: zoom-out;
+}
+@media (max-width: 760px) {
+  .mapSheet {
+    grid-row: 1;
+  }
+  .split:not(.chart) .mapSheet {
+    display: none;
+  }
+  .split .atlas.expanded .mapSheet {
+    display: block;
+  }
+  .longRoutes button {
+    flex-direction: column;
+    gap: 4px;
+  }
+}

@@ -1,17 +1,25 @@
 import { terrainFor } from './terrain.js'
+import { side, areaKm2, relief } from './highlands.js'
 import { routeMetres } from './missions.js'
 
-// Un carreau de 250 mètres garde la même échelle dans les deux axes.
-// Seul le fond topographique est mis en cache, une fois par secteur.
+// Une feuille par secteur et une seule fenêtre agrandie, même en exploration.
 const sheets = new Map()
-const cx = (x) => 320 + x * 0.3
-const cy = (z) => 356 + z * 0.3
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
+function projection(t, focus) {
+  const size = focus ? 2000 : side
+  const { minX, maxX, minZ, maxZ } = t.bounds
+  const left = focus ? clamp(focus.x - size / 2, minX, maxX - size) : minX
+  const top = focus ? clamp(focus.z - size / 2, minZ, maxZ - size) : minZ
+  const scale = 600 / size
+  return { left, top, size, scale, cx: (x) => 20 + (x - left) * scale, cy: (z) => 56 + (z - top) * scale }
+}
 const ink = '#26382d',
   paper = '#f4ecd3',
   red = '#9d361d'
 
-function hillshade(t) {
-  const size = 400
+function hillshade(t, frame) {
+  const size = 480
+  const step = frame.size / size
   const buffer = document.createElement('canvas')
   buffer.width = buffer.height = size
   const c = buffer.getContext('2d')
@@ -21,24 +29,26 @@ function hillshade(t) {
   const above = new Float32Array(size)
   let seed = 217
   for (let j = 0; j < size; j++) {
-    const z = (j - size / 2) * 5 + 2.5
+    const z = frame.top + (j + 0.5) * step
     const centre = t.roadX(z),
-      alternate = t.branch.xAt(z)
+      alternate = t.alternateX(z)
     let previous
     for (let i = 0; i < size; i++) {
-      const x = (i - size / 2) * 5 + 2.5
+      const x = frame.left + (i + 0.5) * step
       const h = t.height(x, z, centre, alternate)
       const water = coast && h < t.waterLevel
       const slope = i && j ? previous + above[i] - 2 * h : 0
-      const spacing = alpine ? 20 : 5
+      const spacing = (alpine ? 20 : 5) * (step > 10 ? 2 : 1)
       const contour =
         !water && i && j && Math.floor(h / spacing) !== Math.floor((above[i] + previous) / 2 / spacing)
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-      const v = Math.max(-48, Math.min(31, slope * (alpine ? 4 : 9))) + (seed >>> 28) - 7 - (contour ? 32 : 0)
+      const v =
+        Math.max(-48, Math.min(31, (slope * (alpine ? 4 : 9) * 5) / step)) +
+        (seed >>> 28) -
+        7 -
+        (contour ? 32 : 0)
       const p = 4 * (size * j + i)
-      const forest = alpine
-        ? Math.max(0, 1 - Math.abs(h - 79) / 38)
-        : Math.max(0, Math.sin(z / 65) * Math.cos(x / 56))
+      const forest = alpine ? Math.max(0, 1 - Math.abs(h - 79) / 38) : Math.max(0, relief(z * 2.7, x * 2.7))
       im.data[p] = (water ? 113 : alpine ? 216 : 207) + v - forest * 31
       im.data[p + 1] = (water ? 162 : alpine ? 218 : 201) + v - forest * 11
       im.data[p + 2] = (water ? 172 : alpine ? 208 : 166) + v - forest * 19
@@ -55,23 +65,26 @@ function line(c, a, b) {
   c.lineTo(...b)
   c.stroke()
 }
-function road(c, xAt, from, to, color, width) {
+function road(c, { cx, cy, top, size }, xAt, from, to, color, width) {
+  const start = Math.min(from, top + size)
+  const end = Math.max(to, top)
   c.beginPath()
-  for (let z = from; z >= to; z -= 2) c.lineTo(cx(xAt(z)), cy(z))
-  c.lineTo(cx(xAt(to)), cy(to))
+  for (let z = start; z >= end; z -= 3) c.lineTo(cx(xAt(z)), cy(z))
+  c.lineTo(cx(xAt(end)), cy(end))
   c.lineWidth = width
   c.lineCap = c.lineJoin = 'round'
   c.strokeStyle = color
   c.stroke()
 }
-function chart(t) {
+function chart(t, frame) {
+  const { cx, cy, scale, size } = frame
   const page = document.createElement('canvas')
   page.width = 640
   page.height = 732
   const c = page.getContext('2d')
   c.fillStyle = paper
   c.fillRect(0, 0, 640, 732)
-  c.drawImage(hillshade(t), 20, 56, 600, 600)
+  c.drawImage(hillshade(t, frame), 20, 56, 600, 600)
   c.strokeStyle = '#34433260'
   for (let i = 1; i < 8; i++) {
     line(c, [20 + i * 75, 56], [20 + i * 75, 656])
@@ -84,7 +97,7 @@ function chart(t) {
   c.font = 'bold 27px "Barlow Condensed",sans-serif'
   c.fillText(t.name.toUpperCase(), 20, 38)
   c.font = 'bold 19px monospace'
-  c.fillText('250 m', 553, 36)
+  c.fillText(size === side ? '1 km' : '250 m', 553, 36)
   c.lineWidth = 5
   line(c, [462, 30], [537, 30])
   line(c, [462, 25], [462, 35])
@@ -96,29 +109,63 @@ function chart(t) {
   c.lineTo(57, 134)
   c.lineTo(70, 144)
   c.fill()
+  c.save()
+  c.beginPath()
+  c.rect(20, 56, 600, 600)
+  c.clip()
   c.fillStyle = '#504633a6'
-  for (const b of t.buildings) c.fillRect(cx(b.x - b.w / 2), cy(b.z - b.d / 2), b.w * 0.3, b.d * 0.3)
+  for (const b of [...t.buildings, ...t.outposts])
+    c.fillRect(cx(b.x - b.w / 2), cy(b.z - b.d / 2), b.w * scale, b.d * scale)
   for (const [color, width] of [
-    [ink, 10],
-    [paper, 5],
+    [ink, 9],
+    [paper, 4],
   ]) {
-    road(c, t.roadX, t.garage.z, t.route.at(-1).z, color, width)
-    road(c, t.branch.xAt, t.branch.start, t.branch.end, color, width)
+    road(c, frame, t.roadX, t.garage.z, t.route.at(-1).z, color, width)
+    for (const b of t.branches) road(c, frame, b.xAt, b.start, b.end, color, width)
   }
-  for (const p of t.landmarks.slice(0, 2)) {
-    const x = cx(p.x),
-      y = cy(p.z)
-    c.fillStyle = ink
-    c.fillRect(x - 5, y - 5, 10, 10)
-    // Sur la troisième halte le cartouche est toujours placé à gauche.
-    const dy = p === t.landmarks[0] ? 0 : 18
-    c.font = 'bold 19px "Barlow Condensed",sans-serif'
-    c.strokeStyle = paper
-    c.lineWidth = 4
-    c.strokeText(p.label, x + 13, y + 6 + dy)
-    c.fillText(p.label, x + 13, y + 6 + dy)
-  }
+  c.restore()
   return page
+}
+
+function base(t, frame) {
+  const key = frame.size === side ? t.id : 'zoom'
+  const stamp = [t.id, frame.left, frame.top].join('/')
+  if (sheets.get(key)?.stamp !== stamp) sheets.set(key, { stamp, page: chart(t, frame) })
+  return sheets.get(key).page
+}
+
+function dot(c, x, y, color, radius) {
+  c.fillStyle = color
+  c.strokeStyle = paper
+  c.lineWidth = 3
+  c.beginPath()
+  c.arc(x, y, radius, 0, Math.PI * 2)
+  c.fill()
+  c.stroke()
+}
+
+function caption(c, x, y, text, color, used) {
+  c.font = 'bold 22px "Barlow Condensed",sans-serif'
+  const w = Math.min(229, c.measureText(text).width + 23)
+  // Les haltes proches du garage n'ont que 26 pixels d'écart sur la feuille
+  // de 8 km. Décaler les étiquettes, jamais les coordonnées des fanions.
+  const sides = x > 320 ? [-1, 1] : [1, -1]
+  for (const dy of [0, -25, 25, -49, 49, -73, 73]) {
+    const top = clamp(y + dy, 76, 636)
+    for (const dir of sides) {
+      const l = dir > 0 ? x + 23 : x - w - 23
+      if (l < 24 || l + w > 616) continue
+      if (used.some((b) => Math.abs(b.top - top) < 37 && b.l < l + w + 4 && b.l + b.w + 4 > l)) continue
+      used.push({ l, top, w })
+      c.strokeStyle = c.fillStyle = color
+      c.lineWidth = 3
+      line(c, [x, y], [dir > 0 ? l : l + w, top])
+      c.fillRect(l, top - 16, w, 32)
+      c.fillStyle = paper
+      c.fillText(text, l + 11, top + 8, w - 22)
+      return
+    }
+  }
 }
 
 export function drawMap(
@@ -131,99 +178,123 @@ export function drawMap(
   surveyed = [],
 ) {
   const t = terrainFor(mapId)
-  if (!sheets.has(mapId)) sheets.set(mapId, chart(t))
   const c = canvas.getContext('2d')
   const training = mode === 'training'
-  const stops = training ? [t.trainingGoal] : (path ?? t.route)
+  const stops = training ? [s?.goal ?? t.trainingGoal] : (path ?? t.route)
   const points = [{ ...t.garage, label: 'Garage' }, ...stops]
   const activeStage = (s?.stage ?? 0) + 1
-  const inFork = s && s.z <= t.branch.start && s.z >= t.branch.end
-  const secondary = !training && (inFork ? s.branchActive : alternate)
-  const xAt = secondary ? t.branch.xAt : t.roadX
-  c.save()
-  c.scale(canvas.width / 640, canvas.height / 732)
-  c.drawImage(sheets.get(mapId), 0, 0)
-  road(c, xAt, t.garage.z, Math.min(...points.map((p) => p.z)), red, 5)
-  for (const [i, p] of points.entries()) {
-    const x = cx(p.x),
-      y = cy(p.z)
-    const visits = points.flatMap((point, n) => (point.z === p.z && point.x === p.x ? [n] : []))
-    if (i !== visits[0]) continue
-    const active = visits.includes(activeStage)
-    const past = i && visits.at(-1) < activeStage
-    const label = (i ? visits.map((n) => '0' + n).join('/') + '   ' : '') + p.label.toUpperCase()
-    c.font = 'bold 23px "Barlow Condensed",sans-serif'
-    const width = Math.min(226, c.measureText(label).width + 22)
-    const right = i > 0 && p.z !== t.route[2].z && x <= 336
-    const l = right ? x + 22 : x - 22 - width
-    c.fillStyle = c.strokeStyle = active ? red : past ? '#47604b' : ink
-    c.lineWidth = 3
-    line(c, [x, y], [right ? l : l + width, y])
-    c.fillRect(l, y - 17, width, 34)
-    c.beginPath()
-    c.arc(x, y, 10, 0, Math.PI * 2)
-    c.fill()
-    c.fillStyle = c.strokeStyle = paper
-    c.stroke()
-    c.fillText(label, l + 11, y + 8, width - 22)
+  const current = s && t.branchAt(s.z)
+  const xAt = (z) => {
+    const b = t.branchAt(z)
+    return b && (b === current ? s.branchActive : alternate) ? b.xAt(z) : t.roadX(z)
   }
-  if (training) {
-    for (const p of t.survey) {
+  const last = Math.min(...points.map((p) => p.z))
+  const buttons = canvas.parentElement.querySelectorAll('[data-scale]')
+  const position = s || t.garage
+
+  function paint(focus) {
+    const frame = projection(t, focus)
+    const { cx, cy } = frame
+    const used = []
+    const visible = (x, y) => x >= 20 && x <= 620 && y >= 56 && y <= 656
+    canvas.dataset.local = String(!!focus)
+    for (const button of buttons)
+      button.setAttribute('aria-pressed', String(!!focus === (button.dataset.scale === 'local')))
+    c.save()
+    c.scale(canvas.width / 640, canvas.height / 732)
+    c.drawImage(base(t, frame), 0, 0)
+    c.save()
+    c.beginPath()
+    c.rect(20, 56, 600, 600)
+    c.clip()
+    if (training && s?.visit) road(c, frame, xAt, Math.max(s.z, s.goal.z), Math.min(s.z, s.goal.z), red, 5)
+    else road(c, frame, xAt, t.garage.z, last, red, 5)
+    if (!training) {
+      for (const p of t.route) if (!points.some((q) => q.z === p.z)) dot(c, cx(p.x), cy(p.z), ink, 5)
+    }
+    const symbols = []
+    for (const [i, p] of points.entries()) {
       const x = cx(p.x),
         y = cy(p.z)
-      c.lineWidth = 4
-      c.fillStyle = surveyed.includes(p.kind) ? '#2e7158' : red
-      c.strokeStyle = paper
-      c.beginPath()
-      c.arc(x, y, 10, 0, Math.PI * 2)
-      c.fill()
-      c.stroke()
-      if (p.kind === 'fork') {
-        c.font = 'bold 20px "Barlow Condensed",sans-serif'
-        const left = p.x < t.roadX(p.z)
-        c.textAlign = left ? 'right' : 'left'
-        c.strokeText(p.label, x + (left ? -17 : 17), y + 7)
-        c.fillText(p.label, x + (left ? -17 : 17), y + 7)
-        c.textAlign = 'left'
+      if (!visible(x, y)) continue
+      if (training && i && t.outposts.some((o) => o.label === p.label)) {
+        dot(c, x, y, red, 9)
+        continue
+      }
+      const visits = points.flatMap((point, n) => (point.z === p.z && point.x === p.x ? [n] : []))
+      if (i !== visits[0]) continue
+      const color = visits.includes(activeStage) ? red : i && visits.at(-1) < activeStage ? '#47604b' : ink
+      const title =
+        (i ? visits.map((n) => String(n).padStart(2, '0')).join('/') + '   ' : '') + p.label.toUpperCase()
+      caption(c, x, y, title, color, used)
+      symbols.push([x, y, color, focus ? 10 : 7])
+    }
+    if (training) {
+      for (const p of t.survey) {
+        const x = cx(p.x),
+          y = cy(p.z)
+        if (!visible(x, y)) continue
+        const color = surveyed.includes(p.kind) ? '#2e7158' : red
+        caption(c, x, y, p.label.toUpperCase(), color, used)
+        symbols.push([x, y, color, focus ? 10 : 7])
       }
     }
+    for (const args of symbols) dot(c, ...args)
+    if (s) {
+      c.save()
+      c.translate(cx(s.x), cy(s.z))
+      c.rotate(s.yaw)
+      c.lineWidth = 4
+      c.strokeStyle = paper
+      c.fillStyle = '#124774'
+      c.beginPath()
+      c.moveTo(0, -19)
+      c.lineTo(13, 13)
+      c.lineTo(0, 7)
+      c.lineTo(-13, 13)
+      c.closePath()
+      c.stroke()
+      c.fill()
+      c.restore()
+    }
+    c.restore()
+    c.font = 'bold 22px "Barlow Condensed",sans-serif'
+    c.fillStyle = ink
+    c.fillText(
+      training
+        ? 'RELEVÉS   ' + surveyed.length + ' / ' + t.survey.length
+        : alternate
+          ? 'VOIES SECONDAIRES'
+          : 'ROUTE PRINCIPALE',
+      20,
+      702,
+      275,
+    )
+    c.textAlign = 'right'
+    const metres = Math.round(routeMetres(stops, mapId, !!alternate))
+    c.fillText(
+      s
+        ? 'E ' + Math.round(s.x - t.bounds.minX) + '  /  N ' + Math.round(t.bounds.maxZ - s.z) + ' m'
+        : metres.toLocaleString('fr-FR') + ' m   ·   ' + areaKm2 + ' km²',
+      620,
+      702,
+      310,
+    )
+    c.restore()
   }
-  c.font = 'bold 22px "Barlow Condensed",sans-serif'
-  c.fillStyle = ink
-  c.fillText(
-    training
-      ? 'RELEVÉS   ' + surveyed.length + ' / 3'
-      : secondary
-        ? t.branch.name.toUpperCase()
-        : 'ROUTE PRINCIPALE',
-    20,
-    702,
-    280,
-  )
-  c.textAlign = 'right'
-  const metres = routeMetres(stops, mapId, secondary === true)
-  c.fillText(
-    s
-      ? 'E ' + Math.round(s.x + 1000) + '  /  N ' + Math.round(1000 - s.z) + ' m'
-      : Math.round(metres).toLocaleString('fr-FR') + ' m   ·   4 km²',
-    620,
-    702,
-  )
-  if (s) {
-    c.translate(cx(s.x), cy(s.z))
-    c.rotate(s.yaw)
-    c.lineWidth = 4
-    c.strokeStyle = paper
-    c.fillStyle = '#124774'
-    c.beginPath()
-    c.moveTo(0, -19)
-    c.lineTo(13, 13)
-    c.lineTo(0, 7)
-    c.lineTo(-13, 13)
-    c.closePath()
-    c.stroke()
-    c.fill()
+  for (const button of buttons)
+    button.onclick = () => paint(button.dataset.scale === 'local' ? position : null)
+  canvas.onclick = (e) => {
+    if (canvas.dataset.local === 'true') return paint()
+    // La carte est affichée en object-fit:contain sur mobile et en format
+    // paysage. Ramener le toucher aux coordonnées du dessin, marges exclues.
+    const rect = canvas.getBoundingClientRect()
+    const scale = Math.min(rect.width / 640, rect.height / 732)
+    const x = (e.clientX - rect.left - rect.width / 2) / scale + 300
+    const z = (e.clientY - rect.top - rect.height / 2) / scale + 310
+    if (Math.min(x, z) < 0 || Math.max(x, z) > 600) return
+    paint({ x: t.bounds.minX + (x * side) / 600, z: t.bounds.minZ + (z * side) / 600 })
   }
-  c.restore()
   canvas.setAttribute('aria-label', t.name + ' · ' + points.map((p) => p.label).join(' → '))
+  paint()
 }

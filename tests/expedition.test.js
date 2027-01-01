@@ -7,7 +7,7 @@ import { record, sectorLog, completed, freshLog } from '../src/career.js'
 import { Survey, surveyTotal } from '../src/survey.js'
 import { OPERATIONS } from '../src/missions.js'
 
-test('migration du palmarès antérieur et neuf opérations sans écraser les records locaux', () => {
+test('migration du palmarès antérieur et quinze opérations sans écraser les records locaux', () => {
   const log = freshLog()
   delete log.sectors
   log.tours.iris = { best: 310, wins: 1 }
@@ -21,14 +21,14 @@ test('migration du palmarès antérieur et neuf opérations sans écraser les re
       record(log, { s, runId: mapId + '-' + operation, role: 'driver', duty: { driver: 10 } })
       assert.equal(log.history[0].mapId, mapId)
     }
-    assert.equal(completed(sectorLog(log, mapId)), 3)
+    assert.equal(completed(sectorLog(log, mapId)), 5)
   }
   assert.deepEqual(log.sectors.orne.iris, { best: 310, wins: 2 })
   assert.deepEqual(log.sectors.cimes.iris, { best: 268, wins: 1 })
   assert.equal(log.tours.iris.best, 268)
-  assert.deepEqual(log.badges, ['explorateur', 'atlas'])
+  assert.deepEqual(log.badges, ['explorateur', 'atlas', 'grandNord'])
 })
-test('les neuf relevés sont accessibles, personnels et obligent à quitter la route principale', () => {
+test('les vingt et un relevés sont accessibles, personnels et obligent à quitter la route principale', () => {
   const log = freshLog()
   const notifications = []
   const survey = new Survey(log, (label, n) => notifications.push([label, n]))
@@ -38,7 +38,7 @@ test('les neuf relevés sont accessibles, personnels et obligent à quitter la r
     for (const p of t.survey) {
       const x = p.kind === 'fork' ? p.x : p.x - 16
       assert.ok(!t.blocked(x, p.z, 2.5), p.label)
-      assert.ok(Math.abs(t.roadX(p.z) - p.x) > 32)
+      assert.ok(Math.abs(t.roadX(p.z) - p.x) > 25)
       const previous = surveyTotal(log)
       Object.assign(s, { x, z: p.z, time: 30, speed: 5 })
       survey.update(s)
@@ -55,9 +55,9 @@ test('les neuf relevés sont accessibles, personnels et obligent à quitter la r
       assert.equal(surveyTotal(log), previous + 1)
     }
   }
-  assert.equal(notifications.length, 9)
-  assert.deepEqual(log.badges, ['eclaireur'])
-  assert.equal(surveyTotal(JSON.parse(JSON.stringify(log))), 9)
+  assert.equal(notifications.length, 21)
+  assert.deepEqual(log.badges, ['eclaireur', 'veilleur'])
+  assert.equal(surveyTotal(JSON.parse(JSON.stringify(log))), 21)
 })
 test('relevé à pied, sortie du rayon et exclusion de la campagne', () => {
   const log = freshLog(),

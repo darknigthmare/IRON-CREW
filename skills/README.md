@@ -20,3 +20,7 @@ Ces guides n’ajoutent aucune dépendance au jeu. Les tests de maillage, de pos
 - [NextGen Contextual Tech](https://github.com/darknigthmare/Skills-NextGenContextualTech/tree/a3d02bd331637ce381d37bbee59404560ca46e3a/nextgen-contextual-tech) pour les profils Web, mobile, multijoueur, monde ouvert et vue subjective. Le [bilan](../docs/SECTEURS.md) précise les techniques retenues, les vérifications et leurs limites.
 
 Les références sont des outils de production. Le jeu reste autonome et ne contacte aucun dépôt de skill.
+
+## Secteurs de 64 km² · 0.7
+
+Les révisions de [Level Design Master](https://github.com/darknigthmare/Skills-LevelDesignMaster/tree/027a64122f07f68fec7fc7a672990c8b4e0202de/.agents/skills/level-design-master) et de [NextGen Contextual Tech](https://github.com/darknigthmare/Skills-NextGenContextualTech/tree/a3d02bd331637ce381d37bbee59404560ca46e3a/nextgen-contextual-tech) ont été revérifiées pour la passe sur les grandes distances. Le [bilan de la 0.7](../docs/GRANDS_SECTEURS.md) documente la durée des trajets, les choix d’itinéraire, la visibilité, les cellules de végétation et le profil WebGL.

@@ -25,14 +25,20 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
 
-## Trois terrains d’académie · 0.6.0
+## Trois secteurs de 64 km² · 0.7.0
+
+Dans **Jouer en solo**, lancez **La Traversée** pour franchir les cols, le bocage ou les digues sur 10 à 12 km. **Longue Veille** vous ramène au pas de tir après 20 à 24 km de route, une halte de ravitaillement et un changement de lumière. Laissez le siège du conducteur à l’IA pour observer le trajet depuis la tourelle.
+
+[![Carte de Longue Veille dans les Cimes de Sagne](docs/images/routes-07.jpg)](docs/GRANDS_SECTEURS.md)
+
+[Guide des grandes cartes, contrôles et mesures](docs/GRANDS_SECTEURS.md)
 
 | Val d’Orne | Cimes de Sagne | Delta des Forges |
 | --- | --- | --- |
 | ![Route du moulin](src/textures/orne.webp) | ![Gare du téléphérique](src/textures/cimes.webp) | ![Digue du phare](src/textures/delta.webp) |
 | Chemin du moulin | Corniche ouest | Digue est |
 
-Choisissez le paysage dans **Jouer en solo**, **Coopération**, **Carrière** ou **Terrain d’essai**. Les trois opérations se jouent dans chaque secteur. La carte affiche les haltes, les distances et la route en rouge. Touchez les deux noms d’itinéraire pour changer la route de départ. Le chef de char peut encore donner l’ordre **B** avant la prochaine bifurcation.
+Choisissez le paysage dans **Jouer en solo**, **Coopération**, **Carrière** ou **Terrain d’essai**. Les cinq opérations se jouent dans chaque secteur. La carte affiche les haltes, les distances et la route en rouge. Touchez le sélecteur d’itinéraire pour changer la route de départ. Le chef de char peut encore donner l’ordre **B** avant la prochaine bifurcation.
 
 [Guide des trois secteurs et mesures de la 0.6](docs/SECTEURS.md) · [Opérations et éditeur](docs/OPERATIONS.md)
 
@@ -57,9 +63,9 @@ Le **Musée des blindés** présente trente études 3D de variantes réelles, av
 
 Les GLB du musée utilisent Git LFS. Après clonage, lancez `git lfs pull` avant la compilation. Avec Blender 4.3.2, `blender --background --python scripts/vehicles/build.py` régénère les trente fichiers natifs dans `build/vehicles`. Ils sont aussi fournis dans l’archive de livraison.
 
-## Jouer à IRON CREW 0.6.0
+## Jouer à IRON CREW 0.7.0
 
-L’académie propose **trois opérations, un terrain d’essai, un atelier et un éditeur** sur trois cartes distinctes de 4 km² chacune. Le Bélier 04 embarque quatre personnes. Sur le 04 A, le chargement automatique ramène l’équipage à trois. Les deux véhicules sont fictifs. L’IA occupe chaque siège libre.
+L’académie propose **cinq opérations, un terrain d’essai, un atelier et un éditeur** sur trois cartes distinctes de 64 km² chacune. Le Bélier 04 embarque quatre personnes. Sur le 04 A, le chargement automatique ramène l’équipage à trois. Les deux véhicules sont fictifs. L’IA occupe chaque siège libre.
 
 ![Bélier 04 dans le hangar de l’académie, rendu du jeu en mode Cinéma](docs/images/hangar-02.jpg)
 
@@ -103,9 +109,9 @@ Sur écran tactile, faites glisser la vue et utilisez le joystick et les boutons
 ### Explorer l’académie
 
 - **Garage** démarre à pied. Marchez avec ZQSD ou WASD et courez avec Maj. Ouvrez **Échap → Atelier mécanique** et choisissez une panne. Approchez de l’arrière pour le moteur, d’un flanc pour les chenilles ou de l’avant pour la radio, puis appuyez sur **R**. **E** permet de monter près du véhicule ou de descendre à l’arrêt.
-- **Terrain d’essai** permet de conduire et de tirer librement. Le conducteur IA attend l’ordre **O**. **T** réarme les trois disques. Pour les relevés, consultez **M** et restez trois secondes à moins de 25 m du repère à pied ou à l’arrêt.
-- **Carrière** conserve séparément les records des trois opérations de chaque secteur, les qualifications, les distinctions et le journal. **Éditeur** permet d’ordonner les haltes, de choisir un exercice, des cibles, un délai, une panne et un trajet de retour. Consultez [le guide des opérations](docs/OPERATIONS.md).
-- **Échap** ouvre le menu. En mission solo, **Sauvegarder** crée un point de reprise accessible depuis **Jouer en solo**. Le stockage est local au navigateur. Les modes **Photo** et **Replay** permettent de choisir la caméra, y compris la vue aérienne, le zoom et d’enregistrer un PNG. Le replay en mémoire couvre environ les deux dernières minutes de jeu.
+- **Terrain d’essai** permet de conduire et de tirer librement. Pour envoyer le conducteur IA à une des huit haltes ou au pas de tir, choisissez **M → Itinéraire libre → Départ**. **O** commande la marche ou la halte. **T** réarme les trois disques. Pour les relevés, consultez **M** et restez trois secondes à moins de 25 m du repère à pied ou à l’arrêt.
+- **Carrière** conserve séparément les records des cinq opérations de chaque secteur, les qualifications, les distinctions et le journal. **Éditeur** permet d’ordonner les haltes, de choisir un exercice, des cibles, un délai, une panne et un trajet de retour. Consultez [le guide des opérations](docs/OPERATIONS.md).
+- **Échap** ouvre le menu. En mission solo, **Sauvegarder** crée un point de reprise accessible depuis **Jouer en solo**. Au-delà de l’académie, **Reprise auto** utilise un emplacement distinct à chaque étape et après deux minutes de trajet. Le stockage est local au navigateur. Les modes **Photo** et **Replay** permettent de choisir la caméra, y compris la vue aérienne, le zoom et d’enregistrer un PNG. Le replay en mémoire couvre environ les deux dernières minutes de jeu.
 
 ### Coopération et duel
 
