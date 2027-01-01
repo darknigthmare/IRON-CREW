@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import catalog from '../assets/vehicles/catalog.json'
 import { icon } from './art.js'
+import { loadModel } from './model-data.js'
 import './museum.css'
 
 const escapeText = (value) =>
@@ -776,10 +777,7 @@ export async function museum(close) {
     message('Chargement du modèle…')
     const directory = import.meta.env.BASE_URL + 'models/'
     try {
-      const url = window.ironCrewModels?.[item.id] || directory + encodeURIComponent(item.id) + '.glb'
-      const response = await fetch(url, { signal })
-      if (!response.ok) throw Error('HTTP ' + response.status)
-      const binary = await response.arrayBuffer()
+      const binary = await loadModel(item.id, directory, signal)
       if (signal.aborted) return
       const { scene } = await loader.parseAsync(binary, directory)
       // Parsing an embedded buffer is not interruptible. It can finish after

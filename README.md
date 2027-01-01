@@ -51,6 +51,14 @@ Ouvrez [le jeu sur cet ordinateur](http://localhost:3000). La variable `PORT` pe
 
 Utilisez un navigateur avec accélération graphique. Sous **Paramètres → Rendu 3D**, choisissez **Cinéma** pour les matériaux détaillés, les ombres et le traitement HDR sur matériel compatible. Préférez **Économie** sur appareil modeste.
 
+### Mise en ligne sur Vercel
+
+Le projet Vite se compile avec `npm run build:vercel`. Le dossier `dist` contient le jeu et les trente GLB compressés individuellement sans perte. Chaque fichier porte une empreinte de son contenu. Le musée requiert WebGL 2 et un navigateur avec `DecompressionStream`. Le build sait récupérer un pointeur Git LFS du dépôt public à la révision Git de Vercel et vérifie son empreinte avant de publier.
+
+Pour déployer la branche de jeu depuis une copie locale complète, utilisez `vercel link`, puis `vercel deploy --prod --archive=tgz`. La commande `vercel git connect` active les déploiements du dépôt si l’intégration GitHub a accès au projet. La branche de production doit contenir le jeu et son fichier `vercel.json`.
+
+Pour les essais courts, la fonction WebSocket `/api/crew` partage la simulation du serveur Node. Sur Vercel, les salons restent locaux à une instance Fluid et la connexion est limitée à cinq minutes. Des joueurs envoyés sur des instances différentes ne partagent pas leur salon. Pour une mission en réseau complète, utilisez le serveur Node persistant avec `npm run build` puis `npm start`. Le solo et le musée sont indépendants du serveur de partie.
+
 ### Première sortie
 
 Choisissez **Jouer en solo → Conducteur → Embarquer**. Démarrez avec **F**. Suivez la flèche et la distance du pupitre vert, puis freinez à proximité des panneaux **HALTE**. Restez à l’arrêt pendant les actions de vos coéquipiers. La radio annonce la suite.

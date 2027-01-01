@@ -173,6 +173,7 @@ export function briefing(setup, touch, saved) {
     `
     <div class="split">
       <div class="brief">
+        ${net && import.meta.env?.MODE === 'vercel' ? '<small>Réseau expérimental · Sessions en mémoire, jusqu’à 5 minutes par connexion. Pour une mission longue, utilisez le serveur Node dédié.</small>' : ''}
         ${
           net
             ? `<div class="switch">${btn('create', 'Créer', '', join ? '' : 'on')}${btn('join', 'Rejoindre', '', join ? 'on' : '')}</div>

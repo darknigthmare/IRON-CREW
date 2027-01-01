@@ -1,7 +1,7 @@
 import { rolesFor } from './sim.js'
 
 export function crewUrl() {
-  const url = new URL('/crew', location.href)
+  const url = new URL(import.meta.env?.MODE === 'vercel' ? '/api/crew' : '/crew', location.href)
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   return url
 }
