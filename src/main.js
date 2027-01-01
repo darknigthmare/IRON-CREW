@@ -593,6 +593,13 @@ ink()
 sparks($('#embers'))
 home(prefs)
 
+// A shared exhibit link must never interrupt a running game.
+function openExhibitLink() {
+  if (screen === 'home' && location.hash.startsWith('#musee/')) openMuseum()
+}
+window.addEventListener('hashchange', openExhibitLink)
+openExhibitLink()
+
 // Focus navigation works even before a world is loaded. Poll only while a
 // standard controller is connected, independently of the WebGL frame rate.
 const padReader = new Controller()

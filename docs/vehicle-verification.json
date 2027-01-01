@@ -5,14 +5,14 @@
     {
       "id": "renault-ft",
       "name": "Renault FT canon · 37 mm SA 18",
-      "bytes": 6377224,
-      "triangles": 118372,
-      "vertices": 170409,
+      "bytes": 4741756,
+      "triangles": 76586,
+      "vertices": 107891,
       "actualEnvelope": {
-        "width": 1.7400000391454071,
-        "height": 2.1400002907180795,
-        "length": 5.000000040343934,
-        "ground": -1.3900075535033807e-11
+        "width": 1.7400000095367432,
+        "height": 2.1400000462308526,
+        "length": 5,
+        "ground": -9.313225746154785e-10
       },
       "referenceDimensions": {
         "lengthHull": 4.1,
@@ -23,25 +23,25 @@
       "sockets": 2,
       "gltfEnvelopeCalibration": {
         "scale": [
-          0.9830419421195984,
-          0.9751783013343811,
-          1.0045216083526611
+          1,
+          1,
+          1
         ],
         "translation": [
           0,
-          -0.0014627581695094705,
+          0,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "mark-iv-male",
       "name": "Mark IV Male",
-      "bytes": 2468220,
-      "triangles": 38720,
-      "vertices": 63479,
+      "bytes": 2998104,
+      "triangles": 45760,
+      "vertices": 74499,
       "actualEnvelope": {
         "width": 4.109999962032816,
         "height": 2.4600000642933715,
@@ -68,14 +68,14 @@
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "mark-v-male",
       "name": "Mark V Male",
-      "bytes": 2476960,
-      "triangles": 38860,
-      "vertices": 63756,
+      "bytes": 3019036,
+      "triangles": 46104,
+      "vertices": 75144,
       "actualEnvelope": {
         "width": 4.109999962032816,
         "height": 2.640000043661285,
@@ -102,19 +102,19 @@
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "a7v",
       "name": "Sturmpanzerwagen A7V · 57 mm",
-      "bytes": 11880328,
-      "triangles": 204844,
-      "vertices": 312943,
+      "bytes": 9687964,
+      "triangles": 168908,
+      "vertices": 259187,
       "actualEnvelope": {
         "width": 3.1000000871573263,
-        "height": 3.2999999082479237,
+        "height": 3.300000177060857,
         "length": 7.775481224060059,
-        "ground": -6.385620920923429e-10
+        "ground": 1.2345346966924353e-9
       },
       "referenceDimensions": {
         "lengthHull": 7.34,
@@ -126,29 +126,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9591584801673889,
-          1.0156971216201782,
+          1.010874629020691,
           1
         ],
         "translation": [
           0,
-          -0.05180054530501366,
+          -0.03588604927062988,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "schneider-ca1",
       "name": "Schneider CA1 · 75 mm Blockhaus",
-      "bytes": 7719744,
-      "triangles": 133330,
-      "vertices": 209602,
+      "bytes": 7015564,
+      "triangles": 117674,
+      "vertices": 186566,
       "actualEnvelope": {
         "width": 2.049999952316284,
-        "height": 2.2999998836200137,
+        "height": 2.300000074691671,
         "length": 7.2545106410980225,
-        "ground": -2.7224755783095134e-10
+        "ground": -9.683600588061836e-10
       },
       "referenceDimensions": {
         "lengthHull": 6.32,
@@ -160,29 +160,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           1,
-          1.019968867301941,
+          1.0130058526992798,
           1
         ],
         "translation": [
           0,
-          -0.052018407732248306,
+          -0.035961709916591644,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "saint-chamond",
       "name": "Saint-Chamond M2 · 75 mm modèle 1897",
-      "bytes": 8658792,
-      "triangles": 151028,
-      "vertices": 235553,
+      "bytes": 7662240,
+      "triangles": 130076,
+      "vertices": 204399,
       "actualEnvelope": {
         "width": 2.700000047683716,
-        "height": 2.3999999703685893,
+        "height": 2.399999900020471,
         "length": 8.700000446323799,
-        "ground": -2.3943069749066126e-10
+        "ground": -5.880975706418212e-10
       },
       "referenceDimensions": {
         "lengthHull": 7.9,
@@ -194,29 +194,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           1,
-          1.0385493040084839,
+          1.032480001449585,
           1.0059534311294556
         ],
         "translation": [
           0,
-          -0.050976525992155075,
+          -0.03665304183959961,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "tiger-i",
       "name": "Tiger I Ausf. E · tourelleau haut",
-      "bytes": 7994184,
-      "triangles": 133136,
-      "vertices": 217512,
+      "bytes": 8877124,
+      "triangles": 147176,
+      "vertices": 238544,
       "actualEnvelope": {
-        "width": 3.5599999340258393,
-        "height": 3.0000000049841495,
-        "length": 8.449999878043357,
-        "ground": -4.984149537534677e-9
+        "width": 3.559999942779541,
+        "height": 3,
+        "length": 8.450000002980232,
+        "ground": 0
       },
       "referenceDimensions": {
         "lengthHull": 6.316,
@@ -227,9 +227,9 @@
       "sockets": 5,
       "gltfEnvelopeCalibration": {
         "scale": [
-          0.9971988797187805,
           1,
-          0.9967036247253418
+          1,
+          1
         ],
         "translation": [
           0,
@@ -238,19 +238,19 @@
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "tiger-ii",
       "name": "Tiger II Ausf. B · tourelle de série",
-      "bytes": 8378688,
-      "triangles": 139252,
-      "vertices": 228517,
+      "bytes": 7703712,
+      "triangles": 125008,
+      "vertices": 205753,
       "actualEnvelope": {
         "width": 3.7500000477090794,
-        "height": 3.0899999254960813,
-        "length": 10.289999669039815,
-        "ground": 1.0214398216135123e-9
+        "height": 3.090000013398039,
+        "length": 10.290000223935031,
+        "ground": 6.989617773456303e-10
       },
       "referenceDimensions": {
         "lengthHull": 7.38,
@@ -262,29 +262,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9973404407501221,
-          1.0154955387115479,
-          0.9973518252372742
+          1.0116221904754639,
+          1.000260353088379
         ],
         "translation": [
           0,
-          -0.04788144305348396,
+          -0.035912588238716125,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "panther-g",
       "name": "Panther Ausf. G · série 1944",
-      "bytes": 7946424,
-      "triangles": 131216,
-      "vertices": 216555,
+      "bytes": 7456412,
+      "triangles": 119676,
+      "vertices": 198997,
       "actualEnvelope": {
         "width": 3.420000100537223,
-        "height": 3.0999999552623994,
-        "length": 8.860000518404762,
-        "ground": -6.598757096298868e-10
+        "height": 3.0999997552236978,
+        "length": 8.859999884412087,
+        "ground": 1.209792710454849e-9
       },
       "referenceDimensions": {
         "lengthHull": 6.87,
@@ -296,29 +296,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9970845580101013,
-          1.01990807056427,
-          0.9969192147254944
+          1.0152283906936646,
+          1.0002957582473755
         ],
         "translation": [
           0,
-          -0.0504961833357811,
+          -0.03604060783982277,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "panzer-iii-j",
       "name": "Panzer III Ausf. J · 5 cm KwK 39 L/60",
-      "bytes": 7025624,
-      "triangles": 114592,
-      "vertices": 191271,
+      "bytes": 6769388,
+      "triangles": 107384,
+      "vertices": 180223,
       "actualEnvelope": {
         "width": 2.9499999998711246,
-        "height": 2.499999896793729,
-        "length": 6.279999883229524,
-        "ground": 1.0737251088244193e-9
+        "height": 2.500000061042904,
+        "length": 6.279999816154467,
+        "ground": 6.922817874510656e-11
       },
       "referenceDimensions": {
         "lengthHull": 5.52,
@@ -330,29 +330,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9966216087341309,
-          1.013407826423645,
+          1.008279800415039,
           1.0002957582473755
         ],
         "translation": [
           0,
-          -0.048690810799598694,
+          -0.035793934017419815,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "panzer-iv-h",
       "name": "Panzer IV Ausf. H · 7,5 cm KwK 40 L/48",
-      "bytes": 8050020,
-      "triangles": 133436,
-      "vertices": 219231,
+      "bytes": 7520580,
+      "triangles": 121896,
+      "vertices": 200511,
       "actualEnvelope": {
         "width": 3.3300000214755983,
-        "height": 2.6800000456355657,
-        "length": 7.020000096826573,
-        "ground": 9.131615463786602e-10
+        "height": 2.6800001723141595,
+        "length": 7.019999690651626,
+        "ground": -3.740372456206842e-10
       },
       "referenceDimensions": {
         "lengthHull": 5.92,
@@ -365,29 +365,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           1.1030142307281494,
-          1.0160902738571167,
-          0.99601149559021
+          1.011522889137268,
+          1.0002690553665161
         ],
         "translation": [
           0,
-          -0.04817236214876175,
+          -0.03590906411409378,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "m4a3-75",
       "name": "M4A3(75)W Sherman · 75 mm M3, VVSS",
-      "bytes": 7387004,
-      "triangles": 121024,
-      "vertices": 200968,
+      "bytes": 7141904,
+      "triangles": 114040,
+      "vertices": 190314,
       "actualEnvelope": {
         "width": 2.6699999949825326,
-        "height": 2.938999771064516,
-        "length": 6.270000041449984,
-        "ground": -1.3318413039087318e-10
+        "height": 2.9389998890407956,
+        "length": 6.26999998409301,
+        "ground": -1.0884750878403793e-9
       },
       "referenceDimensions": {
         "lengthHull": 6.27,
@@ -399,24 +399,24 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.996268630027771,
-          1.0162811279296875,
+          1.0122265815734863,
           0.962290346622467
         ],
         "translation": [
           0,
-          -0.04785047471523285,
+          -0.035934045910835266,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "churchill-vii",
       "name": "Churchill Mk VII · A22F",
-      "bytes": 8428776,
-      "triangles": 139832,
-      "vertices": 220902,
+      "bytes": 7075024,
+      "triangles": 117896,
+      "vertices": 187590,
       "actualEnvelope": {
         "width": 3.2500000114044525,
         "height": 2.4900002713882112,
@@ -443,19 +443,19 @@
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "cromwell-iv",
       "name": "Cromwell Mk IV · A27M",
-      "bytes": 6436312,
-      "triangles": 103104,
-      "vertices": 174880,
+      "bytes": 6377352,
+      "triangles": 99612,
+      "vertices": 169386,
       "actualEnvelope": {
         "width": 2.9099999333202504,
-        "height": 2.4899998320456946,
+        "height": 2.489999936880516,
         "length": 6.7447428703308105,
-        "ground": -1.74865033564231e-9
+        "ground": 9.99683447133748e-10
       },
       "referenceDimensions": {
         "lengthHull": 6.35,
@@ -467,29 +467,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9917745590209961,
-          0.9936843514442444,
+          0.9883028268814087,
           1
         ],
         "translation": [
           0,
-          -0.04883449524641037,
+          -0.03508475050330162,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "t34-85",
       "name": "T-34-85 · modèle 1944, ZiS-S-53",
-      "bytes": 6506416,
-      "triangles": 104104,
-      "vertices": 176770,
+      "bytes": 6400156,
+      "triangles": 99668,
+      "vertices": 169966,
       "actualEnvelope": {
         "width": 3.000000036986563,
-        "height": 2.720000016440196,
-        "length": 8.149999754629604,
-        "ground": -1.1267364818934311e-9
+        "height": 2.720000090636735,
+        "length": 8.149999903689942,
+        "ground": -1.64400870694692e-9
       },
       "referenceDimensions": {
         "lengthHull": 6.1,
@@ -501,29 +501,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9966777563095093,
-          1.000548005104065,
+          0.9958005547523499,
           1.0003269910812378
         ],
         "translation": [
           0,
-          -0.04848681390285492,
+          -0.035350922495126724,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "kv1-1941",
       "name": "KV-1 · fin 1941, ZiS-5",
-      "bytes": 6987620,
-      "triangles": 113676,
-      "vertices": 189982,
+      "bytes": 6724076,
+      "triangles": 106368,
+      "vertices": 178786,
       "actualEnvelope": {
         "width": 3.31999992989563,
-        "height": 2.7100000385560845,
+        "height": 2.7099999387341556,
         "length": 7.100000025204416,
-        "ground": 1.5121386365279932e-9
+        "ground": 1.2149796724258977e-9
       },
       "referenceDimensions": {
         "lengthHull": 6.675,
@@ -535,29 +535,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9969969987869263,
-          0.9786762595176697,
+          0.9735525250434875,
           1.0003842115402222
         ],
         "translation": [
           0,
-          -0.04885964095592499,
+          -0.034415967762470245,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "is2-1944",
       "name": "IS-2 · modèle 1944, glacis redressé",
-      "bytes": 6973520,
-      "triangles": 113220,
-      "vertices": 189707,
+      "bytes": 6716348,
+      "triangles": 106564,
+      "vertices": 178751,
       "actualEnvelope": {
         "width": 3.0700000121686344,
-        "height": 2.6299999691179385,
-        "length": 9.830000020719247,
-        "ground": -2.3727064757395055e-10
+        "height": 2.6300000578792098,
+        "length": 9.83000013652094,
+        "ground": 4.141946785551909e-10
       },
       "referenceDimensions": {
         "lengthHull": 6.77,
@@ -569,24 +569,24 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9967532753944397,
-          0.9757868051528931,
-          0.9972490072250366
+          0.9717453122138977,
+          1.0002933740615845
         ],
         "translation": [
           0,
-          -0.04557870328426361,
+          -0.034496959298849106,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "b1-bis",
       "name": "Char B1 bis · APX 4",
-      "bytes": 10775328,
-      "triangles": 183796,
-      "vertices": 281791,
+      "bytes": 8351068,
+      "triangles": 144716,
+      "vertices": 222591,
       "actualEnvelope": {
         "width": 2.5799999265729596,
         "height": 2.7900000995145637,
@@ -613,14 +613,14 @@
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "somua-s35",
       "name": "SOMUA S35 · APX 1 CE",
-      "bytes": 6296400,
-      "triangles": 108028,
-      "vertices": 169530,
+      "bytes": 5611544,
+      "triangles": 92848,
+      "vertices": 146868,
       "actualEnvelope": {
         "width": 2.1200000201930607,
         "height": 2.620000093594895,
@@ -647,19 +647,19 @@
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "type97-chi-ha",
       "name": "Type 97 Chi-Ha · canon de 57 mm",
-      "bytes": 6988924,
-      "triangles": 113380,
-      "vertices": 190054,
+      "bytes": 6692888,
+      "triangles": 105712,
+      "vertices": 178090,
       "actualEnvelope": {
         "width": 2.3299999461266623,
-        "height": 2.230000143677163,
+        "height": 2.2299999121314023,
         "length": 5.550000320185973,
-        "ground": -1.3875156579246095e-9
+        "ground": 1.7182566480755668e-10
       },
       "referenceDimensions": {
         "lengthHull": 5.52,
@@ -671,29 +671,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9819282293319702,
-          0.9800685048103333,
+          0.9735623598098755,
           1.006408452987671
         ],
         "translation": [
           0,
-          -0.049610551446676254,
+          -0.03447744622826576,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "centurion-mk3",
       "name": "Centurion Mk 3",
-      "bytes": 7076180,
-      "triangles": 114192,
-      "vertices": 192711,
+      "bytes": 6748128,
+      "triangles": 105724,
+      "vertices": 179837,
       "actualEnvelope": {
         "width": 3.3799999657158963,
-        "height": 2.940000079947791,
-        "length": 9.829999806982315,
-        "ground": 1.3149898947517613e-9
+        "height": 2.9399999237388585,
+        "length": 9.82999962811492,
+        "ground": -1.9441026566369146e-10
       },
       "referenceDimensions": {
         "lengthHull": 7.557,
@@ -705,29 +705,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9970501065254211,
-          1.0165241956710815,
+          1.012222409248352,
           1.0002989768981934
         ],
         "translation": [
           0,
-          -0.048581112176179886,
+          -0.03593389689922333,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "chieftain-mk5",
       "name": "Chieftain Mk 5",
-      "bytes": 7051800,
-      "triangles": 113620,
-      "vertices": 192034,
+      "bytes": 6736084,
+      "triangles": 105384,
+      "vertices": 179442,
       "actualEnvelope": {
         "width": 3.5000000608239077,
-        "height": 2.8999998943904366,
-        "length": 10.794999592630745,
-        "ground": -1.4617462795740721e-9
+        "height": 2.8999998374037226,
+        "length": 10.794999726778478,
+        "ground": -1.6247234668753663e-9
       },
       "referenceDimensions": {
         "lengthHull": 7.52,
@@ -739,29 +739,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9971510171890259,
-          1.0179009437561035,
+          1.0123929977416992,
           1.0002779960632324
         ],
         "translation": [
           0,
-          -0.05191294103860855,
+          -0.03593995422124863,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "m48a3",
       "name": "M48A3 Patton",
-      "bytes": 7088588,
-      "triangles": 115424,
-      "vertices": 192801,
+      "bytes": 6797660,
+      "triangles": 107856,
+      "vertices": 180943,
       "actualEnvelope": {
         "width": 3.631999947419473,
-        "height": 3.283999760611472,
-        "length": 8.680999881620746,
-        "ground": -1.5435617228831688e-9
+        "height": 3.2840002193603812,
+        "length": 8.681000298984618,
+        "ground": -8.9242924161681e-10
       },
       "referenceDimensions": {
         "lengthHull": 6.871,
@@ -773,29 +773,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9972542524337769,
-          1.0313777923583984,
+          1.027052402496338,
           1.0003148317337036
         ],
         "translation": [
           0,
-          -0.05044456198811531,
+          -0.03646036237478256,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "m60a1",
       "name": "M60A1",
-      "bytes": 7093604,
-      "triangles": 115522,
-      "vertices": 192963,
+      "bytes": 6798200,
+      "triangles": 107954,
+      "vertices": 180965,
       "actualEnvelope": {
         "width": 3.631999947419473,
-        "height": 3.2560001959620664,
-        "length": 9.446999856422789,
-        "ground": -9.058354066837637e-10
+        "height": 3.256000096713537,
+        "length": 9.44699999057188,
+        "ground": 9.886758078891944e-10
       },
       "referenceDimensions": {
         "lengthHull": 6.947,
@@ -807,29 +807,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9972542524337769,
-          1.0085620880126953,
+          1.0044732093811035,
           1.0002881288528442
         ],
         "translation": [
           0,
-          -0.04905783757567406,
+          -0.03565879911184311,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "t54-1951",
       "name": "T-54 modèle 1951 · T-54-3",
-      "bytes": 6715972,
-      "triangles": 107472,
-      "vertices": 182626,
+      "bytes": 6570252,
+      "triangles": 102444,
+      "vertices": 174716,
       "actualEnvelope": {
         "width": 3.26999998101374,
-        "height": 2.4000000992115855,
+        "height": 2.399999976887056,
         "length": 8.99999986588955,
-        "ground": 3.6254332869134487e-10
+        "ground": 1.4479617505003262e-9
       },
       "referenceDimensions": {
         "lengthHull": 6.04,
@@ -841,29 +841,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9969512224197388,
-          1.0206729173660278,
+          1.0150136947631836,
           1
         ],
         "translation": [
           0,
-          -0.04961499944329262,
+          -0.036032985895872116,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "t55a",
       "name": "T-55A",
-      "bytes": 6690020,
-      "triangles": 107092,
-      "vertices": 181864,
+      "bytes": 6545752,
+      "triangles": 102040,
+      "vertices": 173978,
       "actualEnvelope": {
         "width": 3.26999998101374,
-        "height": 2.3499999289870965,
+        "height": 2.3500000941336365,
         "length": 8.999999716877937,
-        "ground": -1.0523644178306313e-9
+        "ground": 1.5919541240805302e-9
       },
       "referenceDimensions": {
         "lengthHull": 6.2,
@@ -875,29 +875,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9969512224197388,
-          1.0150349140167236,
+          1.0083611011505127,
           1
         ],
         "translation": [
           0,
-          -0.051542848348617554,
+          -0.035752635449171066,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "t62-1972",
       "name": "T-62 modèle 1972",
-      "bytes": 6688812,
-      "triangles": 107092,
-      "vertices": 181829,
+      "bytes": 6547324,
+      "triangles": 102136,
+      "vertices": 174013,
       "actualEnvelope": {
         "width": 3.300000032359378,
-        "height": 2.3999999872999633,
+        "height": 2.3999999793454854,
         "length": 9.3399997651577,
-        "ground": 1.4205885356943782e-9
+        "ground": 4.829368016601165e-10
       },
       "referenceDimensions": {
         "lengthHull": 6.63,
@@ -909,29 +909,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9969788789749146,
-          1.0105148553848267,
+          1.005247950553894,
           1
         ],
         "translation": [
           0,
-          -0.048447608947753906,
+          -0.03568630293011665,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "t72m1",
       "name": "T-72M1",
-      "bytes": 7091632,
-      "triangles": 114848,
-      "vertices": 193029,
+      "bytes": 6787704,
+      "triangles": 106824,
+      "vertices": 180807,
       "actualEnvelope": {
         "width": 3.599999986588955,
-        "height": 2.1899999410612985,
+        "height": 2.1899998652010506,
         "length": 9.52999971807003,
-        "ground": 1.6126511237501973e-9
+        "ground": -6.372058436454608e-10
       },
       "referenceDimensions": {
         "lengthHull": 6.86,
@@ -943,29 +943,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9931034445762634,
-          0.9698747992515564,
+          0.9645876884460449,
           1
         ],
         "translation": [
           0,
-          -0.04643445089459419,
+          -0.034242864698171616,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "amx13-75",
       "name": "AMX-13/75 modèle 1951 · FL 10",
-      "bytes": 6404456,
-      "triangles": 102316,
-      "vertices": 173971,
+      "bytes": 6297060,
+      "triangles": 98660,
+      "vertices": 167156,
       "actualEnvelope": {
         "width": 2.4999999627161458,
-        "height": 2.3000000111960373,
-        "length": 6.360000105329068,
-        "ground": -2.8288527076369974e-10
+        "height": 2.300000248032236,
+        "length": 6.360000144169298,
+        "ground": 1.6860020046749469e-9
       },
       "referenceDimensions": {
         "lengthHull": 4.88,
@@ -977,29 +977,29 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.9845597147941589,
-          0.9947056174278259,
-          0.9759915471076965
+          0.9890471696853638,
+          0.9805055260658264
         ],
         "translation": [
           0,
-          -0.04847060516476631,
+          -0.03511117398738861,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     },
     {
       "id": "amx30b2",
       "name": "AMX-30 B2",
-      "bytes": 6577208,
-      "triangles": 105140,
-      "vertices": 178808,
+      "bytes": 6448904,
+      "triangles": 100372,
+      "vertices": 171392,
       "actualEnvelope": {
         "width": 3.099999953675109,
-        "height": 2.499999980166563,
-        "length": 9.480000283881635,
-        "ground": 1.2069856225593867e-9
+        "height": 2.499999976051993,
+        "length": 9.480000134823998,
+        "ground": 1.5962653421297546e-9
       },
       "referenceDimensions": {
         "lengthHull": 6.59,
@@ -1011,17 +1011,17 @@
       "gltfEnvelopeCalibration": {
         "scale": [
           0.996784508228302,
-          1.0197809934616089,
+          1.014404535293579,
           1.000308871269226
         ],
         "translation": [
           0,
-          -0.04945250228047371,
+          -0.036011360585689545,
           0
         ]
       },
       "surfaceFidelity": "unverified",
-      "interiorFidelity": "unmeasured study volumes"
+      "interiorFidelity": "estimated furnishings and viewpoints, not surveyed"
     }
   ]
 }

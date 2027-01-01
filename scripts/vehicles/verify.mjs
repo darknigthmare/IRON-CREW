@@ -79,7 +79,20 @@ export async function inspectVehicle(item, base = new URL('public/models/', root
   assert.ok(nodes.has('EXTERIOR_HULL'))
   assert.ok(nodes.has('INTERIOR_LAYOUT'))
   assert.ok(triangles > 10000)
+  assert.ok(
+    data.materials.some((mat) => mat.normalTexture),
+    item.id + ' · relief',
+  )
+  if (item.id === 'renault-ft') {
+    assert.ok(nodes.has('FT_TAIL'))
+    assert.ok(data.nodes.find((node) => node.name === 'EXTERIOR_HULL').extras?.hollow)
+  } else {
+    assert.ok(nodes.has('LINER_HULL'), item.id + ' · parois de caisse')
+    if (nodes.has('PIVOT_TURRET')) assert.ok(nodes.has('LINER_TURRET'), item.id + ' · parois de tourelle')
+  }
   const rootNode = data.nodes.find((node) => node.name === item.id)
+  if (['renault-ft', 'tiger-i'].includes(item.id))
+    assert.ok((rootNode.scale || [1, 1, 1]).every((v) => Math.abs(v - 1) < 1e-6))
   return {
     id: item.id,
     name: item.name,
@@ -95,7 +108,7 @@ export async function inspectVehicle(item, base = new URL('public/models/', root
       translation: rootNode?.translation || [0, 0, 0],
     },
     surfaceFidelity: 'unverified',
-    interiorFidelity: 'unmeasured study volumes',
+    interiorFidelity: 'estimated furnishings and viewpoints, not surveyed',
   }
 }
 

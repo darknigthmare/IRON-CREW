@@ -78,7 +78,7 @@ export function home(prefs) {
       <div class="strap"><i class="slash"></i>Simulateur de blindés</div>
       <nav aria-label="Menu principal">${items.map(([a, label]) => btn(a, label + icon('next'), a, 'choice')).join('')}</nav>
     </div>
-    <div class="edition"><i class="slash"></i> v0.3.0 <span></span> Prototype</div>
+    <div class="edition"><i class="slash"></i> v0.4.0 <span></span> Prototype</div>
     <button class="spec" data-act="spec">${tankIcon}<span><small>VBC-04${prefs.vehicle === 'belierA' ? ' A' : ''}</small>Bélier</span>${icon('plus')}</button>`
   $('#menu').hidden = false
   $('#cover').hidden = false

@@ -25,13 +25,17 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
 
-## Collection historique 0.3.0
+## Collection historique 0.4.0
+
+[Jouer sur Vercel](https://iron-crew-tau.vercel.app/) · [Monter à bord du Renault FT](https://iron-crew-tau.vercel.app/#musee/renault-ft/driver) · [Examiner le Tiger I](https://iron-crew-tau.vercel.app/#musee/tiger-i)
+
+Choisissez **Visiter** pour prendre place à bord. Regardez autour de vous par glissement, avec les flèches ou avec **Souris**. Changez de poste avec **Page ↑ / ↓**. La **Lampe** éclaire les détails. Le bouton **Tourelle** permet de faire pivoter les postes mobiles sur les 25 modèles concernés. **Extérieur** revient à la vue d’ensemble. Pour partager un modèle ou une place, copiez l’adresse affichée par le navigateur.
 
 Le **Musée des blindés** présente trente études 3D de variantes réelles, avec vues extérieures, coupe, postes et références. Les enveloppes sont calées en mètres. Les intérieurs et les surfaces restent approximatifs. Consultez [le périmètre, la liste et les contrôles de la collection](docs/HISTORICAL_COLLECTION.md).
 
 Les GLB utilisent Git LFS. Après clonage, lancez `git lfs pull` avant la compilation. Avec Blender 4.3.2, `blender --background --python scripts/vehicles/build.py` régénère les trente fichiers natifs dans `build/vehicles`. Ils sont aussi fournis dans l’archive de livraison.
 
-## Jouer à IRON CREW 0.2.0
+## Jouer à IRON CREW 0.4.0
 
 L’académie du Val d’Orne propose **trois opérations, un terrain d’essai, un atelier et un éditeur** sur une carte de 4 km². Le Bélier 04 embarque quatre personnes. Sur le 04 A, le chargement automatique ramène l’équipage à trois. Les deux véhicules sont fictifs. L’IA occupe chaque siège libre.
 
@@ -55,7 +59,7 @@ Utilisez un navigateur avec accélération graphique. Sous **Paramètres → Ren
 
 Le projet Vite se compile avec `npm run build:vercel`. Le dossier `dist` contient le jeu et les trente GLB compressés individuellement sans perte. Chaque fichier porte une empreinte de son contenu. Le musée requiert WebGL 2 et un navigateur avec `DecompressionStream`. Le build sait récupérer un pointeur Git LFS du dépôt public à la révision Git de Vercel et vérifie son empreinte avant de publier.
 
-Pour déployer la branche de jeu depuis une copie locale complète, utilisez `vercel link`, puis `vercel deploy --prod --archive=tgz`. La commande `vercel git connect` active les déploiements du dépôt si l’intégration GitHub a accès au projet. La branche de production doit contenir le jeu et son fichier `vercel.json`.
+Le projet Vercel `iron-crew` est relié au dépôt GitHub. Les envois sur `codex/iron-crew-prototype` déclenchent la production. Pour déployer manuellement depuis une copie locale complète, utilisez `vercel link`, puis `vercel deploy --prod --archive=tgz`. La commande `vercel git connect` active les déploiements du dépôt si l’intégration GitHub a accès au projet. La branche de production doit contenir le jeu et son fichier `vercel.json`.
 
 Pour les essais courts, la fonction WebSocket `/api/crew` partage la simulation du serveur Node. Sur Vercel, les salons restent locaux à une instance Fluid et la connexion est limitée à cinq minutes. Des joueurs envoyés sur des instances différentes ne partagent pas leur salon. Pour une mission en réseau complète, utilisez le serveur Node persistant avec `npm run build` puis `npm start`. Le solo et le musée sont indépendants du serveur de partie.
 

@@ -4,6 +4,14 @@ Cette livraison contient trente maillages extérieurs distincts, leurs fichiers 
 
 Le musée s’ouvre depuis **Musée des blindés** dans le menu. Il permet de rechercher une variante, filtrer par pays ou époque, examiner les vues de face, de profil, de dessus et de dos, afficher une coupe et prendre la position d’un poste. Les sources et les inconnues sont consultables sur chaque fiche. Les modèles historiques sont des pièces de musée. Les missions continuent d’utiliser les deux Bélier fictifs.
 
+## Visite à bord · version 0.4
+
+Ouvrir [le poste de conduite du FT](https://iron-crew-tau.vercel.app/#musee/renault-ft/driver) ou [le Tiger I](https://iron-crew-tau.vercel.app/#musee/tiger-i). Le bouton **Visiter** donne accès aux 153 positions d’équipage. Le glissement à la souris ou au doigt, les touches fléchées et le bouton **Souris** orientent le regard. **Page ↑ / ↓** passe à la place précédente ou suivante. Les touches **1 à 9** choisissent directement les neuf premières places. La molette ou le pincement change le champ de vision. **Lampe** bascule l’éclairage de visite. **Extérieur** permet de revenir en orbite.
+
+La **Coupe** laisse la coque en transparence autour des sièges. Sur 25 blindés, le réglage de tourelle entraîne les places montées sur son pivot. Les angles servent à inspecter la maquette. Les butées et les collisions ne sont pas simulées. Les commandes et instruments des véhicules historiques restent des représentations visuelles. Leur emploi en mission reste à réaliser.
+
+![Poste du conducteur du Renault FT](images/collection-ft-inside.jpg)
+
 ## Livrables et unités
 
 - `public/models/<identifiant>.glb` contient l’extérieur, les repères des postes et les volumes d’étude. Chaque GLB embarque ses textures et se charge indépendamment. Les trente fichiers sont suivis par Git LFS.
@@ -13,7 +21,7 @@ Le musée s’ouvre depuis **Musée des blindés** dans le menu. Il permet de re
 
 Dans Blender, une unité représente un mètre. Les axes sont X vers la droite, Y vers l’avant et Z vers le haut. En GLB, Y est la verticale et l’avant correspond à −Z. Les nœuds `EXTERIOR_HULL`, `EXTERIOR_TURRET`, `INTERIOR_LAYOUT`, `INTERIOR_TURRET` et `SOCKET_<poste>` permettent d’examiner les différentes couches. Certains véhicules à casemates n’ont pas de tourelle.
 
-L’enveloppe extérieure est ajustée indépendamment sur les axes documentés. Les limites exportées correspondent donc aux largeur, hauteur et longueur hors tout retenues, avec les jupes quand leur largeur est renseignée. **Cet ajustement affine ne valide pas les surfaces intermédiaires, les angles de blindage, les épaisseurs, la longueur de caisse ni les proportions de chaque pièce.** Le rapport conserve les facteurs appliqués. La longueur de caisse sert de référence de construction et reste à contrôler séparément.
+Les deux études spécifiques du Renault FT et du Tiger I atteignent les dimensions hors tout retenues sans redimensionnement global, à la précision des flottants de l’export. Pour les 28 autres véhicules, l’enveloppe extérieure est ajustée indépendamment sur les axes documentés. Les limites exportées correspondent donc aux largeur, hauteur et longueur hors tout retenues, avec les jupes quand leur largeur est renseignée. **Cet ajustement affine ne valide pas les surfaces intermédiaires, les angles de blindage, les épaisseurs, la longueur de caisse ni les proportions de chaque pièce.** Le rapport conserve les facteurs appliqués. La longueur de caisse sert de référence de construction et reste à contrôler séparément.
 
 ## Fidélité restant à établir
 
@@ -23,10 +31,16 @@ Les petites pièces extérieures et les teintes sont aussi estimées. Les schém
 
 Les sources comprennent des fiches de musées, des tableaux de caractéristiques, des articles techniques et des encyclopédies. Certaines tables décrivent une famille, certaines photographies une variante voisine. Ces cas sont signalés dans chaque entrée. Les scans de manuels et les photographies consultés restent hors de l’archive. La collection n’intègre aucun modèle 3D provenant d’un tiers.
 
-Deux sources ont permis de préciser davantage le premier travail.
+Les intérieurs sont désormais construits autour des places de l’équipage. Le Renault FT possède des panneaux creux avec des ouvertures réelles. Sur les 29 autres maquettes, les nœuds `LINER_HULL` et, le cas échéant, `LINER_TURRET` remplacent la coque pleine lors des vues à bord. Ces parois d’étude entourent les assises, les cadrans, la radio, les supports, les rangements et les volumes mécaniques selon les fonctions de chaque poste. Les modèles de cette famille partagent de nombreux sous-ensembles. Leurs dégagements et leurs champs de vision restent approximatifs.
 
-- Le *Manuel pratique du char Renault* de Goutay décrit la version canon de 6,7 t, la voie de 1,40 m, l’empattement de 2,80 m, les patins de 340 mm et la garde au sol de 500 mm. Les planches décrivent aussi 32 patins par côté, six rouleaux supérieurs et neuf galets. Les coordonnées des sièges n’y sont pas cotées.
-- Les données techniques secondaires du Tiger I ont conduit à corriger la hauteur de caisse, l’axe du canon et le décalage de tourelle vers l’arrière. Ces valeurs demandent encore une confrontation à un exemplaire ou à des plans constructeur.
+La passe 0.4 précise deux modèles dans des modules Blender dédiés.
+
+- Le *Manuel pratique du char Renault* de Goutay décrit la version canon de 6,7 t, la voie de 1,40 m, l’empattement de 2,80 m, les patins de 340 mm et la garde au sol de 500 mm. Les planches décrivent aussi 32 patins par côté, six rouleaux supérieurs et neuf galets. Les coordonnées des sièges n’y sont pas cotées. Le module `renault.py` reprend la tourelle conique Girod, les ensembles de bogies, les portes et la queue amovible. Deux rayons traversent les fentes depuis les yeux des deux occupants, en position neutre.
+- Les données techniques secondaires du Tiger I ont conduit à corriger la hauteur de caisse, l’axe du canon et le décalage de tourelle vers l’arrière. Le module `tiger.py` s’appuie aussi sur les vues de Bovington pour le glacis, la visière, les galets imbriqués, la tourelle courbe et le masque. Les 96 patins par côté et quatre groupes doubles et quatre triples suivent le tableau d’Alan Hamby. Ces valeurs demandent encore une confrontation à un exemplaire ou à des plans constructeur.
+
+![Profil trois quarts de l’étude Tiger I](images/collection-tiger.jpg)
+
+![Vue du conducteur du Tiger I](images/collection-tiger-inside.jpg)
 
 Le Mark IV illustre un désaccord qui reste ouvert. Fuller, en 1920, donne un gabarit impérial qui converti vaut environ 8,052 × 4,115 × 2,489 m. Les tables métriques retenues dans cette étude donnent 8,05 × 4,11 × 2,46 m. La fiche conserve les deux références.
 
@@ -47,6 +61,7 @@ Pour régénérer les trente modèles à partir du catalogue avec Blender 4.3.2 
 ```sh
 blender --background --threads 2 --python scripts/vehicles/build.py
 node scripts/vehicles/verify.mjs
+blender --background --threads 2 --python-exit-code 1 --python scripts/vehicles/verify_native.py
 ```
 
 L’option `--ids` sélectionne des variantes. Les options `--output` et `--blend` choisissent les dossiers. `--render` ajoute une scène de studio et calcule une vue de contrôle, en plus de l’export GLB effectué au préalable.
@@ -59,7 +74,9 @@ Les contrôles automatiques vérifient les ressources embarquées, la validité 
 
 Le musée charge un seul modèle à la fois et libère les ressources lors du changement de variante. Il dessine à la demande. Les essais Chromium incluent recherche, filtres, changements rapides, erreur de chargement, retour au menu et affichage tactile simulé. Les profils GPU, le comportement sur téléphone physique et une session de travail prolongée dans Blender restent à mesurer.
 
-Les **99 tests** du dépôt passent. Le parcours de contrôle du serveur compilé a chargé les trente modèles, vérifié les 153 postes, testé la recherche et les fiches de sources, puis retrouvé le menu en format tactile simulé sans erreur JavaScript ou graphique. Les trente exports totalisent environ 214 Mo et 3,54 millions de triangles. La galerie en charge un seul à la fois. Le tas JavaScript relevé tous les cinq modèles après demande de ramasse-miettes varie entre environ 33 et 71 Mio. Ces échantillons ne mesurent pas la mémoire vidéo et ne démontrent pas une stabilité prolongée.
+Les **103 tests** du dépôt passent. Les trente exports totalisent 200 819 308 octets et 3 233 066 triangles. Le navigateur en charge un seul à la fois. Les contrôles de rotation évaluent les 153 postes sous huit angles. Parmi eux, 66 suivent une tourelle. Le script `verify_native.py` rouvre les trente fichiers Blender. Il vérifie plusieurs cotes du FT et du Tiger I ainsi que les vues avant des autres véhicules sur douze rayons par place dans l’habitacle. Ces sondages ne couvrent pas tous les angles de caméra ni toutes les intersections possibles.
+
+Pour reproduire le contrôle du musée dans Chromium, installer Playwright séparément, démarrer le serveur de jeu compilé puis lancer `node scripts/vehicles/browser.cjs`. La variable `CHROMIUM` peut indiquer le chemin du navigateur. Les captures sont produites dans `build/vehicles/browser`.
 
 ![Étude du Renault FT dans le musée compilé](images/collection-ft.jpg)
 

@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import catalog from '../assets/vehicles/catalog.json'
 import { icon } from './art.js'
 import { loadModel } from './model-data.js'
+import { turretControl } from './turret-control.js'
 import './museum.css'
 
 const escapeText = (value) =>
@@ -78,7 +79,7 @@ function sheet(item) {
     <dl>${rows.map(([key, value, unit = 'm']) => `<div><dt>${key}</dt><dd>${Number(value) > 0 ? number.format(value) + ' ' + unit : unknown}</dd></div>`).join('')}</dl>
     <details class="mu-measures" hidden>
       <summary>Comparer au modèle 3D</summary>
-      <p>Encombrement extérieur en mètres, accessoires compris. Le modèle a été ajusté séparément sur chaque axe documenté.</p>
+      <p>Encombrement extérieur en mètres dans la position d’origine, accessoires compris. ${['tiger-i', 'renault-ft'].includes(item.id) ? 'Les dimensions sont obtenues sans redimensionnement global.' : 'Le modèle a été ajusté séparément sur chaque axe documenté.'}</p>
       <table><thead><tr><th>Axe</th><th>Fiche</th><th>Modèle</th></tr></thead>
         <tbody>${[
           ['Hors tout', d.lengthOverall, 'z'],
@@ -90,7 +91,7 @@ function sheet(item) {
               `<tr><th scope="row">${label}</th><td>${Number(value) > 0 ? number.format(value) : '—'}</td><td data-measure="${axis}"></td></tr>`,
           )
           .join('')}</tbody></table>
-      <p>Cet ajustement ne valide ni la forme des surfaces ni les dimensions intérieures. Les postes restent estimés.</p>
+      <p>Ce contrôle ne valide ni la forme des surfaces ni les dimensions intérieures. Les postes restent estimés.</p>
     </details>
     <h3>Extérieur</h3>${list(item.exteriorNotes) || unknown}
     <h3>Aménagement intérieur</h3>${list(item.interiorNotes) || unknown}
@@ -120,8 +121,8 @@ function references(item) {
 
 function seats(item) {
   return `<h3>Postes d’équipage · ${item.crew.length}</h3>
-    <p>Sélectionnez un poste ici ou sur la coupe. Faites glisser la vue pour regarder autour de vous.</p>
-    <p class="mu-caution">Sièges et points de vue estimés. Les volumes d’étude ne reproduisent pas les instruments.</p>
+    <p>Choisissez une place ici ou sur la coupe pour voir le véhicule de l’intérieur. Faites glisser la vue ou utilisez les flèches du clavier pour tourner la tête.</p>
+    <p class="mu-caution">Postes, équipements et champs de vision estimés. La rotation de la tourelle, lorsqu’elle existe, sert à l’inspection.</p>
     ${item.crew
       .map(
         (seat, index) => `<button data-seat="${index}" disabled>
@@ -156,11 +157,26 @@ function layout() {
       <div aria-live="polite"><small class="mu-origin"></small><h2></h2></div>
       <button data-m="next" aria-label="Véhicule suivant">›</button>
     </div>
+    <div class="mu-heading mu-seat-title" hidden>
+      <button data-m="prev-seat" aria-label="Poste précédent" title="Poste précédent · Page précédente">‹</button>
+      <div aria-live="polite"><small class="mu-origin"></small><strong></strong></div>
+      <button data-m="next-seat" aria-label="Poste suivant" title="Poste suivant · Page suivante">›</button>
+    </div>
     <div class="mu-space">
       <canvas tabindex="0" aria-label="Modèle 3D. Faites glisser pour tourner, utilisez la molette ou pincez pour zoomer."></canvas>
       <div class="mu-loading" role="status"><span></span><button hidden data-m="retry">Réessayer</button></div>
       <span class="mu-scale" hidden></span>
       <span class="mu-gaze" hidden></span>
+      <div class="mu-pivot" hidden>
+        <button data-m="turret" aria-expanded="false" aria-controls="mu-traverse" title="Orienter la tourelle pour l’inspection">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 10 7 6h7l3 5H5zM16 8h7M5 14c-6 2-3 6 7 6 9 0 13-4 7-6M6 17l-2-4-4 2"/></svg>
+          Tourelle <span>0°</span>
+        </button>
+        <div id="mu-traverse" hidden>
+          <input type="range" min="-180" max="180" value="0" aria-label="Angle de la tourelle en degrés">
+          <button data-m="center" aria-label="Ramener la tourelle à zéro">0°</button>
+        </div>
+      </div>
       <div class="mu-zoom">
         <button data-m="in" aria-label="Zoom avant">${icon('plus')}</button>
         <button data-m="out" aria-label="Zoom arrière">−</button>
@@ -174,9 +190,22 @@ function layout() {
       <div class="mu-options">
         <button data-m="cut"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" class="icon" aria-hidden="true"><path d="M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>Coupe</button>
         <button data-m="human" title="Silhouette humaine de 1,75 m"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" class="icon" aria-hidden="true"><circle cx="10" cy="4" r="2"/><path d="M5 15V9q5-4 10 0v6M8 11v11m4-11v11M20 2v20m-2-20h4m-4 20h4"/></svg>1,75 m</button>
-        <button data-m="crew">${icon('crew')}<span>Postes</span></button>
+        <button data-m="crew">${icon('crew')}Postes</button>
+        <button data-m="enter" title="Visiter le véhicule à la première personne">${icon('aim')}Visiter</button>
       </div>
       <span class="mu-status">Étude 3D · intérieurs à relever</span>
+    </div>
+    <div class="mu-visit" hidden>
+      <div class="mu-options">
+        <button data-m="leave">${icon('back')}Extérieur</button>
+        <button data-m="stations">${icon('crew')}Postes</button>
+        <button data-m="lamp" aria-pressed="true" title="Éclairage de visite">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 18c0-3-4-4-4-9a7 7 0 1 1 14 0c0 5-4 6-4 9zM9 21h6M10 10l2 2 2-2m-2 2v6"/></svg>
+          Lampe
+        </button>
+        <button data-m="lock" title="Regard libre à la souris · Échap pour libérer le pointeur">${icon('aim')}Souris</button>
+      </div>
+      <small></small>
     </div>
   </div>
   <button class="mu-scrim" data-m="dismiss" aria-label="Fermer le volet" tabindex="-1"></button>
@@ -201,7 +230,7 @@ function layout() {
 // A studio floor with one-metre lines. Alpha falls away toward the edges,
 // leaving the gradient behind the model visible at shallow viewing angles.
 function studio(scene, soft) {
-  scene.add(new T.HemisphereLight(0xfffaf0, 0x948f80, soft ? 1.86 : 1.3))
+  const sky = new T.HemisphereLight(0xfffaf0, 0x948f80, soft ? 1.86 : 1.3)
   const key = new T.DirectionalLight(0xffe6bc, 2.52)
   key.position.set(6, 10, -4)
   key.castShadow = true
@@ -212,10 +241,19 @@ function studio(scene, soft) {
   key.shadow.bias = -0.00014
   const edge = new T.DirectionalLight(0xdce9ff, 2.65)
   edge.position.set(-4, 4, 7)
-  const fill = new T.PointLight(0xfff0d7, 0, 3.8, 1.22)
+  const fill = new T.PointLight(0xffe6bd, 0, 2.25, 1.12)
   const bounce = new T.DirectionalLight(0xebf1ff, soft ? 1.18 : 0.58)
   bounce.position.set(6, 1, 7)
-  scene.add(key, edge, fill, bounce)
+  scene.add(sky, key, edge, fill, bounce)
+  const lights = [sky, key, edge, bounce]
+  const studioLight = lights.map((light) => light.intensity)
+  const cabinLight = [soft ? 0.46 : 0.34, 0.86, 0.54, 0.22]
+  function lighting(seated, lamp = false) {
+    const level = seated ? cabinLight : studioLight
+    lights.forEach((light, i) => (light.intensity = level[i]))
+    scene.environmentIntensity = seated ? 0.22 : 0.58
+    fill.intensity = lamp ? 0.82 : 0
+  }
   const floor = new T.Group()
   const shadow = new T.Mesh(
     new T.PlaneGeometry(34, 34),
@@ -250,7 +288,7 @@ function studio(scene, soft) {
   floor.add(grid)
   floor.position.y = -0.008
   scene.add(floor)
-  return { floor, fill }
+  return { floor, fill, lighting }
 }
 
 // Neutral 1.75 m mannequin used only as a visual reference.
@@ -339,6 +377,139 @@ function exteriorBounds(root) {
   return box
 }
 
+// A head follows its glTF socket, including any turret or side-facing seat.
+// The direction is relative to that socket. Looking around never pans the eye.
+function seatCamera(canvas, eye, request, signal) {
+  const keys = new Map(),
+    touches = new Map()
+  const axes = {
+    arrowleft: [-1, 0],
+    arrowright: [1, 0],
+    arrowup: [0, -1],
+    arrowdown: [0, 1],
+  }
+  const opts = { signal }
+  let socket, yaw, pitch, last
+  function pan(dx, dy) {
+    yaw -= dx
+    pitch = T.MathUtils.clamp(pitch - dy, -1.53, 1.53)
+    request()
+  }
+  function zoom(amount) {
+    eye.fov = T.MathUtils.clamp(eye.fov + amount, 36, 104)
+    eye.updateProjectionMatrix()
+    request()
+  }
+  function pinch() {
+    const [a, b] = touches.values()
+    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)
+  }
+  function stop() {
+    for (const id of touches.keys()) if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
+    touches.clear()
+    keys.clear()
+  }
+  // Integrate on release too. A software GPU can still be finishing the
+  // previous frame when a short press ends.
+  function advance() {
+    if (!keys.size) return
+    const now = performance.now()
+    const amount = Math.min(0.65, (now - last) * 0.0019)
+    last = now
+    for (const [x, y] of keys.values()) pan(x * amount, y * amount)
+  }
+  canvas.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!socket || e.button !== 0 || document.pointerLockElement === canvas || touches.size >= 2) return
+      canvas.focus({ preventScroll: true })
+      canvas.setPointerCapture(e.pointerId)
+      touches.set(e.pointerId, e)
+    },
+    opts,
+  )
+  canvas.addEventListener(
+    'pointermove',
+    (e) => {
+      const prev = touches.get(e.pointerId)
+      if (!socket || !prev) return
+      if (touches.size > 1) {
+        const gap = pinch()
+        touches.set(e.pointerId, e)
+        zoom((gap - pinch()) * 0.22)
+      } else {
+        const speed = (eye.fov * 0.034) / Math.max(270, Math.min(canvas.clientHeight, canvas.clientWidth))
+        pan((e.clientX - prev.clientX) * speed, (e.clientY - prev.clientY) * speed)
+        touches.set(e.pointerId, e)
+      }
+    },
+    opts,
+  )
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    canvas.addEventListener(name, (e) => touches.delete(e.pointerId), opts)
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (!socket || e.ctrlKey) return
+      e.preventDefault()
+      zoom(Math.sign(e.deltaY) * 5)
+    },
+    { ...opts, passive: false },
+  )
+  document.addEventListener(
+    'mousemove',
+    (e) => {
+      if (socket && document.pointerLockElement === canvas) pan(e.movementX * 0.0028, e.movementY * 0.0028)
+    },
+    opts,
+  )
+  window.addEventListener('blur', stop, opts)
+  window.addEventListener(
+    'keyup',
+    (e) => {
+      const key = e.key.toLowerCase()
+      if (keys.has(key)) {
+        advance()
+        keys.delete(key)
+      }
+    },
+    opts,
+  )
+  return {
+    stop,
+    set(next, depression) {
+      stop()
+      socket = next
+      if (!socket) {
+        if (document.pointerLockElement === canvas) document.exitPointerLock()
+        return
+      }
+      yaw = 0
+      pitch = depression
+      eye.fov = 82
+      eye.updateProjectionMatrix()
+    },
+    key(e) {
+      const key = e.key.toLowerCase()
+      const axis = axes[key]
+      if (!socket || !Array.isArray(axis)) return false
+      advance()
+      if (!keys.has(key)) {
+        keys.set(key, axis)
+        last = performance.now()
+        pan(axis[0] * 0.09, axis[1] * 0.09)
+      }
+      return true
+    },
+    update() {
+      advance()
+      socket.getWorldPosition(eye.position)
+      const forward = vector(0, 0, -1).transformDirection(socket.matrixWorld)
+      eye.rotation.set(pitch, Math.atan2(-forward.x, -forward.z) + yaw, 0, 'YXZ')
+    },
+  }
+}
+
 function viewer(canvas, redraw, contextMessage) {
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true })
   if (!gl) throw Error('WebGL 2 indisponible')
@@ -351,7 +522,7 @@ function viewer(canvas, redraw, contextMessage) {
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = soft ? 1.14 : 1.04
   const scene = new T.Scene()
-  const { floor, fill } = studio(scene, soft)
+  const { floor, fill, lighting } = studio(scene, soft)
   const human = silhouette()
   scene.add(human)
   let environment
@@ -371,15 +542,17 @@ function viewer(canvas, redraw, contextMessage) {
     controls,
     frame,
     vehicle,
-    points,
     crew,
     hull,
     inside,
+    lining,
+    turn,
+    hollow,
     fence,
     lost = false
   let width = 1,
     height = 1
-  const state = { view: 'orbit', cut: false, human: false, seat: null }
+  const state = { view: 'orbit', cut: false, human: false, seat: null, lamp: true, angle: 0 }
   const scale = canvas.parentElement.querySelector('.mu-scale')
   const bearing = canvas.parentElement.querySelector('.mu-gaze')
   const markers = document.createElement('div')
@@ -392,7 +565,7 @@ function viewer(canvas, redraw, contextMessage) {
     for (const node of markers.children) {
       const socket = crew[Number(node.dataset.point)]
       const p = socket
-        .clone()
+        .getWorldPosition(vector())
         .add(vector(0, -0.32, 0))
         .project(camera)
       const x = ((p.x + 1) * width) / 2,
@@ -427,10 +600,12 @@ function viewer(canvas, redraw, contextMessage) {
     }
     bearing.hidden = camera !== eye
     if (camera === eye) {
-      fill.position.copy(eye.position)
+      head.update()
+      fill.position.set(-0.14, 0.12, 0.04).applyQuaternion(eye.quaternion).add(eye.position)
       const dir = camera.getWorldDirection(vector())
       const angle = Math.round((Math.atan2(dir.x, -dir.z) * 4) / Math.PI)
-      bearing.textContent = 'Regard · ' + directions[(angle + 8) % 8]
+      const pitch = Math.round(T.MathUtils.radToDeg(eye.rotation.x))
+      bearing.textContent = directions[(angle + 8) % 8] + ' · ' + pitch + '°'
     }
     renderer.render(scene, camera)
     if (soft) fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
@@ -453,31 +628,66 @@ function viewer(canvas, redraw, contextMessage) {
   const shadow = () => {
     renderer.shadowMap.needsUpdate = true
   }
+  const events = new AbortController()
+  const head = seatCamera(canvas, eye, request, events.signal)
   function controlsFor(next) {
     controls?.dispose()
     camera = next
     camera.zoom = 1
     controls = new OrbitControls(camera, canvas)
     controls.addEventListener('change', request)
-    controls.enablePan = camera !== eye
-    controls.enableZoom = camera !== eye
     controls.enableRotate = camera !== plan
-    controls.rotateSpeed = camera === eye ? -0.35 : 0.72
-    controls.maxPolarAngle = camera === eye ? Math.PI - 0.002 : Math.PI * 0.505
+    controls.rotateSpeed = 0.72
+    controls.maxPolarAngle = Math.PI * 0.505
     controls.minPolarAngle = 0.00001
     controls.minZoom = 0.42
     controls.maxZoom = 8
     controls.minDistance = 0.28
     controls.maxDistance = 92
   }
+  // A faint shell keeps the cutaway spatially legible without hiding the
+  // seat markers. Restore the original maps before disposing the model.
+  const shell = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `varying vec3 n;
+      varying vec3 v;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.);
+        n = normalMatrix * normal;
+        v = isOrthographic ? vec3(0.,0.,1.) : -mv.xyz;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `varying vec3 n;
+      varying vec3 v;
+      void main() {
+        vec3 N = normalize(n);
+        float edge = 1. - abs(dot(N, normalize(v)));
+        float light = .64 + .36 * dot(N, normalize(vec3(.4,.8,.3)));
+        gl_FragColor = vec4(vec3(.56,.71,.64) * light, .059 + .24*edge*edge*edge);
+        #include <colorspace_fragment>
+      }`,
+  })
+  const exterior = new Map()
+  function setShell(on) {
+    for (const [mesh, material] of exterior) {
+      mesh.material = on ? shell : material
+      mesh.castShadow = !on
+    }
+  }
   function fit(view = state.view) {
     if (!vehicle) return
     state.view = view
     state.seat = null
-    for (const group of inside) group.visible = state.cut
-    for (const group of hull) group.visible = !state.cut
+    head.set(null)
+    for (const group of lining) group.visible = false
+    // On genuinely open shells (e.g. the FT) the crew space is also visible
+    // from outside through the apertures. Solid studies need an isolated cut.
+    for (const group of inside) group.visible = state.cut || hollow
+    for (const group of hull) group.visible = true
+    setShell(state.cut)
     floor.visible = true
-    fill.intensity = 0
+    lighting(false)
     human.visible = state.human
     controlsFor(view === 'orbit' ? orbit : plan)
     const direction = vector(...angles[view]).normalize()
@@ -486,7 +696,7 @@ function viewer(canvas, redraw, contextMessage) {
     const basis = new T.Matrix4().makeBasis(right, up, direction)
     const inverse = basis.clone().transpose()
     const box = new T.Box3()
-    const corners = state.cut ? projectedCorners(vehicle) : [...points]
+    const corners = projectedCorners(vehicle)
     if (human.visible) corners.push(...projectedCorners(human))
     for (const p of corners) box.expandByPoint(p.clone().applyMatrix4(inverse))
     const center = box.getCenter(vector()).applyMatrix4(basis)
@@ -511,31 +721,19 @@ function viewer(canvas, redraw, contextMessage) {
   function sit(index) {
     const seat = crew?.[index]
     if (!seat) return
-    controlsFor(eye)
+    if (camera !== eye) shadow()
+    controls?.dispose()
+    controls = null
+    camera = eye
+    canvas.style.touchAction = 'none'
+    setShell(false)
+    for (const group of hull) group.visible = hollow
     for (const group of inside) group.visible = true
+    for (const group of lining) group.visible = true
     state.seat = index
     floor.visible = human.visible = false
-    fill.intensity = 1.24
-    eye.fov = 83
-    eye.position.copy(seat)
-    // Keep the pivot within a millimetre of the socket while looking around.
-    // Seat studies contain no dashboard. In cutaway start by looking into
-    // the compartment so even the forward-most socket shows another seat.
-    const gaze = vector(0, -0.56, -1)
-    if (state.cut) {
-      const others = crew.filter((p) => p && p !== seat && p.distanceTo(seat) > 0.05)
-      others.sort((a, b) => a.distanceToSquared(seat) - b.distanceToSquared(seat))
-      if (others.length)
-        gaze
-          .copy(others[0])
-          .sub(seat)
-          .add(vector(0, -0.51, 0))
-    }
-    controls.target.copy(seat).addScaledVector(gaze.normalize(), 0.001)
-    controls.minDistance = controls.maxDistance = 0.001
-    eye.updateProjectionMatrix()
-    controls.update()
-    shadow()
+    lighting(true, state.lamp)
+    head.set(seat, lining.length || hollow ? -0.32 : -1.02)
     request()
     redraw()
   }
@@ -549,7 +747,7 @@ function viewer(canvas, redraw, contextMessage) {
         .add(controls.target)
     else plan.zoom = T.MathUtils.clamp(plan.zoom * 1.25 ** direction, controls.minZoom, controls.maxZoom)
     camera.updateProjectionMatrix()
-    controls.update()
+    controls?.update()
     request()
   }
   function resize() {
@@ -570,7 +768,6 @@ function viewer(canvas, redraw, contextMessage) {
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)
   resize()
-  const events = new AbortController()
   canvas.addEventListener(
     'webglcontextlost',
     (event) => {
@@ -595,8 +792,12 @@ function viewer(canvas, redraw, contextMessage) {
     canvas.style.visibility = 'hidden'
     controls?.dispose()
     controls = null
+    setShell(false)
+    exterior.clear()
     disposeTree(vehicle)
-    vehicle = points = inside = hull = crew = null
+    head.set(null)
+    vehicle = inside = lining = hull = crew = turn = null
+    state.angle = 0
     state.seat = null
     state.cut = false
     scale.hidden = bearing.hidden = true
@@ -609,6 +810,22 @@ function viewer(canvas, redraw, contextMessage) {
     sit,
     zoom,
     clear,
+    key: head.key,
+    stop: head.stop,
+    toggleLight() {
+      state.lamp = !state.lamp
+      lighting(true, state.lamp)
+      request()
+      redraw()
+    },
+    canTurn: () => !!turn,
+    turn(angle) {
+      if (!turn) return
+      state.angle = angle
+      turn(angle)
+      shadow()
+      request()
+    },
     canSit: (i) => !!crew?.[i],
     canCut: () => !!inside?.length && !!hull.length,
     set(root, item) {
@@ -630,9 +847,15 @@ function viewer(canvas, redraw, contextMessage) {
       root.position.y -= box.min.y
       box.translate(vector(0, -box.min.y, 0))
       human.position.set(box.max.x + 0.61, 0, box.max.z + 0.48)
-      points = projectedCorners(vehicle)
       hull = ['EXTERIOR_HULL', 'EXTERIOR_TURRET'].map((name) => root.getObjectByName(name)).filter(Boolean)
-      crew = item.crew.map((seat) => root.getObjectByName('SOCKET_' + seat.role)?.getWorldPosition(vector()))
+      for (const group of hull)
+        group.traverse((node) => {
+          if (node.isMesh) exterior.set(node, node.material)
+        })
+      hollow = !!root.getObjectByName('EXTERIOR_HULL')?.userData.hollow
+      lining = ['LINER_HULL', 'LINER_TURRET'].map((name) => root.getObjectByName(name)).filter(Boolean)
+      turn = turretControl(root.getObjectByName('PIVOT_TURRET'))
+      crew = item.crew.map((seat) => root.getObjectByName('SOCKET_' + seat.role))
       crew.forEach((seat, index) => {
         if (!seat) return
         const mark = document.createElement('button')
@@ -648,9 +871,11 @@ function viewer(canvas, redraw, contextMessage) {
     },
     cut() {
       state.cut = !state.cut
-      for (const group of hull) group.visible = !state.cut
-      if (state.seat === null) fit()
-      else sit(state.seat)
+      fit()
+    },
+    leave() {
+      state.cut = false
+      fit('orbit')
     },
     toggleHuman() {
       state.human = !state.human
@@ -662,6 +887,7 @@ function viewer(canvas, redraw, contextMessage) {
       cancelAnimationFrame(frame)
       if (fence) gl.deleteSync(fence)
       clear()
+      shell.dispose()
       disposeTree(scene)
       environment?.dispose()
       renderer.dispose()
@@ -685,7 +911,9 @@ export async function museum(close) {
   const canvas = find('canvas')
   const loading = find('.mu-loading')
   const content = find('.mu-content')
-  const input = find('input')
+  const input = find('input[type="search"]')
+  const slider = find('#mu-traverse input')
+  const canvasHelp = canvas.getAttribute('aria-label')
   const era = find('[name="era"]')
   const country = find('[name="country"]')
   const loader = new GLTFLoader()
@@ -702,9 +930,36 @@ export async function museum(close) {
     loading.querySelector('span').textContent = text
     action('retry').hidden = !retry
   }
+  function pivotPanel(open) {
+    find('#mu-traverse').hidden = !open
+    action('turret').setAttribute('aria-expanded', String(open))
+  }
+  function pivotAngle(angle) {
+    slider.value = angle
+    action('turret').querySelector('span').textContent = angle + '°'
+    viewport?.turn(angle)
+  }
+  function mouseHelp() {
+    const locked = document.pointerLockElement === canvas
+    action('lock').hidden = !canvas.requestPointerLock
+    action('lock').setAttribute('aria-pressed', String(locked))
+    find('.mu-visit small').textContent = locked
+      ? 'Échap pour libérer la souris · Page ↑ / ↓ pour changer de poste'
+      : 'Glisser ou flèches pour regarder · Page ↑ / ↓ pour changer de poste'
+  }
+  // Only ids in the catalogue can select an exhibit, never a URL to fetch.
+  function bookmark(hash) {
+    if (location.protocol === 'file:' || location.hash === hash) return
+    try {
+      history.replaceState(history.state, '', location.pathname + location.search + hash)
+    } catch {
+      // A sandboxed embed can disallow changes to the address bar.
+    }
+  }
   function update() {
     const state = viewport?.state
     const station = state?.seat != null ? selection.crew[state.seat] : null
+    if (ready && selection) bookmark('#musee/' + selection.id + (station ? '/' + station.role : ''))
     const measures = find('.mu-measures')
     if (measures && state?.dimensions) {
       measures.hidden = false
@@ -726,12 +981,30 @@ export async function museum(close) {
     action('cut').setAttribute('aria-pressed', String(!!state?.cut))
     action('human').disabled = !ready || !!station
     action('human').setAttribute('aria-pressed', String(!!state?.human && !station))
-    action('crew').querySelector('span').textContent = station ? 'Quitter le poste' : 'Postes'
-    find('.mu-status').textContent = station
-      ? station.label + ' · position estimée'
-      : state?.cut
-        ? 'Coupe d’étude · volumes approximatifs'
-        : 'Étude 3D · intérieurs à relever'
+    action('enter').disabled = !ready || !selection.crew.some((_, i) => viewport.canSit(i))
+    find('.mu-pivot').hidden = !ready || !viewport.canTurn()
+    find('.mu-heading').hidden = find('.mu-controls').hidden = !!station
+    find('.mu-seat-title').hidden = find('.mu-visit').hidden = !station
+    root.classList.toggle('mu-inside', !!station)
+    canvas.setAttribute(
+      'aria-label',
+      station
+        ? 'Vue depuis le poste. Faites glisser ou utilisez les flèches pour regarder autour de vous.'
+        : canvasHelp,
+    )
+    if (station) {
+      find('.mu-seat-title small').textContent =
+        selection.name.split(' · ')[0] + ' · Poste estimé ' + ids(state.seat) + ' / ' + selection.crew.length
+      find('.mu-seat-title strong').textContent = station.label
+      action('prev-seat').disabled = action('next-seat').disabled = !selection.crew.some(
+        (_, i) => state.seat !== i && viewport.canSit(i),
+      )
+      action('lamp').setAttribute('aria-pressed', String(state.lamp))
+      mouseHelp()
+    }
+    find('.mu-status').textContent = state?.cut
+      ? 'Coupe d’étude · volumes approximatifs'
+      : 'Étude 3D · intérieurs à relever'
   }
   function record(key) {
     tab = key
@@ -744,6 +1017,7 @@ export async function museum(close) {
   function drawer(key = '') {
     const on = key && getComputedStyle(action(key)).display !== 'none' ? key : ''
     root.dataset.drawer = on
+    if (on) viewport?.stop()
     find('.mu-stage').inert = !!on
     find('.mu-collection').inert = on === 'record'
     find('.mu-record').inert = on === 'collection'
@@ -760,7 +1034,7 @@ export async function museum(close) {
     }
     action('previous').disabled = action('next').disabled = visible.length < 2
   }
-  async function select(item, scroll = true) {
+  async function select(item, scroll = true, role) {
     selection = item
     highlight(scroll)
     request?.abort()
@@ -768,6 +1042,8 @@ export async function museum(close) {
     const { signal } = request
     ready = false
     viewport?.clear()
+    pivotPanel(false)
+    pivotAngle(0)
     const [main, ...variant] = item.name.split(' · ')
     find('h2').innerHTML =
       escapeText(main) + (variant.length ? ` <span>${escapeText(variant.join(' · '))}</span>` : '')
@@ -789,7 +1065,9 @@ export async function museum(close) {
       viewport.set(scene, item)
       ready = true
       message('')
-      update()
+      const index = item.crew.findIndex((place) => place.role === role)
+      if (index >= 0 && viewport.canSit(index)) visit(index)
+      else update()
     } catch (error) {
       if (signal.aborted) return
       viewport.clear()
@@ -827,6 +1105,7 @@ export async function museum(close) {
   function cleanup() {
     if (signals.signal.aborted) return
     signals.abort()
+    if (location.hash.startsWith('#musee/')) bookmark('')
     request?.abort()
     viewport?.dispose()
     root.remove()
@@ -835,6 +1114,35 @@ export async function museum(close) {
   function exit() {
     cleanup()
     close()
+  }
+  function visit(index) {
+    if (!ready || !viewport.canSit(index)) return
+    drawer()
+    pivotPanel(false)
+    if (tab !== 'seats') record('seats')
+    viewport.sit(index)
+    find('[data-seat][aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
+    canvas.focus({ preventScroll: true })
+  }
+  function cycleSeat(direction) {
+    const n = selection.crew.length
+    for (let i = 1; i < n; i++) {
+      const index = (viewport.state.seat + i * direction + n) % n
+      if (viewport.canSit(index)) return visit(index)
+    }
+  }
+  function leave() {
+    viewport.leave()
+    canvas.focus({ preventScroll: true })
+  }
+  async function lockMouse() {
+    if (document.pointerLockElement === canvas) return document.exitPointerLock()
+    canvas.focus({ preventScroll: true })
+    try {
+      await canvas.requestPointerLock()
+    } catch {
+      find('.mu-visit small').textContent = 'Capture indisponible. Faites glisser pour regarder.'
+    }
   }
   function click(event) {
     const button = event.target.closest('button')
@@ -849,12 +1157,14 @@ export async function museum(close) {
       drawer()
       viewport.fit(view)
     }
-    if (seat != null || point != null) {
-      drawer()
-      if (point != null) record('seats')
-      viewport.sit(Number(seat ?? point))
-      canvas.focus({ preventScroll: true })
-    }
+    if (seat != null || point != null) visit(Number(seat ?? point))
+    if (m === 'enter') visit(selection.crew.findIndex((_, i) => viewport.canSit(i)))
+    if (m === 'leave') leave()
+    if (m === 'next-seat' || m === 'prev-seat') cycleSeat(m === 'next-seat' ? 1 : -1)
+    if (m === 'lamp') viewport.toggleLight()
+    if (m === 'lock') lockMouse()
+    if (m === 'turret') pivotPanel(find('#mu-traverse').hidden)
+    if (m === 'center') pivotAngle(0)
     if (m === 'previous' || m === 'next') step(m === 'previous' ? -1 : 1)
     if (m === 'collection' || m === 'record') drawer(m === root.dataset.drawer ? '' : m)
     if (m === 'dismiss') drawer()
@@ -870,12 +1180,10 @@ export async function museum(close) {
     }
     if (m === 'human') viewport.toggleHuman()
     if (m === 'fit') viewport.state.seat == null ? viewport.fit() : viewport.sit(viewport.state.seat)
-    if (m === 'crew') {
-      if (viewport?.state.seat != null) viewport.fit('orbit')
-      else {
-        record('seats')
-        drawer('record')
-      }
+    if (m === 'crew' || m === 'stations') {
+      record('seats')
+      drawer('record')
+      find('[data-seat][aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
     }
     if (m === 'retry') select(selection)
   }
@@ -883,7 +1191,11 @@ export async function museum(close) {
     if (event.key === 'Escape') {
       event.stopImmediatePropagation()
       event.preventDefault()
-      exit()
+      if (document.pointerLockElement === canvas) document.exitPointerLock()
+      else if (root.dataset.drawer) drawer()
+      else if (!find('#mu-traverse').hidden) pivotPanel(false)
+      else if (viewport?.state.seat != null) leave()
+      else exit()
       return
     }
     if (event.key === 'Tab') {
@@ -900,10 +1212,21 @@ export async function museum(close) {
       }
     }
     if (event.target.matches('input,select') || event.ctrlKey || event.metaKey || event.altKey) return
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') step(event.key === 'ArrowLeft' ? -1 : 1)
+    if (root.dataset.drawer) return
+    if (viewport?.state.seat != null) {
+      if (viewport.key(event)) event.preventDefault()
+      if (event.key === 'PageUp' || event.key === 'PageDown') {
+        event.preventDefault()
+        if (!event.repeat) cycleSeat(event.key === 'PageUp' ? -1 : 1)
+      }
+      if (!event.repeat && /^Digit[1-9]$/.test(event.code)) visit(Number(event.code.at(-1)) - 1)
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+      step(event.key === 'ArrowLeft' ? -1 : 1)
     if (event.key === '+' || event.key === '-') viewport?.zoom(event.key === '+' ? 1 : -1)
   }
   const opts = { signal: signals.signal }
+  document.addEventListener('pointerlockchange', mouseHelp, opts)
+  slider.addEventListener('input', () => pivotAngle(slider.valueAsNumber), opts)
   root.addEventListener('click', click, opts)
   input.addEventListener('input', filter, opts)
   for (const select of [country, era]) select.addEventListener('change', filter, opts)
@@ -927,6 +1250,18 @@ export async function museum(close) {
       console.warn('Musée', error)
       message('WebGL 2 indisponible. Les fiches et les sources restent consultables.')
     }
-  filter()
+  function followLink() {
+    if (!location.hash.startsWith('#musee/')) return exit()
+    const [, id, role] = location.hash.split('/')
+    const item = catalog.find((row) => row.id === id) || catalog[0]
+    input.value = country.value = era.value = ''
+    drawer()
+    selection = item
+    filter()
+    select(item, true, role)
+  }
+  window.addEventListener('hashchange', followLink, opts)
+  if (location.hash.startsWith('#musee/')) followLink()
+  else filter()
   return cleanup
 }
