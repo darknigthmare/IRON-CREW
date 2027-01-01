@@ -6,6 +6,8 @@ Le musée s’ouvre depuis **Musée des blindés** dans le menu. Il permet de re
 
 ## Visite à bord · version 0.4
 
+Le build `npm run portable:collection` génère `build/IRON-CREW-MUSEE.html` avec le solo et les 30 GLB intégrés. L’ouverture demande davantage de mémoire que le jeu sur serveur. Le script de vérification `node scripts/vehicles/offline.cjs` utilise Playwright en mode hors connexion, lui fournit le document initial en mémoire et compare chaque GLB décompressé au fichier d’origine. La page autonome ne crée pas de serveur de coopération.
+
 Ouvrir [le poste de conduite du FT](https://iron-crew-tau.vercel.app/#musee/renault-ft/driver) ou [le Tiger I](https://iron-crew-tau.vercel.app/#musee/tiger-i). Le bouton **Visiter** donne accès aux 153 positions d’équipage. Le glissement à la souris ou au doigt, les touches fléchées et le bouton **Souris** orientent le regard. **Page ↑ / ↓** passe à la place précédente ou suivante. Les touches **1 à 9** choisissent directement les neuf premières places. La molette ou le pincement change le champ de vision. **Lampe** bascule l’éclairage de visite. **Extérieur** permet de revenir en orbite.
 
 La **Coupe** laisse la coque en transparence autour des sièges. Sur 25 blindés, le réglage de tourelle entraîne les places montées sur son pivot. Les angles servent à inspecter la maquette. Les butées et les collisions ne sont pas simulées. Les commandes et instruments des véhicules historiques restent des représentations visuelles. Leur emploi en mission reste à réaliser.
@@ -74,7 +76,7 @@ Les contrôles automatiques vérifient les ressources embarquées, la validité 
 
 Le musée charge un seul modèle à la fois et libère les ressources lors du changement de variante. Il dessine à la demande. Les essais Chromium incluent recherche, filtres, changements rapides, erreur de chargement, retour au menu et affichage tactile simulé. Les profils GPU, le comportement sur téléphone physique et une session de travail prolongée dans Blender restent à mesurer.
 
-Les **103 tests** du dépôt passent. Les trente exports totalisent 200 819 308 octets et 3 233 066 triangles. Le navigateur en charge un seul à la fois. Les contrôles de rotation évaluent les 153 postes sous huit angles. Parmi eux, 66 suivent une tourelle. Le script `verify_native.py` rouvre les trente fichiers Blender. Il vérifie plusieurs cotes du FT et du Tiger I ainsi que les vues avant des autres véhicules sur douze rayons par place dans l’habitacle. Ces sondages ne couvrent pas tous les angles de caméra ni toutes les intersections possibles.
+Les **104 tests** du dépôt passent. Les trente exports totalisent 200 819 308 octets et 3 233 066 triangles. Le navigateur en charge un seul à la fois. Les contrôles de rotation évaluent les 153 postes sous huit angles. Parmi eux, 66 suivent une tourelle. Le script `verify_native.py` rouvre les trente fichiers Blender. Il vérifie plusieurs cotes du FT et du Tiger I ainsi que les vues avant des autres véhicules sur douze rayons par place dans l’habitacle. Ces sondages ne couvrent pas tous les angles de caméra ni toutes les intersections possibles.
 
 Pour reproduire le contrôle du musée dans Chromium, installer Playwright séparément, démarrer le serveur de jeu compilé puis lancer `node scripts/vehicles/browser.cjs`. La variable `CHROMIUM` peut indiquer le chemin du navigateur. Les captures sont produites dans `build/vehicles/browser`.
 

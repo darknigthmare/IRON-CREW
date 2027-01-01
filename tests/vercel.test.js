@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { WebSocket } from 'ws'
 import service from '../api/crew.js'
 import { packModel } from '../scripts/vercel-build.js'
-import { loadModel } from '../src/model-data.js'
+import { hasEmbeddedModels, loadModel } from '../src/model-data.js'
 
 const source = await readFile(new URL('../public/models/renault-ft.glb', import.meta.url))
 const sha = createHash('sha256').update(source).digest('hex')
@@ -90,3 +90,19 @@ test(
     assert.deepEqual(JSON.parse(data).occupants, { driver: 'driver', gunner: 'gunner' })
   },
 )
+
+test('collection autonome · décompression du modèle sélectionné hors réseau', async (t) => {
+  const { bytes } = await packModel('renault-ft', source)
+  const data = { textContent: bytes.toString('base64') }
+  globalThis.window = {}
+  globalThis.document = { getElementById: (id) => (id === 'iron-model-renault-ft' ? data : null) }
+  t.after(() => {
+    delete globalThis.window
+    delete globalThis.document
+  })
+  t.mock.method(globalThis, 'fetch', () => assert.fail('Unexpected network request'))
+  assert.ok(hasEmbeddedModels())
+  const signal = new AbortController().signal
+  assert.deepEqual(Buffer.from(await loadModel('renault-ft', '', signal)), source)
+  await assert.rejects(loadModel('renault-ft', '', AbortSignal.abort()), { name: 'AbortError' })
+})

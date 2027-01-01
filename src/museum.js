@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import catalog from '../assets/vehicles/catalog.json'
 import { icon } from './art.js'
-import { loadModel } from './model-data.js'
+import { hasEmbeddedModels, loadModel } from './model-data.js'
 import { turretControl } from './turret-control.js'
 import './museum.css'
 
@@ -1239,7 +1239,7 @@ export async function museum(close) {
     opts,
   )
   action('exit').focus({ preventScroll: true })
-  if (location.protocol === 'file:' && !window.ironCrewModels)
+  if (location.protocol === 'file:' && !hasEmbeddedModels())
     message('Le musée 3D nécessite le serveur du jeu.')
   else
     try {

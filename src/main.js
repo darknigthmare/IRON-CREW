@@ -1,3 +1,4 @@
+import { hasEmbeddedModels } from './model-data.js'
 import { boarding, lookupSeats } from './lobby.js'
 import { exercise } from './workshop.js'
 import { Controller } from './gamepad.js'
@@ -53,7 +54,7 @@ if (stats.best && !stats.tours.iris) stats.tours.iris = { best: stats.best, wins
 let draft, returnFromFilm, film
 let museumCleanup
 async function openMuseum() {
-  if (location.protocol === 'file:' && !window.ironCrewModels) {
+  if (location.protocol === 'file:' && !hasEmbeddedModels()) {
     screen = 'info'
     dialog(
       'Collection historique',

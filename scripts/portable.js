@@ -1,6 +1,7 @@
 // Une seule page autonome, sans dépendance réseau, pour les postes sans Node.
 import { build } from 'vite'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
+import { packModel } from './vercel-build.js'
 import { credits } from '../vite.config.js'
 
 const { output } = await build({
@@ -27,5 +28,30 @@ const html = (await readFile('index.html', 'utf8'))
 if (css.includes('/assets/') || output.some((f) => f.type === 'asset' && !f.fileName.endsWith('.css')))
   throw Error('Ressource externe inattendue')
 await mkdir('build', { recursive: true })
-await writeFile('build/IRON-CREW.html', html)
-console.log('build/IRON-CREW.html')
+const small = 'build/IRON-CREW.html'
+await writeFile(small, html)
+console.log(small)
+
+// Store compressed, inert data blocks. Only the selected exhibit is decoded.
+// The plain solo version stays small for users without the collection.
+if (process.argv.includes('--museum')) {
+  const catalog = JSON.parse(await readFile('assets/vehicles/catalog.json'))
+  const blocks = []
+  for (const { id } of catalog) {
+    const file = await readFile('public/models/' + id + '.glb')
+    const { bytes } = await packModel(id, file)
+    blocks.push(
+      '<script type="application/octet-stream" id="iron-model-' +
+        id +
+        '">' +
+        bytes.toString('base64') +
+        '</script>',
+    )
+  }
+  const path = 'build/IRON-CREW-MUSEE.html'
+  await writeFile(
+    path,
+    html.replace('<script>', () => blocks.join('\n') + '<script>'),
+  )
+  console.log(path, blocks.length, 'blindés intégrés')
+}

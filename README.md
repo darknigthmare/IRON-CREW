@@ -29,7 +29,7 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 
 [Jouer sur Vercel](https://iron-crew-tau.vercel.app/) · [Monter à bord du Renault FT](https://iron-crew-tau.vercel.app/#musee/renault-ft/driver) · [Examiner le Tiger I](https://iron-crew-tau.vercel.app/#musee/tiger-i)
 
-Choisissez **Visiter** pour prendre place à bord. Regardez autour de vous par glissement, avec les flèches ou avec **Souris**. Changez de poste avec **Page ↑ / ↓**. La **Lampe** éclaire les détails. Le bouton **Tourelle** permet de faire pivoter les postes mobiles sur les 25 modèles concernés. **Extérieur** revient à la vue d’ensemble. Pour partager un modèle ou une place, copiez l’adresse affichée par le navigateur.
+Les liens directs vers les véhicules nécessitent la version 0.4.0 en production. Choisissez **Visiter** pour prendre place à bord. Regardez autour de vous par glissement, avec les flèches ou avec **Souris**. Changez de poste avec **Page ↑ / ↓**. La **Lampe** éclaire les détails. Le bouton **Tourelle** permet de faire pivoter les postes mobiles sur les 25 modèles concernés. **Extérieur** revient à la vue d’ensemble. Pour partager un modèle ou une place, copiez l’adresse affichée par le navigateur.
 
 Le **Musée des blindés** présente trente études 3D de variantes réelles, avec vues extérieures, coupe, postes et références. Les enveloppes sont calées en mètres. Les intérieurs et les surfaces restent approximatifs. Consultez [le périmètre, la liste et les contrôles de la collection](docs/HISTORICAL_COLLECTION.md).
 
@@ -51,7 +51,7 @@ npm run build
 npm start
 ```
 
-Ouvrez [le jeu sur cet ordinateur](http://localhost:3000). La variable `PORT` permet de changer de port. Pour le développement, utilisez `npm run dev` après installation. Pour le solo hors ligne, lancez `npm run portable` et ouvrez **build/IRON-CREW.html**. La coopération et le duel nécessitent le serveur Node.
+Ouvrez [le jeu sur cet ordinateur](http://localhost:3000). La variable `PORT` permet de changer de port. Pour le développement, utilisez `npm run dev` après installation. Pour le solo hors ligne, lancez `npm run portable` et ouvrez **build/IRON-CREW.html**. Pour inclure les trente blindés dans une seule page hors ligne, utilisez `npm run portable:collection` et ouvrez **build/IRON-CREW-MUSEE.html**. La coopération et le duel nécessitent un serveur.
 
 Utilisez un navigateur avec accélération graphique. Sous **Paramètres → Rendu 3D**, choisissez **Cinéma** pour les matériaux détaillés, les ombres et le traitement HDR sur matériel compatible. Préférez **Économie** sur appareil modeste.
 

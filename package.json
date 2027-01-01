@@ -9,7 +9,8 @@
     "build:vercel": "node scripts/vercel-build.js",
     "start": "node server.js",
     "test": "node --test tests/*.test.js",
-    "portable": "node scripts/portable.js"
+    "portable": "node scripts/portable.js",
+    "portable:collection": "node scripts/portable.js --museum"
   },
   "engines": {
     "node": ">=22.12.0"
