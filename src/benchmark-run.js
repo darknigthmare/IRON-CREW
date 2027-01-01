@@ -252,7 +252,7 @@ export async function runBenchmark({
   const frames = route(samples)
   const report = {
     format: 1,
-    game: 'Iron Crew 0.9',
+    game: 'Iron Crew 0.10.0',
     route: routeId,
     started: new Date().toISOString(),
     label: String(label).trim().slice(0, 64),

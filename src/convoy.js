@@ -10,7 +10,15 @@ const lane = (s, terrain, z) => {
   return b && s.truckLanes & (1 << terrain.branches.indexOf(b)) ? terrain.alternateX : terrain.roadX
 }
 
+// Au hangar, Aurore traverse le parvis une fois le conducteur en marche.
+// En relecture, son trajet dépend de l'horloge de la séquence, comme les roues.
+export function truckTravel(s) {
+  if (!s.guide?.traffic) return s.truckDistance
+  return Math.min(36, Math.max(0, s.time - (s.guide.start ?? s.time)) * 4.5)
+}
+
 export function truckPose(s, terrain = terrainFor(s.mapId)) {
+  if (s.guide?.traffic) return { x: truckTravel(s) - 18, z: 802.5, yaw: Math.PI / 2 }
   if (!escorted(s) || !s.dispatched) return null
   const z = s.truckZ
   const xAt = lane(s, terrain, z)
@@ -21,7 +29,7 @@ export function truckPose(s, terrain = terrainFor(s.mapId)) {
 }
 
 export function truckContact(s, terrain, x, z, radius) {
-  if (!s.dispatched || Math.abs(z - s.truckZ) > 4 + radius) return false
+  if (!s.guide?.traffic && (!s.dispatched || Math.abs(z - s.truckZ) > 4 + radius)) return false
   const truck = truckPose(s, terrain)
   if (!truck) return false
   const dx = x - truck.x,
@@ -51,7 +59,10 @@ export function advanceConvoy(s, terrain, dt, say) {
   if (s.evacuated) {
     if (!s.truckParked) {
       const current = s.truckOffset
-      const next = Math.min(1, s.parking + dt / 7)
+      // Trois secondes sont désormais réservées à l'installation dans
+      // la caisse. Conserver la cadence des anciennes manœuvres en cours.
+      const duration = s.seating === 3 ? 4 : 7
+      const next = Math.min(1, s.parking + dt / duration)
       s.truckOffset = -8 * next * next * (3 - 2 * next)
       const travel = Math.hypot((next - s.parking) * 14, s.truckOffset - current)
       s.truckDistance += travel

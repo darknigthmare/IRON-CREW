@@ -1,3 +1,4 @@
+import { irisTransfer } from './iris-transfer.js'
 import {
   interventionArrival,
   interventionObjective,
@@ -33,6 +34,11 @@ const offers = {
   radio: 'Je peux rétablir la radio.',
 }
 
+function evacuationLabel(s, action) {
+  const { count, remaining } = irisTransfer(s, terrainFor(s.mapId).route)
+  return action + ' · ' + count + '/2 · ' + Math.ceil(remaining) + ' s'
+}
+
 export function objective(s) {
   if (s.phase !== 'playing') return s.outcome
   if (s.incident) {
@@ -63,12 +69,12 @@ export function objective(s) {
   if (s.goal.task === 'supply')
     return 'Ravitaillement et révision • ' + Math.floor((s.atStop / 8) * 100) + ' %'
   if (s.goal.task === 'signal') return 'Confirmer la liaison radio avec Iris'
-  if (s.goal.task === 'evac') return 'Débarquement des rescapés'
+  if (s.goal.task === 'evac') return evacuationLabel(s, 'Débarquement')
   if (s.goal.task === 'return') return 'Transmission du rapport'
   if (s.defenseEnd && s.nextWave) return 'Deuxième vague imminente • ' + seconds + ' s'
   if (s.defenseEnd) return 'Défense • Vague ' + s.wave + ' sur 2 • ' + seconds + ' s'
   if (handover(s) && liveTarget(s) < 0)
-    return s.rescued ? 'Embarquement des rescapés' : 'Contacter l’équipage du convoi'
+    return s.rescued ? evacuationLabel(s, 'Embarquement') : 'Contacter l’équipage du convoi'
   const list = s.targets.filter((t) => t.stage === s.stage)
   return 'Valider les cibles • ' + list.filter((t) => t.down).length + ' / ' + list.length
 }
@@ -494,7 +500,9 @@ export function updateMission(s, inputs, dt) {
   }
   if (task === 'evac' || task === 'return') {
     if (!wasThere) say(s, 'radio', s.goal.label + '. Maintenez l’arrêt pour le transfert.')
-    if (s.atStop >= 4) nextStop(s)
+    const ready =
+      task === 'evac' && s.rescued ? !irisTransfer(s, terrainFor(s.mapId).route).remaining : s.atStop >= 4
+    if (ready) nextStop(s)
     return
   }
 
@@ -550,7 +558,7 @@ export function updateMission(s, inputs, dt) {
       s.atStop = 0
       say(s, 'radio', 'Embarquement en cours. Maintenez l’arrêt.')
     }
-    if (!s.rescued || s.atStop <= 4) return
+    if (!s.rescued || irisTransfer(s, terrainFor(s.mapId).route).remaining) return
   }
   nextStop(s)
 }

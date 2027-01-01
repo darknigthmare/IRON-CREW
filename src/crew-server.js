@@ -4,6 +4,8 @@ import { createSim, step, ROLES, rolesFor, intercom } from './sim.js'
 import { validateCustom, OPERATIONS, LIVERIES } from './missions.js'
 import { encodeSnapshot, FULL_INTERVAL, RESERVATION_MS } from './net.js'
 import { createDuel, tickDuel } from './duel.js'
+import { handoff } from './crew-briefing.js'
+import { say } from './mission-flow.js'
 import { syncCrew } from './crew-ai.js'
 import { isVisit } from './free-drive.js'
 import { startPlatoon, tickPlatoon, transfer, footInput, moveWalkers, finishWork } from './crew-world.js'
@@ -43,7 +45,16 @@ const actions = {
   commander: ['hatch', 'mark', 'slow', 'resume', 'holdFire', 'freeFire'],
 }
 const automaticGunner = ['fire', 'ap', 'he']
-const shared = ['order', 'branch', 'repair', 'reset']
+const shared = [
+  'rollCall',
+  'observeMarker',
+  'waitPassage',
+  'seekPassage',
+  'order',
+  'branch',
+  'repair',
+  'reset',
+]
 
 // The simulation only sees occupied seats. A dropped connection hands its
 // controls back to the AI at the next tick, without resetting vehicle state.
@@ -156,6 +167,8 @@ export function attachCrew(server, path = '/crew') {
       const occupied = room.crew.get(msg.role)
       if (occupied && occupied !== client) return error('Ce poste est déjà occupé.')
       if (reservations(room).has(msg.role)) return error('Poste réservé pour une reconnexion.')
+      if (room.state.time > 1 && room.state.crewAI?.[msg.role] && !room.state.walkers[msg.role])
+        handoff(room.state, msg.role, say)
       room.crew.delete(client.role)
       client.role = msg.role
       client.input = { actions: [] }
@@ -255,6 +268,8 @@ export function attachCrew(server, path = '/crew') {
       client.last = performance.now()
       if (room.state.walkers[client.role]) return footInput(client, msg)
       const input = client.input
+      if (client.role === 'commander')
+        input.look = Number.isFinite(msg.look) ? Math.PI * axis(msg.look / Math.PI) : 0
       if (client.role === 'driver') {
         input.drive = axis(msg.drive)
         input.steer = axis(msg.steer)

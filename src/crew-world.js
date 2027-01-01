@@ -2,6 +2,7 @@ import { terrainFor } from './terrain.js'
 import { truckContact } from './convoy.js'
 import { nearby } from './workshop.js'
 import { onHull } from './hulls.js'
+import { advanceGait } from './footwork.js'
 import { step } from './sim.js'
 
 // Seuls les éléments visibles de l'autre char sont diffusés. Il ne faut
@@ -46,7 +47,16 @@ function exterior(room) {
     vehicle,
     livery,
     walkers,
+    ...(room.state.incident && room.state.repair && room.state.walkers[room.state.repairer]
+      ? {
+          incident: true,
+          repairer: room.state.repairer,
+          repair: room.state.repair,
+          fault: room.state.fault,
+        }
+      : {}),
     players: room.crew.size,
+    bridgePriority: room.state.bridgePass ? 'pass' : room.state.bridgeWait ? 'wait' : null,
   }
 }
 
@@ -164,6 +174,7 @@ export function finishWork(s) {
     w.motion = 'idle'
     w.tool = null
     delete w.inspectUntil
+    delete w.serviceKey
   }
 }
 
@@ -195,6 +206,7 @@ export function moveWalkers(s, inputs, dt) {
         inputs[role].actions.push('repair', 'service:' + point)
         // Même une pièce saine fait l'objet d'un contrôle rapide.
         w.inspectUntil = s.time + 1.5
+        w.serviceKey = point
         w.yaw = w.heading = Math.atan2(s.x - w.x, w.z - s.z)
       }
     }
@@ -208,19 +220,11 @@ export function moveWalkers(s, inputs, dt) {
         z0 = w.z
       if (Math.abs(x - x0) > 1e-8 && clear(s, terrain, x, w.z, w)) w.x = x
       if (Math.abs(z - z0) > 1e-8 && clear(s, terrain, w.x, z, w)) w.z = z
-      const distance = Math.hypot(w.x - x0, w.z - z0)
-      // Intégrer la phase au lieu de diviser toute la distance parcourue
-      // par la longueur du dernier pas lors d'un changement d'allure.
-      w.stepLength = Math.max(0.62, 0.39 + (0.19 * distance) / dt)
-      w.steps += distance / w.stepLength
-      w.stride += distance
-      moving = distance > 0
-      // Garder le regard pour la caméra de reprise. Le corps suit le
-      // déplacement réellement accepté, même en longeant une paroi.
-      w.heading = moving ? Math.atan2(w.x - x0, z0 - w.z) : w.yaw
+      moving = advanceGait(w, x0, z0, w.yaw, dt, s, role)
     }
     w.motion = w.working ? 'repair' : moving ? 'walk' : 'idle'
     w.tool = w.working ? 'wrench' : null
+    if (!w.working) delete w.serviceKey
   }
   if (!inputs.driver) lockStation(inputs, 'driver')
   else if (dt && !s.walkers.driver) {

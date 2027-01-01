@@ -1,3 +1,5 @@
+import { rearStep, railGrip } from './passengers.js'
+import { avoidTraffic, advanceCart, serviceCart, cartContact } from './inspection-traffic.js'
 // Exercice solo Aurore. Les décisions, positions extérieures et horloges
 // font partie de la partie, indépendamment de la scène et du poste occupé.
 import { convoyReady, truckPose } from './convoy.js'
@@ -21,6 +23,15 @@ export function interventionState(terrain, waitingTeam) {
     truckDuty: null,
     inspectorTime: 0,
     inspectorActive: false,
+    inspectorShift: 0,
+    inspectorExtra: 0,
+    inspectorSidestep: 0,
+    inspectorBlocked: null,
+    inspectorWork: 0,
+    inspectorTurn: 0,
+    recallAt: null,
+    cartTime: 0,
+    cartZ: null,
     inspection: null,
     repairStart: null,
     crossing: null,
@@ -31,6 +42,7 @@ export function interventionState(terrain, waitingTeam) {
     truckParked: false,
     parking: 0,
     boarding: 0,
+    seating: 0,
     evacOrder: null,
     priorityTeam: teams.includes(waitingTeam) ? waitingTeam : null,
     evacuated: null,
@@ -62,7 +74,9 @@ export function interventionActions(s) {
   const action = (id, label) => ({ id, label })
   switch (s.goal.task) {
     case 'truck':
-      if (!s.truckFault || s.inspection || s.inspectorTime) return []
+      if (s.truckDuty === 'ai' && s.inspectorTime > 0 && s.repairStart === null && s.recallAt == null)
+        return [action('recall', 'Rappeler Lina à son poste')]
+      if (!s.truckFault || s.inspection !== null || s.inspectorTime) return []
       return [
         action('human', 'Inspecter le capot · tireur en surveillance'),
         action('ai', 'Envoyer le tireur · surveiller par la trappe'),
@@ -90,8 +104,17 @@ export function interventionActions(s) {
 
 export function issueIntervention(s, id) {
   if (!interventionActions(s).some((a) => a.id === id)) return false
-  if (s.goal.task === 'truck') s.truckDuty = id
-  else if (s.goal.task === 'crossing') {
+  if (s.goal.task === 'truck') {
+    if (id === 'recall') {
+      s.recallAt = s.inspectorTime
+      s.inspectorTurn = s.inspectorTime <= accessEnd ? 1 : 0
+      s.inspectorBlocked = null
+      s.inspectorSidestep = 0
+    } else {
+      s.truckDuty = id
+      if (id === 'ai' && s.truckZ - s.z > 12) s.cartZ ??= (s.z + s.truckZ) * 0.5
+    }
+  } else if (s.goal.task === 'crossing') {
     s.crossing = id
     s.branch = id === 'digue'
     s.branchActive = s.branch && !!terrainFor(s.mapId).branchAt(s.z)
@@ -137,8 +160,9 @@ export function fieldHint(s, walker) {
 
 function inspect(s, walker) {
   if (!(distance(hoodPoint(s), walker) <= 1.65)) return false
-  if (s.inspection === null) s.inspection = s.time
+  if (s.inspection === null) s.inspection = s.time - (s.inspectorWork || 0)
   else if (s.time - s.inspection >= 2 && s.repairStart === null) s.repairStart = s.time
+  s.inspectorWork = Math.min(2, s.time - s.inspection)
   return true
 }
 
@@ -201,8 +225,7 @@ function walkingPose(points, fraction) {
 
 // Les semelles se rejoignent avant un changement d'appui. Le compteur
 // repart du chemin réellement parcouru, même après pause ou rembobinage.
-function walk(p, length) {
-  const travelled = p.stride > length ? p.stride - length : p.stride
+function walk(p, length, travelled = p.stride) {
   const t = clamp(Math.min(travelled, length - travelled) / 0.55)
   p.walkWeight = t * t * (3 - 2 * t)
   p.feet = walkingFeet(p.stride).map(({ offset, height, roll }) => ({
@@ -246,28 +269,49 @@ export function inspectorPose(s) {
   const points = inspectorPath(s)
   const p = walkingPose(points, (s.inspectorTime - firstStep) / (9 - firstStep))
   const pressure = s.repairStart === null ? 0 : s.time - s.repairStart
-  const returning = pressure >= 4
+  const recalled = s.recallAt != null
+  const returning = pressure >= 4 || (recalled && s.inspectorTurn >= 1)
   const active = !s.incident && s.phase === 'playing' && (s.inspectorActive ?? s.hatch > 0.96)
-  p.walking = active && s.inspectorTime > firstStep && s.inspectorTime < 9
+  const travelling = active && s.inspectorTime > firstStep && s.inspectorTime < 9 && (!recalled || returning)
+  p.walking = travelling && s.inspectorBlocked !== 'wait'
   if (!p.walking) p.motion = 'idle'
-  if (returning) p.stride = 2 * points.at(-1).at - p.stride
-  p.yaw += Math.PI * clamp(pressure - 3)
+  const travelled = p.stride,
+    length = points.at(-1).at
+  const far = length * clamp(((s.recallAt ?? 9) - firstStep) / (9 - firstStep))
+  if (returning) p.stride = 2 * far - p.stride
+  p.x += s.inspectorShift || 0
+  p.stride += s.inspectorExtra || 0
+  p.yaw += Math.PI * (recalled ? clamp((s.inspectorTurn - 0.25) / 0.75) : clamp(pressure - 3))
   const pivot = clamp((s.inspectorTime - accessEnd) / (firstStep - accessEnd))
   const startYaw = -Math.PI / 2 - s.yaw
   p.yaw = startYaw + angle(p.yaw - startYaw) * pivot
   // À hauteur de radiateur, la clé reste en main seulement pendant le
   // serrage. La posture accroupie de réparation des chenilles est trop basse.
-  if (active && s.inspectorTime === 9 && s.inspection !== null && s.repairStart === null) {
+  if (
+    active &&
+    s.inspectorTime === 9 &&
+    s.inspection !== null &&
+    s.repairStart === null &&
+    (!recalled || s.inspectorTurn < 0.25)
+  ) {
     p.tool = 'wrench'
-    p.reach = clamp((s.time - s.inspection) / 0.28)
+    p.reach = clamp((s.time - s.inspection) / 0.28) * (recalled ? 1 - 4 * s.inspectorTurn : 1)
+    p.service = { target: { x: 0.165, y: 1.36, z: -0.64 }, support: { x: -0.22, y: 1.48, z: -0.64 } }
     p.lean = 0.1 * p.reach
   }
-  return walk(p, points.at(-1).at)
+  walk(p, length, travelled)
+  if (s.inspectorSidestep && p.walking) {
+    for (const [i, f] of p.feet.entries()) {
+      f.spread = (i ? 1 : -1) * s.inspectorSidestep * f.offset * 0.62
+      f.offset = 0
+    }
+  }
+  return p
 }
 
 // Deux départs espacés de deux secondes. Les marchepieds et les appuis
 // sont exprimés dans le même repère que le hayon.
-export const rearStep = { start: 4.83, depth: 0.34, height: 0.35, count: 3 }
+export { rearStep }
 export function evacueePose(s, i, truck = truckPose(s), site = terrainFor(s.mapId).route[4]) {
   const team = teams[Math.floor(i / 2)],
     k = i < 2 ? -1 : 1,
@@ -306,7 +350,7 @@ export function evacueePose(s, i, truck = truckPose(s), site = terrainFor(s.mapI
     ...beside(truck, k * 0.52, back - depth * level),
     motion: 'idle',
     elevation: height * level,
-    reach: clamp(phase),
+    ...railGrip(k, level),
     lean: 0.17 * clamp(phase),
     crouch: 0.13 * Math.abs(feet[0].level - feet[1].level),
     feet: feet.map((f) => ({
@@ -326,6 +370,7 @@ export function bridgeSite(terrain, alternate = false) {
 
 export function fieldBlocked(s, x, z, radius = 0.35) {
   if (!s.interventions) return false
+  if (cartContact(serviceCart(s), x, z, radius)) return true
   if (!s.towing || radius < 1) {
     const dx = x - s.towX,
       dz = z - s.towZ
@@ -455,6 +500,8 @@ export function interventionObjective(s) {
   if (!convoyReady(s) && !s.evacuated) return
   switch (task) {
     case 'truck':
+      if (s.inspectorBlocked === 'wait') return 'Lina attend le passage libre'
+      if (s.recallAt != null) return 'Rappel de Lina · retour à la trappe'
       if (!s.truckDuty) return 'M · répartir inspection et surveillance'
       if (s.repairStart !== null) return 'Contrôle de pression et retour à bord'
       if (s.truckDuty === 'ai')
@@ -477,6 +524,7 @@ export function interventionObjective(s) {
       return 'V · viser le sémaphore au nord-est · ' + Math.floor(s.scan * 100) + ' %'
     case 'evacuation':
       if (s.evacuated) return 'Aurore rejoint son aire de stationnement'
+      if (s.boarding === 1) return 'Installation sous la bâche · ' + (s.seating >= 1 ? '1' : '0') + '/2'
       return s.evacOrder
         ? 'Embarquement de ' + s.evacOrder + ' · ' + Math.floor(s.boarding * 100) + ' %'
         : 'Deux places · M pour désigner l’équipe'
@@ -496,6 +544,9 @@ export function interventionHint(s, role) {
       return 'Anneau jaune à l’avant du blindé, sur le bas-côté est. Appuyer sur R à pied.'
     if (s.goal.task === 'truck' && s.truckDuty === 'human')
       return 'Rejoindre l’avant du camion à pied. R pour diagnostiquer puis resserrer.'
+    if (s.goal.task === 'truck' && s.recallAt != null) return 'Gardez la voie libre pour le retour du tireur.'
+    if (s.goal.task === 'truck' && s.inspectorTime > 0 && s.repairStart === null)
+      return 'Gardez la trappe ouverte pour surveiller. M pour rappeler Lina.'
     if (s.goal.task === 'truck')
       return s.truckDuty === 'ai'
         ? 'Restez au poste chef, trappe ouverte, pendant que le tireur travaille.'
@@ -522,8 +573,11 @@ function truckRepair(s, inputs, dt, say) {
     // Sans tireur humain la visée revient naturellement dans l'axe.
     // Ne jamais ouvrir l'accès pendant cette rotation.
     const aligned = Math.abs(s.turret) < 1e-6 && Math.abs(s.elevation) < 1e-6 && !s.recoil
+    const recalled = s.recallAt != null
     s.inspectorActive =
-      !!inputs.commander && !inputs.commander.outside && s.hatch > 0.96 && !inputs.gunner && aligned
+      aligned &&
+      !inputs.gunner &&
+      (recalled || (!!inputs.commander && !inputs.commander.outside && s.hatch > 0.96))
     if (!s.inspectorActive) {
       if (inputs.gunner) say(s, 'radio', 'Le tireur doit être libre. Reprenez le poste chef.')
       // Ne pas comptabiliser la suspension de surveillance dans les deux
@@ -531,14 +585,34 @@ function truckRepair(s, inputs, dt, say) {
       if (s.inspection !== null && s.repairStart === null) s.inspection = Math.min(s.time, s.inspection + dt)
       return false
     }
-    const returning = s.repairStart !== null && s.time - s.repairStart >= 4
+    if (recalled && s.inspectorTurn < 1) {
+      if (!s.inspectorTurn)
+        say(
+          s,
+          'gunner',
+          s.inspection !== null ? 'Je range la clé et je reviens.' : 'Reçu, je reviens à la trappe.',
+        )
+      s.inspectorTurn = Math.min(1, s.inspectorTurn + dt / 1.15)
+      return false
+    }
+    const returning = recalled || (s.repairStart !== null && s.time - s.repairStart >= 4)
     if (returning || s.inspectorTime < 9) {
-      // Conserver la plage 0..9 des sauvegardes et limiter les grands
-      // détours à une marche rapide de 2,35 mètres par seconde.
       const access = returning ? s.inspectorTime <= accessEnd : s.inspectorTime < accessEnd
-      const rate = access
-        ? accessEnd / 8
-        : Math.min((9 - firstStep) / 9, ((9 - firstStep) * 2.35) / inspectorPath(s).at(-1).at)
+      const points = inspectorPath(s)
+      const length = points.at(-1).at
+      if (!access && s.inspectorTime >= firstStep) {
+        const at = length * clamp((s.inspectorTime - firstStep) / (9 - firstStep))
+        const probes = [0, 0.36, 0.72, 1.08, 1.44].map((d) => sample(points, at + (returning ? -d : d)))
+        const action = avoidTraffic(s, inputs, dt, probes)
+        if (action !== s.inspectorBlocked) {
+          if (action === 'wait') say(s, 'gunner', 'Passage occupé. J’attends ici.')
+          if (action === 'bypass' && s.inspectorExtra <= 1.4 * dt)
+            say(s, 'gunner', 'Je contourne l’obstacle.')
+          s.inspectorBlocked = action
+        }
+        if (action !== 'go') return false
+      }
+      const rate = access ? accessEnd / 8 : Math.min((9 - firstStep) / 9, ((9 - firstStep) * 2.35) / length)
       s.inspectorTime = returning
         ? Math.max(0, s.inspectorTime - dt * rate)
         : Math.min(9, s.inspectorTime + dt * rate)
@@ -546,6 +620,22 @@ function truckRepair(s, inputs, dt, say) {
     if (s.inspectorTime === 9 && s.repairStart === null) inspect(s, inspectorPose(s))
     if (s.inspectorTime) return false
     s.inspectorActive = false
+    if (recalled) {
+      const remaining =
+        s.inspection === null ? 'Inspection du capot à faire.' : 'Durite repérée, serrage à terminer.'
+      say(s, 'gunner', 'Lina à son poste. ' + remaining)
+      Object.assign(s, {
+        truckDuty: null,
+        inspection: null,
+        recallAt: null,
+        inspectorTurn: 0,
+        inspectorExtra: 0,
+        inspectorShift: 0,
+        inspectorSidestep: 0,
+        inspectorBlocked: null,
+      })
+      return false
+    }
   }
   if (s.repairStart === null || s.time - s.repairStart < 4) return false
   s.truckFault = false
@@ -556,6 +646,8 @@ function truckRepair(s, inputs, dt, say) {
 
 export function updateIntervention(s, inputs, dt, say) {
   const { task } = s.goal
+  if (s.cartZ != null && s.cartTime < 11)
+    advanceCart(s, inputs, dt, s.inspectorTime > firstStep ? inspectorPose(s) : null)
   if (task === 'semaphore' && !s.passedBridge) {
     const p = bridgeSite(terrainFor(s.mapId), s.crossing === 'digue')
     if (distance(s, p) < 9) s.passedBridge = true
@@ -613,6 +705,8 @@ export function updateIntervention(s, inputs, dt, say) {
       if (!s.boarding) say(s, 'commander', s.evacOrder + ' à bord. Deux places disponibles.')
       s.boarding = Math.min(1, s.boarding + dt / 12)
       if (s.boarding === 1 && !s.evacuated) {
+        s.seating = Math.min(3, (s.seating || 0) + dt)
+        if (s.seating < 3) return false
         s.evacuated = s.evacOrder
         s.waitingTeam = teams.find((t) => t !== s.evacuated)
         say(s, 'radio', s.waitingTeam + ' attendra la prochaine rotation. Aurore gagne le refuge.')
@@ -656,13 +750,24 @@ export function validInterventionSave(s) {
   for (const time of [s.inspection, s.repairStart])
     if (time !== null && (!Number.isFinite(time) || time < 0 || time > s.time)) return false
   if (s.repairStart !== null && (s.inspection === null || s.inspection > s.repairStart)) return false
+  if (s.seating > 0 && s.boarding !== 1) return false
   if ((s.towing && !s.hooked) || s.recovered || (s.truckParked && !s.evacuated)) return false
   const range = (n, min, max) => Number.isFinite(n) && n >= min && n <= max
   return (
     range(s.inspectorTime, 0, 9) &&
+    range(s.inspectorShift ?? 0, -7.2, 7.2) &&
+    range(s.inspectorTurn ?? 0, 0, 1) &&
+    range(s.inspectorWork ?? 0, 0, 2) &&
+    range(s.inspectorExtra ?? 0, 0, 10000) &&
+    range(s.cartTime ?? 0, 0, 11) &&
+    range(s.cartZ ?? 730, 700, 780) &&
+    [0, 1, -1].includes(s.inspectorSidestep ?? 0) &&
+    [null, 'wait', 'go', 'bypass'].includes(s.inspectorBlocked ?? null) &&
+    (s.recallAt == null || (s.truckDuty === 'ai' && s.truckFault && range(s.recallAt, s.inspectorTime, 9))) &&
     range(s.delay, 0, delay[s.crossing] ?? 0) &&
     range(s.scan, 0, 1) &&
     range(s.boarding, 0, 1) &&
+    range(s.seating ?? 0, 0, 3) &&
     range(s.parking, 0, 1) &&
     range(s.truckOffset, -8, 0) &&
     [s.towX, s.towZ, s.towYaw, s.towTrackLeft, s.towTrackRight].every(Number.isFinite)

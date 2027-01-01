@@ -2,7 +2,12 @@ import { Base } from './base.js'
 import { boardCamera, boardingDuration, boardingLine, boardingPose } from './boarding.js'
 import { truckContact } from './convoy.js'
 import { isVisit } from './free-drive.js'
-import { ordersFor } from './crew-roles.js'
+import { currentLine, handoff } from './crew-briefing.js'
+import { say } from './mission-flow.js'
+import { advanceGait } from './footwork.js'
+import { contactDisplay } from './incident-review.js'
+import { createFootfalls } from './footfalls.js'
+import { ordersFor, passageOrders } from './crew-roles.js'
 import { PROFILES } from './crew-profiles.js'
 import { crewUrl } from './lobby.js'
 import { CrewLink } from './crew-link.js'
@@ -110,6 +115,7 @@ export function createScene(canvas, prefs, mapId = 'orne') {
   const rearRotation = new T.Quaternion().setFromEuler(new T.Euler(-0.085, Math.PI, 0, 'YXZ'))
   const scene = new T.Scene()
   const world = createWorld(scene, { low, mapId })
+  const contacts = contactDisplay(T, scene)
   const tank = createTank(scene, { low })
   let other
   const patina = weathering(tank)
@@ -165,6 +171,7 @@ export function createScene(canvas, prefs, mapId = 'orne') {
     canvas,
     panelAction,
     prepareBoarding: tank.prepareBoarding,
+    footfalls: createFootfalls(scene, mapId),
     quality: prefs.quality,
     cadence,
     diagnostics() {
@@ -229,11 +236,11 @@ export function createScene(canvas, prefs, mapId = 'orne') {
         camera.rotation.set(view.pitch, -view.yaw, 0, 'YXZ')
       }
       if (view.orbit && role === 'outside') {
-        const { rotation, tilt, zoom } = view.orbit
+        const { rotation, tilt, zoom, focus } = view.orbit
         const { heading, lead } = tank.orbit(s, rotation)
         const dist = zoom * Math.cos(tilt)
-        const x = s.x + dist * Math.sin(heading),
-          z = s.z - dist * Math.cos(heading)
+        const x = (focus?.x ?? s.x) + dist * Math.sin(heading),
+          z = (focus?.z ?? s.z) - dist * Math.cos(heading)
         let y = Math.max(height(x, z) + 0.37, s.y + 1.6 + zoom * Math.sin(tilt))
         if (zoom > 25) {
           // Laisser passer le regard au-dessus du versant intermédiaire.
@@ -247,11 +254,13 @@ export function createScene(canvas, prefs, mapId = 'orne') {
           }
         }
         camera.position.set(x, y, z)
-        camera.lookAt(
-          s.x + lead * Math.sin(s.yaw + s.turret),
-          s.y + 1.53,
-          s.z - lead * Math.cos(s.yaw + s.turret),
-        )
+        if (focus) camera.lookAt(focus.x, height(focus.x, focus.z) + 0.68, focus.z)
+        else
+          camera.lookAt(
+            s.x + lead * Math.sin(s.yaw + s.turret),
+            s.y + 1.53,
+            s.z - lead * Math.cos(s.yaw + s.turret),
+          )
       }
       if (view.boarding != null) boardCamera(camera, s, view.boarding)
       if (s.platoon?.other) {
@@ -267,6 +276,7 @@ export function createScene(canvas, prefs, mapId = 'orne') {
         camera.quaternion.copy(tank.root.quaternion).multiply(rearRotation)
       }
       world.update(s, camera, dt)
+      contacts(view.contacts)
       fx(s)
       renderer.info.reset()
       post.render(s, role, view, dt, prefs.adaptive ? adaptive.scale : 1)
@@ -463,7 +473,10 @@ export class Play {
       return this.notify('Le tireur est sorti pour inspecter Aurore. Attendez son retour à bord.')
     if (this.crew[role] && role !== this.role) return this.notify('Poste déjà occupé.')
     if (this.socket) this.send({ type: 'role', role })
-    else this.seat(role)
+    else {
+      if (role !== this.role && this.s.crewAI?.[role]) handoff(this.s, role, say)
+      this.seat(role)
+    }
   }
   center() {
     this.view.yaw = 0
@@ -571,6 +584,18 @@ export class Play {
           this.actions.push('repair', 'service:' + point)
         }
       }
+      return
+    }
+    if (['I', 'U', 'J', 'K'].includes(key)) {
+      if (this.role !== 'commander' && this.crew?.commander)
+        return this.notify('Le chef coordonne cet ordre.')
+      const action =
+        key === 'I'
+          ? 'rollCall'
+          : key === 'U'
+            ? 'observeMarker'
+            : passageOrders(this.s, this.crew).find(([shortcut]) => shortcut === key)?.[2]
+      if (action) this.actions.push(action)
       return
     }
     if (this.role === 'commander' && (key === 'L' || key === 'X')) {
@@ -726,6 +751,7 @@ export class Play {
       this.walk(dt, data, down('ShiftLeft', 'ShiftRight') || gamepad?.run)
       return { ...neutral(), actions: data.actions }
     }
+    if (this.role === 'commander') data.look = this.view.yaw
     return data
   }
   walk(dt, { drive, steer }, run) {
@@ -733,7 +759,7 @@ export class Play {
       this.footCommand = { drive, steer, run: !!run, yaw: this.view.yaw }
       return
     }
-    if (this.s.workshop && this.s.incident) return
+    if (this.s.incident && (this.s.workshop || (this.s.repairer === this.role && this.s.repair))) return
     const s = this.s,
       w = this.walker
     const v = ((run ? 6.4 : 3.65) * dt) / Math.max(1, Math.hypot(drive, steer))
@@ -755,7 +781,7 @@ export class Play {
       z0 = w.z
     if (clear(w.x + dx, w.z)) w.x += dx
     if (clear(w.x, w.z + dz)) w.z += dz
-    w.stride += Math.hypot(w.x - x0, w.z - z0)
+    advanceGait(w, x0, z0, this.view.yaw, dt, s, this.role)
   }
 
   endBoarding() {
@@ -832,14 +858,26 @@ export class Play {
         const inputs = { [this.role]: input }
         if (this.outside && this.role !== 'driver') inputs.driver = neutral()
         const activeRepair = s.workshop && s.fault
-        if (this.outside) input.outside = true
-        else if (this.role === 'commander' && this.view.optic)
+        if (this.outside) {
+          input.outside = true
+          input.walker = { x: this.walker.x, z: this.walker.z }
+        } else if (this.role === 'commander' && this.view.optic)
           input.binoculars = { yaw: this.view.yaw, pitch: this.view.pitch }
         this.base?.before(inputs)
         step(s, inputs, worldStep)
         this.base?.after()
         if (activeRepair && !s.incident) this.onService?.(activeRepair)
-        this.recorder.add(s, this.role)
+        this.recorder.add(
+          s,
+          this.role,
+          this.walker && {
+            ...this.walker,
+            yaw: this.view.yaw,
+            ...(s.incident && s.repair && s.repairer === this.role
+              ? { motion: 'repair', tool: 'wrench', serviceKey: s.fault }
+              : {}),
+          },
+        )
         if (s.phase !== 'playing') break
         this.budget -= worldStep
       }
@@ -876,6 +914,11 @@ export class Play {
     this.view.shake = this.prefs.shake ? pose.recoil : 0
     this.view.stable = !this.prefs.shake
     this.view.vacant = this.outside ? this.role : null
+    this.view.mechanic =
+      !this.socket && this.walker && pose.incident && pose.repairer === this.role
+        ? { ...this.walker, yaw: this.view.yaw }
+        : null
+    if (this.view.boarding == null) this.scene.footfalls?.(pose, this.walker, this.view, this.audio)
     this.scene.render(
       pose,
       this.outside || this.view.boarding != null ? 'outside' : this.role,
@@ -900,7 +943,7 @@ export class Play {
     optic.hidden = !this.view.optic
     optic.classList.toggle('binoculars', this.role === 'commander')
     optic.classList.toggle('rear', this.role === 'driver')
-    const msg = s.radio.at(-1)
+    const msg = currentLine(s)
     const visible =
       !this.base?.blind && this.prefs.captions && msg && s.time - msg.time < 5.5 && !this.outside
     const key = visible ? msg.id : 0

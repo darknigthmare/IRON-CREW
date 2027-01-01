@@ -189,6 +189,7 @@ export class Base {
         ? 'Intervention en cours.'
         : 'Écoutez les impulsions et vérifiez les voyants. R pour confirmer sur place.'
     if (this.control) return this.control.hint
+    if (s.guide?.reconfirm) return 'Regardez le guide avec C. Relâchez puis reprenez l’accélérateur.'
     if (s.guide)
       return !s.engine
         ? 'Démarrez avec F. Suivez les bras du guide à vitesse réduite.'
@@ -259,11 +260,16 @@ export class Base {
         this.control = new GroundControl(this.session)
         this.session.notify(this.control.hint)
       }
-    } else if (key === 'guide' && role === 'driver' && !walker && !this.lesson) {
+    } else if ((key === 'guide' || key === 'trafficGuide') && role === 'driver' && !walker && !this.lesson) {
+      if (key === 'trafficGuide' && (s.guide || s.z < 817 || s.z > 820.5)) return false
       if (s.guide) delete s.guide
       else {
         const guide = placeGuide(s)
         if (!guide || Math.abs(s.speed) > 0.3) return false
+        if (key === 'trafficGuide') {
+          guide.traffic = true
+          this.session.notify('Aurore va traverser. Retrouvez le regard du guide avant de repartir.')
+        }
         s.guide = guide
       }
     } else return false
@@ -287,8 +293,11 @@ export class Base {
             ? 'Arrêter la leçon'
             : (this.profile.lessons.includes(role) ? 'Réviser · ' : 'Apprendre · ') + roles[role],
         )
-      if (role === 'driver' && !this.lesson && (s.guide || placeGuide(s)))
+      if (role === 'driver' && !this.lesson && (s.guide || placeGuide(s))) {
         html += button('guide', s.guide ? 'Libérer le guide' : 'Sortir avec un guide au sol')
+        if (!s.guide && s.z >= 817 && s.z <= 820.5)
+          html += button('trafficGuide', 'Guidage avec passage d’Aurore')
+      }
       return html
     }
     if (this.station) html += '<section id="base-station">'

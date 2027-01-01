@@ -2,6 +2,10 @@ import * as T from 'three'
 import { createTank } from './tank.js'
 import { forge } from './forge.js'
 import { createWalker } from './boarding.js'
+import { PROFILES } from './crew-profiles.js'
+import { serviceCart } from './inspection-traffic.js'
+import { passengerPose } from './passengers.js'
+import { placeTruck } from './world-convoy.js'
 import { truckPose } from './convoy.js'
 import {
   bridgeSite,
@@ -242,10 +246,70 @@ function teamShelters(scene, terrain, textures) {
   }
 }
 
+function maintenanceCart(scene, terrain, textures) {
+  const root = batch(scene, textures, 'Desserte de maintenance', ({ box, drum, pane, light }) => {
+    box(0, 0.39, 0, 2.7, 0.28, 1.39, steel)
+    box(0, 0.62, 0, 2.51, 0.25, 1.34, yellow)
+    for (const dir of [-1, 1]) {
+      for (const row of [-0.84, 0.84]) {
+        drum(row, 0.32, dir * 0.61, 0.64, 0.26, 0.64, 0x282925, Math.PI / 2)
+        drum(row, 0.32, dir * 0.739, 0.34, 0.031, 0.34, steel, Math.PI / 2)
+      }
+      light(1.34, 0.49, 0.5 * dir, 0.054, 0.13, 0.19, white)
+      light(-1.34, 0.49, 0.5 * dir, 0.055, 0.14, 0.17, red)
+      box(-0.63, 0.93, 0.6 * dir, 1.24, 0.43, 0.08, yellow)
+      box(0.65, 1.02, 0.61 * dir, 1.13, 0.53, 0.077, yellow)
+      box(0.65, 1.13, 0.645 * dir, 1.12, 0.06, 0.021, white)
+      pane(0.65, 1.49, 0.61 * dir, 1.12, 0.53, 0.078, 0x435153)
+      for (const x of [0.1, 1.19]) box(x, 1.47, 0.61 * dir, 0.061, 0.61, 0.09, steel)
+    }
+    pane(1.19, 1.49, 0, 0.065, 0.51, 1.2, 0x435153, -0.12)
+    box(0.1, 1.22, 0, 0.08, 1.03, 1.19, steel)
+    box(0.65, 1.79, 0, 1.25, 0.085, 1.38, yellow)
+    box(-0.66, 0.97, 0, 0.97, 0.45, 1.07, 0x545e48)
+    box(-0.66, 1.22, 0, 0.99, 0.063, 1.1, steel)
+    drum(0.35, 1.87, 0, 0.19, 0.09, 0.19, steel)
+    light(0.35, 1.972, 0, 0.14, 0.17, 0.14, 0xffac20)
+  })
+  const shade = contactPatch(scene, 3.8, 2.24, 0.66, terrain)
+  return (cart, visible) => {
+    root.visible = visible
+    if (!visible) return shade.hide()
+    const { x, z } = cart
+    const h = terrain.height
+    root.position.set(x, h(x, z), z)
+    root.rotation.set(
+      Math.atan2(h(x, z - 0.6) - h(x, z + 0.6), 1.2),
+      0,
+      Math.atan2(h(x + 0.84, z) - h(x - 0.84, z), 1.68),
+    )
+    shade(x, z, 0)
+  }
+}
+
 function personnel(scene, terrain, textures) {
   const f = forge({ low: true })
   const people = []
+  const cargo = new T.Group()
+  cargo.name = 'Passagers d’Aurore'
+  scene.add(cargo)
   let steps
+  const incline = new T.Quaternion().setFromAxisAngle(
+    new T.Vector3(1, 0, 0),
+    -Math.atan2(rearStep.depth, rearStep.height),
+  )
+  function gripRail(p) {
+    const index = p.holds?.findIndex(Boolean)
+    if (index >= 0 && p.holds.filter(Boolean).length === 1) {
+      p.handle = {
+        side: index ? 1 : -1,
+        point: p.holds[index],
+        orientation: incline,
+        weight: p.reach,
+        close: p.reach,
+      }
+    }
+  }
   function actor(i, role) {
     const body = createWalker(f, scene, role)
     body.shadow = contactPatch(scene, 0.95, 0.78, 0.6, terrain)
@@ -255,10 +319,20 @@ function personnel(scene, terrain, textures) {
   }
   function pose(i, role, time, p) {
     const body = people[i] || actor(i, role)
+    if (body.root.parent !== scene) scene.add(body.root)
     body.root.visible = true
     body.root.position.set(p.x, terrain.height(p.x, p.z) + (p.elevation ?? 0), p.z)
     // Les personnages regardent vers -Z dans le repère du modèle.
     body.root.rotation.y = p.yaw + Math.PI
+    if (p.service) {
+      // La clé est dans le repère du personnage debout. Reprojeter les
+      // deux contacts réels du radiateur incliné dans ce repère.
+      for (const key of ['target', 'support']) {
+        const { x, y, z } = p.service[key]
+        p.service[key] = body.root.worldToLocal(cargo.localToWorld(new T.Vector3(x, y, 3.95 + z)))
+      }
+    }
+    gripRail(p)
     body.update(time, p)
     if (!p.elevation) body.shadow(p.x, p.z, -body.root.rotation.y)
   }
@@ -269,16 +343,40 @@ function personnel(scene, terrain, textures) {
       body.shadow.hide()
     }
     if (steps) steps.visible = false
-    if (s.truckFault && s.inspectorTime > 0 && inspectorAccess(s) === null && near(s, 120))
-      pose(0, 'gunner', s.time, inspectorPose(s))
+    cargo.visible = false
+    if (s.truckFault && s.inspectorTime > 0 && inspectorAccess(s) === null && near(s, 120)) {
+      const p = inspectorPose(s)
+      if (p.service) placeTruck(cargo, truckPose(s, terrain), terrain.height)
+      pose(0, 'gunner', s.time, p)
+    }
     const site = terrain.route[4]
     if (!near(site, 145)) return
     const truck = truckPose(s, terrain)
     if (!truck) return
-    if (s.evacOrder && !s.evacuated && s.boarding < 1) {
+    if (s.evacOrder) {
+      cargo.visible = true
+      placeTruck(cargo, truck, terrain.height)
+    }
+    if (s.evacOrder && !s.evacuated && (s.boarding < 1 || (s.seating > 0 && s.seating < 1.2))) {
       steps ??= batch(scene, textures, 'Marchepied d’Aurore', ({ box }) => {
         const { start, depth, height, count } = rearStep
         box(0, height * count - 0.045, 3.46, 2.08, 0.09, 0.39, steel)
+        // Même pente et même écart latéral que la main guidée.
+        for (const k of [-1, 1]) {
+          const x = k * 0.94
+          box(
+            x,
+            1.28 + height * 1.5,
+            start - depth * 1.5 - 0.24,
+            0.046,
+            0.048,
+            Math.hypot(depth, height) * 3.18,
+            yellow,
+            Math.atan2(height, depth),
+          )
+          box(x, 2.33, 3.399, 0.047, 0.048, 0.329, yellow)
+          for (const n of [1, 3]) box(x, height * n + 0.75, start - n * depth, 0.046, 1.5, 0.047, steel)
+        }
         for (let n = 1; n <= count; n++) {
           const z = start - depth * n,
             y = height * n
@@ -299,17 +397,32 @@ function personnel(scene, terrain, textures) {
     for (const [i, role] of ['gunner', 'driver', 'loader', 'commander'].entries()) {
       const person = evacueePose(s, i, truck, site)
       if (person) pose(i, role, s.time, person)
+      else {
+        const p = passengerPose(s, i, PROFILES[role].eyes / 1.64)
+        if (!p) continue
+        const body = people[i] || actor(i, role)
+        if (body.root.parent !== cargo) cargo.add(body.root)
+        body.root.visible = true
+        body.root.position.set(p.x, p.y, p.z)
+        body.root.rotation.y = p.yaw
+        gripRail(p)
+        body.update(s.time, p)
+      }
     }
   }
 }
 
 export function fieldScenery(scene, terrain, textures) {
-  let bridge, tower, tow, workers, shelters
+  let bridge, tower, tow, workers, shelters, maintenance
   const site = terrain.route[4],
     bridgePosition = bridgeSite(terrain)
   return (s, camera) => {
-    if (!s.interventions && !tower && !tow && !bridge && !workers && !shelters) return
+    if (!s.interventions && !tower && !tow && !bridge && !workers && !shelters && !maintenance) return
     const near = (p, r) => s.interventions && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < r
+    const cart = serviceCart(s)
+    const crossingRoad = !!cart && near(cart, 180)
+    if (crossingRoad) maintenance ??= maintenanceCart(scene, terrain, textures)
+    maintenance?.(cart, crossingRoad)
     if (near(terrain.route[1], 470)) tower ??= signalTower(scene, terrain, textures)
     if (near(bridgePosition, 540)) bridge ??= crossing(scene, terrain, textures)
     const visible = near({ x: s.towX, z: s.towZ }, textures.low ? 165 : 270)

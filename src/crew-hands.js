@@ -68,6 +68,18 @@ function stitching(f, hand, points) {
 // topologie afin d'interpoler la prise entre levier et objet porté.
 function gauntlet(f, open) {
   const hand = new T.Group()
+  // Bornes dans le tampon de cuir fusionné. Les surpiqûres du pouce
+  // suivent son mouvement, la bride et les coutures de paume restent libres.
+  const digits = (hand.userData.digits = [])
+  let count = 0
+  const part = f.part
+  f = {
+    ...f,
+    part(geometry, parent, material) {
+      if (material === hide) count += geometry.attributes.position.count
+      part(geometry, parent, material)
+    },
+  }
   const shift = open ? 29 : 0
   const palm = [
     // z, centre x et y, rayons horizontal et vertical
@@ -120,6 +132,7 @@ function gauntlet(f, open) {
   // constante sur le gros diamètre et l'auriculaire s'arrête le premier.
   const rows = f.low ? 14 : 26
   for (let j = 0; j < 4; j++) {
+    digits.push(count)
     const r = 13 - j * 0.64
     const radius = 30 + shift + r
     const length = [109, 114, 106, 91][j]
@@ -145,6 +158,7 @@ function gauntlet(f, open) {
     })
   }
   // Opposabilité du pouce, éminence thénar, insert caoutchouc et double piqûre.
+  digits.push(count)
   const thumb = [
     [48, -18, 79, 20, 20],
     [37, -12, 76, 25, 24],
@@ -216,6 +230,7 @@ function gauntlet(f, open) {
     hand,
     Array.from({ length: 9 }, (_, i) => thumbSurface(7, 0.55 + i * 0.253)),
   )
+  digits.push(count)
   // Bride de poignet et surpiqûres claires. Axe +z vers le coude.
   const band = [
     [92, 29],
@@ -340,9 +355,39 @@ export function models(f) {
       mesh.updateMorphTargets()
       geo.computeBoundingSphere()
     })
-    cache.set(f, { hand, grasp, upper: jacket(f, false, arm), lower: jacket(f, true, forearm) })
+    const articulated = grasp.clone()
+    const bounds = hand.userData.digits
+    for (const mesh of articulated.children) {
+      if (mesh.geometry.attributes.position.count !== bounds.at(-1)) continue
+      const geo = (mesh.geometry = mesh.geometry.clone())
+      for (const key of ['position', 'normal']) {
+        const open = geo.morphAttributes[key][0]
+        for (let i = 0; i < 5; i++) {
+          const digit = geo.attributes[key].clone()
+          digit.array.set(open.array.subarray(bounds[i] * 3, bounds[i + 1] * 3), bounds[i] * 3)
+          geo.morphAttributes[key].push(digit)
+        }
+      }
+      mesh.updateMorphTargets()
+    }
+    cache.set(f, { hand, grasp, articulated, upper: jacket(f, false, arm), lower: jacket(f, true, forearm) })
   }
   return cache.get(f)
+}
+
+// Fermeture successive du majeur, des doigts voisins et enfin du pouce.
+// Chaque cible locale corrige le poids global de la paume pour son doigt.
+export function wrapFingers(hand, close) {
+  const opening = 1 - smoothstep(close, 0, 1)
+  for (const part of hand.children) {
+    const weights = part.morphTargetInfluences
+    if (!weights) continue
+    weights[0] = opening
+    if (weights.length === 1) continue
+    for (const [i, delay] of [0.12, 0, 0.06, 0.18, 0.29].entries()) {
+      weights[i + 1] = 1 - smoothstep(close, delay, 0.71 + delay) - opening
+    }
+  }
 }
 
 function sleeve(k, seat, upper, lower) {

@@ -1,8 +1,9 @@
 import { $, btn, duration, roles } from './ui.js'
+import { reviewReport, reviewStart } from './incident-review.js'
 import { PROFILES } from './crew-profiles.js'
 
 const clamp = (v, min, max) => Math.max(min, Math.min(v, max))
-export function cinema(session, replay, close, notify) {
+export function cinema(session, replay, close, notify, review = false) {
   const { scene, s, recorder, archive } = session
   const game = $('#game')
   const hud = [...game.children].filter((el) => el !== scene.canvas)
@@ -10,7 +11,7 @@ export function cinema(session, replay, close, notify) {
   controls.id = 'cinema'
   const opts = { outside: ['Extérieur'], aerial: ['Vue aérienne'], ...roles }
   if (s.vehicle === 'belierA') delete opts.loader
-  const from = recorder.start
+  const from = review ? reviewStart(recorder) : recorder.start
   let time = replay ? from : s.time,
     playing = replay,
     rotation = 0.78,
@@ -61,6 +62,17 @@ export function cinema(session, replay, close, notify) {
   function setPlay(value) {
     playing = value
     toggle.textContent = playing ? 'Pause' : 'Lecture'
+  }
+  let diagnostic
+  if (review) {
+    $('#rate').value = '.25'
+    controls.insertAdjacentHTML(
+      'beforeend',
+      '<label class="show-support"><input id="supports" type="checkbox" checked>Appuis</label><aside id="review"><b>Analyse du mouvement</b><output></output><small>Vert • appui  /  Ambre • en mouvement</small></aside>',
+    )
+    diagnostic = $('#review output')
+    zoom = 9.6
+    tilt = 0.32
   }
   let caption
   if (archive) {
@@ -158,6 +170,11 @@ export function cinema(session, replay, close, notify) {
       $('.readout').textContent = duration(time)
     }
     const pose = replay ? recorder.pose(time) : s
+    if (diagnostic) {
+      const result = reviewReport(pose)
+      if (diagnostic.textContent !== result) diagnostic.textContent = result
+      $('#review small').hidden = !$('#supports').checked
+    }
     if (caption) {
       const line = pose.radio.at(-1)
       const message = line
@@ -170,12 +187,21 @@ export function cinema(session, replay, close, notify) {
       shake: 0,
       optic: false,
       portrait: portrait(),
+      contacts: review && $('#supports').checked,
       yaw,
       pitch,
       playing,
       ev: ev ? Number(ev.value) : 0,
       fov: Number(lens.value),
-      orbit: { rotation, tilt, zoom },
+      orbit: {
+        rotation,
+        tilt,
+        zoom,
+        focus:
+          review && !aerial()
+            ? (pose.walkers?.[pose.recordedRole] ?? Object.values(pose.walkers ?? {})[0] ?? pose.guide)
+            : null,
+      },
     }
     const role = aerial() ? 'outside' : view.portrait ? pov.value.slice('portrait-'.length) : pov.value
     const drawn = scene.render(pose, role, view, playing ? dt : 0.016, null)

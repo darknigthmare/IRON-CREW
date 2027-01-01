@@ -20,12 +20,40 @@ export function transport(scene, kit, x, z, terrain, mobile) {
   box(x, y + 0.91, z, 1.92, 0.37, 6.45, dark)
   // Load bed and hooped canvas with tie-downs.
   box(x, y + 1.24, z - 0.97, 2.68, 0.22, 4.61, trim)
-  box(x, y + 1.61, z - 0.97, 2.55, 0.62, 4.51, body)
-  box(x, y + 2.01, z - 0.97, 2.53, 0.81, 4.49, canvas)
-  cover(x, y + 2.41, z - 0.97, 2.54, 1.29, 4.49, canvas, -horizontal)
+  if (mobile) {
+    // L'espace sous la bâche reste creux. Les arceaux n'obturent pas le
+    // hayon et les deux dossiers sont orientés vers l'arrière.
+    const rib = (a) => [1.23 * Math.cos(a), 2.41 + 0.75 * Math.sin(a)]
+    for (let i = 0; i < 12; i++) {
+      const [u, v] = rib((i * Math.PI) / 12),
+        [w, h] = rib(((i + 1) * Math.PI) / 12)
+      const width = Math.hypot(w - u, h - v) + 0.016,
+        roll = Math.atan2(h - v, w - u)
+      box(x + (u + w) / 2, y + (v + h) / 2, z - 0.97, width, 0.06, 4.49, canvas, 0, 0, roll)
+      for (let k = 0; k < 6; k++)
+        detail(x + (u + w) / 2, y + (v + h) / 2, z - 3.16 + 0.876 * k, width, 0.095, 0.064, belt, 0, 0, roll)
+    }
+    for (const dir of [-1, 1]) {
+      box(x + dir * 1.23, y + 1.6, z - 0.97, 0.09, 0.61, 4.51, body)
+      box(x + dir * 1.23, y + 2.01, z - 0.97, 0.063, 0.81, 4.49, canvas)
+      const seat = x + dir * 0.68
+      box(seat, y + 1.545, z - 1.94, 0.5, 0.39, 0.45, trim)
+      box(seat, y + 1.754, z - 1.94, 0.63, 0.1, 0.51, 0x504539)
+      box(seat, y + 2.02, z - 1.646, 0.61, 0.62, 0.11, 0x504539, -0.12)
+      detail(seat, y + 2.17, z - 1.751, 0.55, 0.054, 0.03, steel)
+      drum(x + dir * 0.94, y + 2.09, z - 3.255, 0.047, 0.55, 0.047, 0xe7a025)
+      for (const h of [1.84, 2.34]) box(x + dir * 1.09, y + h, z - 3.255, 0.33, 0.045, 0.045, steel)
+    }
+    for (let i = -5; i <= 5; i++) detail(x + i * 0.21, y + 1.351, z - 0.97, 0.19, 0.006, 4.55, 0x554f41)
+    box(x, y + 2.01, z + 1.265, 2.49, 1.41, 0.054, canvas)
+  } else {
+    box(x, y + 1.61, z - 0.97, 2.55, 0.62, 4.51, body)
+    box(x, y + 2.01, z - 0.97, 2.53, 0.81, 4.49, canvas)
+    cover(x, y + 2.41, z - 0.97, 2.54, 1.29, 4.49, canvas, -horizontal)
+  }
   for (let k = 0; k < 6; k++) {
     const zz = z - 3.16 + 0.876 * k
-    cover(x, y + 2.41, zz, 2.574, 1.327, 0.064, belt, -horizontal)
+    if (!mobile) cover(x, y + 2.41, zz, 2.574, 1.327, 0.064, belt, -horizontal)
     for (const dir of [-1, 1]) {
       detail(x + dir * 1.282, y + 1.97, zz, 0.059, 0.88, 0.067, belt)
       detail(x + dir * 1.303, y + 1.56, zz, 0.084, 0.55, 0.13, trim)
@@ -33,11 +61,11 @@ export function transport(scene, kit, x, z, terrain, mobile) {
     }
   }
   for (const yy of [1.47, 1.67, 1.86]) {
-    detail(x, y + yy, z - 3.245, 2.56, 0.04, 0.07, trim)
+    if (!mobile) detail(x, y + yy, z - 3.245, 2.56, 0.04, 0.07, trim)
     for (const s of [-1, 1]) detail(x + s * 1.285, y + yy, z - 0.97, 0.08, 0.04, 4.57, trim)
   }
   for (const s of [-1, 1]) {
-    detail(x + s * 0.58, y + 2.14, z - 3.246, 0.05, 1.15, 0.064, belt, 0, 0, s * 0.27)
+    if (!mobile) detail(x + s * 0.58, y + 2.14, z - 3.246, 0.05, 1.15, 0.064, belt, 0, 0, s * 0.27)
     detail(x + s * 0.93, y + 0.89, z - 3.267, 0.45, 0.27, 0.15, dark)
     light(x + s * 0.93, y + 0.93, z - 3.35, 0.31, 0.098, 0.041, 0xe74013)
     for (let i = 0; i < 5; i++) {

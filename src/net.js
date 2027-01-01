@@ -1,3 +1,6 @@
+import { planted } from './footwork.js'
+import { onHull } from './hulls.js'
+
 // Le flux WebSocket est ordonné. Une image complète établit la référence
 // initiale ou permet de reprendre après une saturation du tampon d’envoi.
 export const FULL_INTERVAL = 40
@@ -97,15 +100,46 @@ function walkerPose(w, next, fraction) {
     if (Number.isFinite(w[key]) && Number.isFinite(next[key]))
       pose[key] = w[key] + (next[key] - w[key]) * fraction
   }
+  // Le serveur donne le point de contact et sa distance exacte. Interpoler
+  // de part et d'autre du toucher si le joueur change d'allure en plein pas.
+  const c = next.contact
+  if (c && path > 0) {
+    if (c.n === Math.floor(w.steps) + 1 && c.stride > w.stride && c.stride < next.stride) {
+      const impact = (c.stride - w.stride) / path
+      pose.steps =
+        fraction < impact
+          ? w.steps + (c.n - w.steps) * (fraction / impact)
+          : c.n + (next.steps - c.n) * ((fraction - impact) / (1 - impact))
+    }
+    if (pose.stride >= c.stride) pose.contact = c
+  }
   // Le pas appartient au déplacement entre les deux poses. L'état de
   // départ peut encore montrer une inspection ou deux pieds à l'arrêt.
   if (distance > 1e-8) {
     pose.motion = 'walk'
     pose.working = false
     pose.tool = null
+    delete pose.serviceKey
     if (w.motion !== 'walk' || next.motion !== 'walk') pose.heading = Math.atan2(dx, -dz)
   } else if (w.motion === 'walk') pose.motion = 'idle'
   return pose
+}
+
+// Une corde entre deux trames séparées par une perte peut couper le coin
+// d’une caisse. Reprojeter seulement le bassin sur son enveloppe, jamais
+// l’appui répliqué. Garder intactes les trames de référence du décodeur.
+function outsideHull(w, hull) {
+  if (!onHull(hull, w.x, w.z)) return w
+  const dx = w.x - hull.x,
+    dz = w.z - hull.z
+  let low = 1,
+    high = 2
+  for (let i = 0; i < 13; i++) {
+    const mid = (low + high) / 2
+    if (onHull(hull, hull.x + dx * mid, hull.z + dz * mid)) low = mid
+    else high = mid
+  }
+  return { ...w, x: hull.x + high * dx, z: hull.z + high * dz }
 }
 
 function motion(pose, a, b, fraction) {
@@ -117,10 +151,14 @@ function motion(pose, a, b, fraction) {
     if (!Number.isFinite(a[k]) || !Number.isFinite(b[k])) continue
     pose[k] = blendAngle(a[k], b[k], fraction)
   }
+}
+
+function walkers(pose, a, b, fraction, other) {
   if (a.walkers && a.walkers !== b.walkers) {
     pose.walkers = { ...a.walkers }
     for (const [role, w] of Object.entries(a.walkers)) {
-      pose.walkers[role] = walkerPose(w, b.walkers?.[role], fraction)
+      const walker = outsideHull(walkerPose(w, b.walkers?.[role], fraction), pose)
+      pose.walkers[role] = other ? outsideHull(walker, other) : walker
     }
   }
 }
@@ -153,8 +191,10 @@ function interpolate(a, b, time) {
   if (a.platoon?.other && b.platoon?.other) {
     const other = { ...a.platoon.other, time }
     motion(other, a.platoon.other, b.platoon.other, fraction)
+    walkers(other, a.platoon.other, b.platoon.other, fraction, pose)
     pose.platoon = { ...a.platoon, other }
   }
+  walkers(pose, a, b, fraction, pose.platoon?.other)
   // Ne pas anticiper un tir ou rembobiner une intervention déjà terminée.
   if (a.shots === b.shots) pose.recoil += (b.recoil - a.recoil) * fraction
   if (a.loading && b.loading >= a.loading) pose.loading += (b.loading - a.loading) * fraction
@@ -176,6 +216,19 @@ function interpolate(a, b, time) {
   return pose
 }
 
+function plantedTime(s) {
+  let hold = 0
+  for (const group of [s.walkers, s.platoon?.other?.walkers]) {
+    for (const w of Object.values(group || {})) {
+      if (!planted(w)) continue
+      const speed = (w.stepLength - 0.39) / 0.19
+      const travel = w.contact.span - (w.stride - w.contact.stride)
+      hold = Math.max(hold, Math.min(0.2, travel / speed))
+    }
+  }
+  return hold
+}
+
 export class SnapshotBuffer {
   frames = []
 
@@ -194,8 +247,12 @@ export class SnapshotBuffer {
     ) {
       this.frames.length = 0
       this.jitter = 0
+      this.holdUntil = 0
       this.renderedAt = undefined
     } else {
+      // Après une perte, conserver l'allure pendant la fin de l'appui
+      // entamé. La jambe libre absorbera ensuite le retard sans extrapoler.
+      if (gap > 0.095 || now - this.receivedAt > 100) this.holdUntil = previous.time + plantedTime(previous)
       const variation = Math.abs((now - this.receivedAt) / 1000 - gap)
       this.jitter += (Math.min(0.1, variation) - this.jitter) * 0.2
     }
@@ -217,7 +274,8 @@ export class SnapshotBuffer {
       // Rattrapage progressif, sans retour arrière si deux paquets arrivent
       // ensemble ou si l'horloge de la trame précède leur réception.
       const shift = Math.max(0, dt)
-      time = Math.max(this.cursor + shift * 0.8, Math.min(this.cursor + shift * 1.2, goal))
+      const rate = this.cursor < this.holdUntil ? 1 : 1.2
+      time = Math.max(this.cursor + shift * 0.8, Math.min(this.cursor + shift * rate, goal))
     }
     this.renderedAt = now
     this.cursor = Math.min(latest.time, Math.max(time, this.frames[0].time))

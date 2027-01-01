@@ -25,11 +25,19 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
 
+## Guidage et vie à bord · 0.10.0
+
+Dans **Terrain d’essai**, prenez la conduite puis ouvrez **Échap → Guidage avec passage d’Aurore**. Le pilote freine dès que le camion masque le guide. Relâchez puis reprenez l’accélérateur après confirmation. **Échap → Revoir les 15 dernières secondes** affiche les appuis et la cause de l’arrêt au ralenti en solo.
+
+**I** appelle les postes et **U** vérifie le fanion. En peloton, si le pilote demande une décision, **J** le fait patienter et **K** lui fait chercher un passage. Dans **Secours Aurore**, la carte **M** permet de rappeler Lina pendant son inspection. L’embarquement, le travail à la clé, la marche réseau et le transfert des évacués ont été retravaillés.
+
+[Les 20 changements et leurs essais](docs/EQUIPAGE_010.md) · [20 nouvelles propositions](docs/PRIORITES_010.md)
+
 ## Bots et animations · 0.9.1
 
 Le pilote IA freine devant le deuxième char et les bots suspendent le tir pendant une inspection à pied. Dans **Secours Aurore**, le tireur passe désormais par sa trappe, contourne la caisse puis rejoint le capot. Les appuis sur les marches, les bottes, les gestes des mécaniciens et la marche en coopération ont été revus.
 
-[Audit et essais à reproduire](docs/AUDIT_091.md) · [20 propositions pour la suite](docs/PRIORITES_091.md)
+[Audit et essais à reproduire](docs/AUDIT_091.md) · [Plan de travail de la 0.10](docs/PRIORITES_091.md)
 
 ## Embarquement · 0.9.0
 
@@ -92,7 +100,7 @@ Le **Musée des blindés** présente trente études 3D de variantes réelles, av
 
 Les GLB du musée utilisent Git LFS. Après clonage, lancez `git lfs pull` avant la compilation. Avec Blender 4.3.2, `blender --background --python scripts/vehicles/build.py` régénère les trente fichiers natifs dans `build/vehicles`. Ils sont aussi fournis dans l’archive de livraison.
 
-## Jouer à IRON CREW 0.9.1
+## Jouer à IRON CREW 0.10.0
 
 L’académie propose **six opérations, un terrain d’essai, un atelier et un éditeur** sur trois cartes distinctes de 64 km² chacune. Deux opérations spéciales complètent la campagne, dont une sur une quatrième carte de 256 km². Le Bélier 04 embarque quatre personnes. Sur le 04 A, le chargement automatique ramène l’équipage à trois. Les deux véhicules sont fictifs. L’IA occupe chaque siège libre.
 

@@ -1,5 +1,5 @@
 import { personalize } from './base-personal.js'
-import { handholds, crowd, signalHands } from './boarding.js'
+import { handholds, crowd, signalHands, parkAngle } from './boarding.js'
 import { terrainFor } from './terrain.js'
 import { seats } from './seats.js'
 import * as T from 'three'
@@ -351,7 +351,7 @@ export function createTank(scene, options = {}) {
   const turret = group(root)
   const f = forge(options)
   const tracks = makeHull(root, f)
-  handholds(f, root)
+  const rail = handholds(f, root)
   const updatePersonal = options.exterior ? null : personalize(f, root, turret)
   const { gun, pitch, hatch, markings } = makeTurret(turret, f)
   if (options.exterior) {
@@ -405,13 +405,14 @@ export function createTank(scene, options = {}) {
     markings(s.vehicle === 'belierA')
     root.position.set(s.x, s.y, s.z)
     root.rotation.set(s.pitch, -s.yaw, s.roll, 'YXZ')
-    turret.rotation.y = -s.turret
+    rail.rotation.y = parkAngle(view.boarding)
+    turret.rotation.y = -s.turret + rail.rotation.y
     pitch.rotation.x = s.elevation
     gun.position.z = 0.254 * s.recoil
     hatch.rotation.x = s.hatch * 1.965
     // Le simulateur filtre déjà le braquage. Inférer la consigne à partir du
     // dernier cap faisait bouger les mains du conducteur en pause et au rembobinage.
-    const vacantRoles = march(s, view, terrainFor(s.mapId).height)
+    const vacantRoles = march(s, view, terrainFor(s.mapId).height, camera)
     const steer = 0.32 * clamp(s.steering ?? 0, -1, 1)
     const outside = role === 'outside'
     hands(camera, outside && view.vacant && s.handSignal, s.time)

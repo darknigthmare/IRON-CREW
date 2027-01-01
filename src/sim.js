@@ -1,6 +1,8 @@
 // Simulation partagée entre le joueur solo et le serveur. Mètres, secondes,
 // angles en radians. Les valeurs sont des règles de jeu fictives.
-import { hullBlocked } from './hulls.js'
+import { hullBlocked, sweptPerson } from './hulls.js'
+import { followPlatoon, stopForPerson } from './driver-traffic.js'
+import { crewBriefing, crewReport, priorityCall } from './crew-briefing.js'
 import { fieldBlocked, interventionState, pullTow } from './interventions.js'
 import { halfGauge } from './suspension.js'
 import { advanceConvoy, truckContact, convoyState } from './convoy.js'
@@ -269,31 +271,7 @@ function driveAI(s, terrain) {
   return { drive: drive * clamp(1 - Math.abs(turn), 0, 1), steer: clamp(turn * gain, -1, 1) }
 }
 
-// Un équipier à pied ou un deuxième véhicule peut repartir à tout moment.
-// Limiter l'allure à la distance libre devant la caisse sans mémoriser
-// un détour, ni imposer d'ordre de halte au chef.
-function followPlatoon(s, ai) {
-  const waiting = s.yielding
-  s.yielding = false
-  if (!ai?.drive || !s.platoon?.other) return
-  const dx = Math.sin(s.yaw)
-  const dz = -Math.cos(s.yaw)
-  const horizon = 6 + Math.max(0, s.speed) ** 2 / 6
-  for (let d = 1; d <= horizon; d++) {
-    if (!hullBlocked(s, s.x + dx * d, s.z + dz * d)) continue
-    // Ralentissement progressif de 3 m/s², puis trois mètres libres à
-    // l'arrêt. Garder la direction disponible si la route tourne.
-    ai.drive = Math.min(ai.drive, Math.sqrt(6 * Math.max(0, d - 4)) / 17)
-    if (s.speed > 0 && s.speed ** 2 > 10 * (d - 1)) ai.brake = true
-    if (!ai.drive) {
-      s.yielding = true
-      if (!waiting) say(s, 'driver', 'Passage occupé. J’attends que la voie soit libre.')
-    }
-    return
-  }
-}
-
-function moveHull(s, input, dt, terrain) {
+function moveHull(s, input, dt, terrain, command) {
   const { onRoad, blocked, height } = terrain
   const previousZ = s.z
   const previousYaw = s.yaw
@@ -306,9 +284,15 @@ function moveHull(s, input, dt, terrain) {
     say(s, 'driver', s.engine ? 'Moteur en marche.' : 'Moteur coupé.')
   }
   const ai = input ? null : driveAI(s, terrain)
-  if (s.platoon || s.yielding) followPlatoon(s, ai)
-  const { drive = 0, steer = 0 } = input || ai
-  s.brake = has(input, 'brake') || !!ai?.brake || (s.brake && !parked(s))
+  if (s.platoon || s.yielding || s.passage) followPlatoon(s, terrain, ai, command, say)
+  let { drive = 0, steer = 0 } = input || ai
+  const side =
+    input?.caution || (drive < 0 || s.speed < 0 || steer ? sweptPerson(s, drive, steer) : undefined)
+  if (side || s.clearance) stopForPerson(s, side, say)
+  if (side) {
+    drive = steer = s.steering = 0
+  }
+  s.brake = !!side || has(input, 'brake') || !!ai?.brake || (s.brake && !parked(s))
   const road = onRoad(s.x, s.z)
   // Aucune rotation sur place pendant qu'un équipier ou le câble se
   // trouve à l'extérieur. Le frein ne survit pas à la fin de la manœuvre.
@@ -559,16 +543,19 @@ export function step(s, inputs, dt) {
 
   if (has(inputs.commander, 'hatch')) s.hatchOpen = !s.hatchOpen
   s.hatch = approach(s.hatch, s.hatchOpen ? 1 : 0, dt * 1.35)
+  crewBriefing(s, inputs, say)
   const command = (key) =>
     inputs.commander ? has(inputs.commander, key) : Object.values(inputs).some((input) => has(input, key))
-  if (command('order')) {
+  if (command('order') && (!s.hold || !s.departure?.blocked)) {
     s.hold = !s.hold
     say(s, 'commander', s.hold ? 'Conducteur, halte.' : 'Conducteur, en route pour ' + s.goal.label + '.')
+    if (s.hold && !inputs.driver) priorityCall(s, say, 'driver', 'Halte reçue. Je freine.')
   }
   const terrain = terrainFor(s.mapId)
   if (isFree(s)) requestStop(s, inputs, terrain, say)
+  if (s.departure?.blocked) s.hold = true
   if (command('branch')) switchRoad(s, terrain, say)
-  moveHull(s, inputs.driver, dt, terrain)
+  moveHull(s, inputs.driver, dt, terrain, command)
   if (s.operation === 'escorte') advanceConvoy(s, terrain, dt, say)
   guideDriver(s, inputs, say, terrain)
   if (!automatic) loader(s, inputs.loader, dt)
@@ -581,5 +568,6 @@ export function step(s, inputs, dt) {
   updateMission(s, inputs, dt)
   watchHatch(s, inputs)
   syncCrew(s, inputs)
+  crewReport(s, inputs, say, terrain)
   s.objective = objective(s)
 }

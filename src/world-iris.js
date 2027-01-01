@@ -1,3 +1,4 @@
+import { irisWalk } from './iris-transfer.js'
 import * as THREE from 'three'
 import { contactPatch } from './world-shadow.js'
 import { walkingFeet } from './footwork.js'
@@ -162,8 +163,7 @@ export function irisCrew(scene, terrain) {
       sleeve(0, 0, 0, 0.096, 0.022, 0.158, 0x1d1b19)
     }
   }
-  const convoy = route[2],
-    port = route[3]
+  const convoy = route[2]
   return (s) => {
     const leaving = s.goal.task === 'evac' && s.arrived && s.rescued
     const rescue = s.goal.task === 'rescue' || (s.operation === 'bastion' && s.goal.z === convoy.z)
@@ -177,13 +177,8 @@ export function irisCrew(scene, terrain) {
     counter = 0
     seams = 0
     for (let i = 0; i < 2; i++) {
-      const tx = leaving ? port.x - 12.5 : convoy.x + (i ? 7.22 : -7.3)
-      const tz = leaving ? port.z + 1 + i * 1.6 : convoy.z + (i ? 11.2 : 3.85)
-      const distance = Math.hypot(tx - s.x, tz - s.z)
-      const angle = Math.atan2(tx - s.x, tz - s.z)
-      const end = Math.min(distance, 2.1 + 1.6 * Math.abs(Math.cos(angle + s.yaw)))
-      const t = Math.min(1, Math.max(0, (s.atStop - 0.36 * i) / 3.48))
-      const { stride, feet } = gait(distance - end, moving ? t : 0)
+      const { distance, end, angle, progress, metres } = irisWalk(s, route, i)
+      const { stride, feet } = gait(metres, moving ? progress : 0)
       const radius = leaving ? end + stride : distance - stride
       const x = s.x + Math.sin(angle) * radius
       const z = s.z + Math.cos(angle) * radius

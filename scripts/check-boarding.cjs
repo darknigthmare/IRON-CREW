@@ -83,6 +83,43 @@ const { mkdirSync } = require('node:fs')
     })
     console.log('Bas du pantalon dans la tige', cuffs)
     assert.ok(cuffs.samples > 500 && cuffs.maxRadius < 0.069)
+    const seating = await p.evaluate(async () => {
+      const { forge } = await import('/src/forge.js')
+      const { crew } = await import('/src/crew-mesh.js')
+      const { seats } = await import('/src/seats.js')
+      const { createWalker, boardingPose, boardingDuration } = await import('/src/boarding.js')
+      const f = forge({ low: true })
+      const errors = {}
+      for (const [role, seat] of Object.entries(seats)) {
+        const actor = createWalker(f, { add() {} }, role)
+        const cabin = crew(f, actor.root.clone(false), seat, role)
+        f.finish()
+        if (!(await actor.ready) || !(await cabin.ready)) throw new Error('Uniforme absent ' + role)
+        let suit
+        actor.root.traverse((o) => {
+          if (o.isSkinnedMesh) suit = o
+        })
+        const atRest = cabin.suit.getObjectByName('Coverall')
+        cabin.animate({ time: 0, recoil: 0, speed: 0, radio: [] }, false)
+        cabin.person.updateMatrixWorld()
+        const pose = boardingPose(role, boardingDuration)
+        actor.root.position.set(pose.x, pose.y, pose.z)
+        actor.update(boardingDuration, pose)
+        actor.root.updateMatrixWorld()
+        let max = 0
+        const a = actor.root.position.clone(),
+          b = a.clone()
+        for (let i = 0; i < suit.geometry.attributes.position.count; i++) {
+          suit.getVertexPosition(i, a)
+          atRest.getVertexPosition(i, b)
+          max = Math.max(max, suit.localToWorld(a).distanceTo(atRest.localToWorld(b)))
+        }
+        errors[role] = max
+      }
+      return errors
+    })
+    console.log('Écart entre la tenue de marche en fin de descente et le patron assis, en mètres', seating)
+    for (const d of Object.values(seating)) assert.ok(d < 0.008)
     await click('solo')
     await click('deploy')
     await p.waitForFunction(() => window.session?.view.boarding > 0)

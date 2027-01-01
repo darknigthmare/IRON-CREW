@@ -286,7 +286,8 @@ function assignment(s, role, inputs) {
   if (s.truckFault && role === 'gunner') return s.truckDuty === 'ai' ? 'repair' : 'observe'
   switch (role) {
     case 'driver':
-      if (s.yielding) return Math.abs(s.speed) < 0.5 ? 'wait' : 'brake'
+      if (s.yielding || s.clearance) return Math.abs(s.speed) < 0.5 ? 'wait' : 'brake'
+      if (s.bridgeWait) return 'detour'
       if (s.hold || s.time < 1.2 || (s.arrived && !s.obstructed)) return 'wait'
       if (s.detour?.length || s.obstructed) return 'detour'
       if (s.brake || Math.hypot(s.goal.x - s.x, s.goal.z - s.z) < 30) return 'brake'

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { truckPose } from './convoy.js'
+import { truckPose, truckTravel } from './convoy.js'
 import { props } from './world-props.js'
 import { transport } from './world-logistics.js'
 import { contactPatch } from './world-shadow.js'
@@ -49,6 +49,19 @@ function overheated(root) {
   }
 }
 
+// Repère du plateau partagé avec les passagers, y compris en dévers.
+export function placeTruck(root, { x, z, yaw }, height) {
+  const c = Math.cos(yaw),
+    sin = Math.sin(yaw)
+  const ground = (u, v) => height(x - c * u + sin * v, z - sin * u - c * v)
+  const front = ground(0, 2.37),
+    rear = ground(0, -2.31)
+  const pitch = -Math.atan2(front - rear, 4.68)
+  const roll = Math.atan2(ground(1, 0) - ground(-1, 0), 2)
+  root.position.set(x, (front + rear) / 2, z)
+  root.rotation.set(pitch, Math.PI - yaw, roll, 'YXZ')
+}
+
 // Même camion que le transport stationné à l’académie. On fabrique les lots
 // en coordonnées locales une seule fois à sa première entrée dans la scène.
 function build(scene, terrain, textures) {
@@ -78,6 +91,10 @@ function build(scene, terrain, textures) {
     kit.drum(dir * 1.03, 2.87, 2.16, 0.25, 0.16, 0.25, 0x342f22)
     kit.light(dir * 1.03, 3, 2.16, 0.173, 0.16, 0.173, 0xffad25)
   }
+  // Collier de durite et traverse de prise sous le capot de visite.
+  kit.drum(0.165, 1.36, 3.257, 0.16, 0.085, 0.16, 0x353934, Math.PI / 2)
+  kit.drum(0.165, 1.36, 3.296, 0.077, 0.028, 0.077, 0xe3b453, Math.PI / 2)
+  kit.box(-0.22, 1.48, 3.279, 0.28, 0.044, 0.062, 0xa0a38e)
   kit.bake()
   for (const w of wheels.values()) w.batch.bake()
   // Les lots fixes du paysage gèlent normalement leurs matrices mondiales.
@@ -101,16 +118,8 @@ function build(scene, terrain, textures) {
     if (s.truckFault) hood ??= overheated(root)
     hood?.(s)
     const { x, z, yaw } = pose
-    const c = Math.cos(yaw),
-      sin = Math.sin(yaw)
-    const ground = (u, v) => height(x - c * u + sin * v, z - sin * u - c * v)
-    const front = ground(0, 2.37),
-      rear = ground(0, -2.31)
-    const pitch = -Math.atan2(front - rear, 4.68)
-    const roll = Math.atan2(ground(1, 0) - ground(-1, 0), 2)
-    root.position.set(x, (front + rear) / 2, z)
-    root.rotation.set(pitch, Math.PI - yaw, roll, 'YXZ')
-    for (const { axle } of wheels.values()) axle.rotation.x = s.truckDistance / 0.58
+    placeTruck(root, pose, height)
+    for (const { axle } of wheels.values()) axle.rotation.x = truckTravel(s) / 0.58
     pulse.opacity = 0.16 + 0.84 * Math.pow(Math.max(0, Math.cos(s.time * 8)), 4)
     shade(x, z, yaw)
   }

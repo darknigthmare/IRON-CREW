@@ -1,3 +1,4 @@
+import { currentLine } from './crew-briefing.js'
 import { warningPulse } from './base-warning.js'
 import { halfGauge } from './suspension.js'
 import { skyBlend } from './sky-cycle.js'
@@ -131,7 +132,7 @@ export class AudioRig {
       this.wind = loop(c, this.noise, pan(c, this.shell, 0.34), 730, 0.5)
       this.rain = loop(c, this.noise, this.shell, 3400, 0.66)
       this.air = loop(c, this.noise, pan(c, this.shell, -0.34), 255, 0.6)
-      this.boots = pan(c, this.scenery, 0)
+      this.boots = new Map()
       this.duckUntil = 0
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {})
@@ -235,32 +236,29 @@ export class AudioRig {
     this.impulses.clear()
     if (!this.previous) return
     follow(this.bus.gain, 0, this.ctx.currentTime, 0.025)
-    this.foot = null
     this.previous = null
   }
 
-  // La foulée mesurée exclut les pas bloqués par un mur ou par le char.
-  footsteps(s, walker, rain, now) {
-    if (!walker || !this.foot) {
-      this.walked = 0
-      this.foot = walker ? { x: walker.x, z: walker.z } : null
-      return
+  // L’impact est annoncé par le même appui que la trace. Les directions
+  // fixes partagées évitent qu’un deuxième équipier déplace le son du premier.
+  footfall(ground, position, level) {
+    if (!this.ctx || !this.volume || !level) return
+    const direction = Math.round(Math.max(-1, Math.min(1, position)) * 8) / 8
+    if (!this.boots.has(direction)) this.boots.set(direction, pan(this.ctx, this.scenery, direction))
+    const port = this.boots.get(direction)
+    this.pulse(port, ground.roll, 0.48 * ground.impact * level, 0.14)
+    if (ground.kind === 'metal') {
+      this.pulse(port, ground.crunch, 0.21 * level, 0.14, 0, 0, 3.2)
+      this.pulse(port, 332, 0.042 * level, 0.24, 0, 297)
+    } else {
+      this.pulse(port, ground.crunch, 0.105 * level, 0.18)
+      if (ground.wet) this.pulse(port, 1280, 0.16 * ground.wet * level, 0.23, 0.025)
     }
-    this.walked += Math.hypot(walker.x - this.foot.x, walker.z - this.foot.z)
-    this.foot.x = walker.x
-    this.foot.z = walker.z
-    if (this.walked < 0.96) return
-    this.walked %= 0.96
-    this.stepRight = !this.stepRight
-    const ground = groundSound(s, walker.x, walker.z, rain)
-    follow(this.boots.pan, this.stepRight ? 0.13 : -0.13, now, 0.01)
-    this.pulse(this.boots, ground.roll, 0.48 * ground.impact, 0.14)
-    this.pulse(this.boots, ground.crunch, 0.105, 0.18, 0.025)
-    if (ground.wet) this.pulse(this.boots, 1280, 0.16 * ground.wet, 0.23, 0.065)
   }
 
   update(s, role, dt, walker, yaw = 0) {
     if (!this.ctx || !this.volume) return
+    this.listenerRole = role
     const now = this.ctx.currentTime
     const prev = this.previous
     const outside = role === 'outside'
@@ -281,7 +279,7 @@ export class AudioRig {
       }
       follow(this.truck.level, escort ? (0.11 + 0.13 * open) * escort.level : 0, now, 0.1)
     }
-    const last = s.radio.at(-1)
+    const last = currentLine(s)
     if (last && last.id !== this.radioId) {
       this.radioId = last.id
       if (s.time - last.time < 1) this.intercom(last, sources[last.role]?.pan ?? 0)
@@ -299,7 +297,6 @@ export class AudioRig {
     follow(this.wind.level, (0.009 + 0.085 * open) * (gust + speed) * (snow ? 1 + rain * 0.65 : 1), now)
     follow(this.rain.level, snow ? 0 : rain * (0.05 + open * 0.027), now)
     follow(this.air.level, (0.045 + 0.13 * open) * gust, now)
-    this.footsteps(s, outside ? walker : null, rain, now)
 
     const { engine, left, right, ring, loader, breech, commander, driver } = this.ports
     const alarm = warningPulse(s)

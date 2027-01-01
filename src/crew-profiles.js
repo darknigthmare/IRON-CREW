@@ -1,3 +1,4 @@
+import { currentLine } from './crew-briefing.js'
 // Mensurations des personnages fictifs. L’origine des vues est l’axe des yeux.
 export const PROFILES = {
   driver: { name: 'Malik Fall', height: 1.81, eyes: 1.7, phase: 1.1 },
@@ -65,7 +66,7 @@ export function posture(s, role, steer = 0) {
   const phase = PROFILES[role].phase
   const t = s.time
   const { yaw, tilt } = gaze(s, role, steer)
-  const speech = s.radio.at(-1)
+  const speech = currentLine(s)
   const age = speech && t - speech.time
   const speaking = speech?.role === role && age >= 0 && age < Math.min(3, speech.text.length * 0.053)
   const wave = Math.sin(t * 0.72 + phase)

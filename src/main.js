@@ -413,6 +413,12 @@ function action(value) {
           }
         })
       break
+    case 'dispatch':
+      if (session && ['I', 'U', 'J', 'K'].includes(arg)) {
+        resume()
+        session.command(arg)
+      }
+      break
     case 'field':
       if (session && issueIntervention(session.s, arg)) resume()
       break
@@ -487,10 +493,11 @@ function action(value) {
           .catch(() => notify('Archivage impossible. Vérifiez l’espace et le stockage local.'))
       break
     case 'photo':
+    case 'incidentFilm':
     case 'replay':
       returnFromFilm = screen
       screen = 'cinema'
-      film = cinema(session, a === 'replay', closeFilm, notify)
+      film = cinema(session, a !== 'photo', closeFilm, notify, a === 'incidentFilm')
       break
     case 'exitCinema':
       closeFilm()

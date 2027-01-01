@@ -4,7 +4,8 @@ import { convoyLabel, escorted } from './convoy.js'
 import { surveyKeys } from './survey.js'
 import { terrainFor } from './terrain.js'
 import { mapCanvas, mapPanel, forkControl } from './sector.js'
-import { ordersFor } from './crew-roles.js'
+import { markerText, readiness } from './crew-briefing.js'
+import { ordersFor, passageOrders } from './crew-roles.js'
 import { PROFILES } from './crew-profiles.js'
 import { CREW_TASKS, nextBranch } from './crew-ai.js'
 import { boarding } from './lobby.js'
@@ -90,7 +91,7 @@ export function home(prefs) {
       <div class="strap"><i class="slash"></i>Simulateur de blindés</div>
       <nav aria-label="Menu principal">${items.map(([a, label]) => btn(a, label + icon('next'), a, 'choice')).join('')}</nav>
     </div>
-    <div class="edition"><i class="slash"></i> v0.9.1 <span></span> Prototype</div>
+    <div class="edition"><i class="slash"></i> v0.10.0 <span></span> Prototype</div>
     <button class="spec" data-act="spec">${tankIcon}<span><small>VBC-04${prefs.vehicle === 'belierA' ? ' A' : ''}</small>Bélier</span>${icon('plus')}</button>`
   $('#menu').hidden = false
   $('#cover').hidden = false
@@ -329,6 +330,21 @@ function diagnostics(scene) {
     ${t ? `<small>Sur ${t.n} intervalles entre rendus WebGL, médiane de ${ms(t.median)} et 95ᵉ percentile de ${ms(t.p95)}.</small>` : ''}</details>`
 }
 
+// Les ordres restent disponibles à la carte même si les aides sont masquées.
+function watchPanel(session, canChoose) {
+  const { s, crew, role, outside } = session
+  const list = readiness(s, outside ? { [role]: { outside: true } } : {})
+  const prompt = canChoose
+    ? [['I', 'Appel des postes'], ['U', 'Observer le fanion'], ...passageOrders(s, crew)]
+    : []
+  return `<section class="crew-check"><h3>Quart de bord</h3>
+    <p>${safe(markerText(s))}</p>
+    ${list.map((item) => `<div class="row"><span>${safe(item.text)}</span><b>${item.role === role ? 'Vous' : crew?.[item.role] ? 'Équipier' : 'IA'}</b></div>`).join('')}
+    ${s.handoff ? `<small>${duration(s.handoff.time)} · ${safe(s.handoff.text)}</small>` : ''}
+    ${prompt.length ? '<div class="drills">' + prompt.map(([key, label]) => btn('dispatch:' + key, key + ' · ' + label, '', 'flat')).join('') + '</div>' : ''}
+    </section>`
+}
+
 export function pause(session, map = false) {
   const { s, role, outside, crew, code } = session
   const screenRole = outside ? 'outside' : role
@@ -349,6 +365,7 @@ export function pause(session, map = false) {
         <h3>${safe(s.goal?.label || tag)}</h3>
         <p>${session.base?.blind ? 'Diagnostic en cours.' : s.workshop ? '' : safe(s.objective) + '. '}${session.base?.blind ? '' : outside ? fieldHint(s, session.walker) || inspection(s, session.walker) : hint(s, role)}</p>
         ${rescuePanel(s, !outside)}
+        ${!session.base?.blind && (map || s.departure?.blocked || s.passage?.choice === 'ask') ? watchPanel(session, canChoose) : ''}
         ${!s.interventions && escorted(s) ? `<h3>Convoi Aurore · ${s.deliveries}/2 livraisons</h3><div class="row">${convoyLabel(s)}<b>${s.breaks} rupture(s)</b></div><small>Restez à moins de 125 m du camion. À bord, le conducteur le surveille avec V.</small>` : ''}
         ${s.duel ? `<h3>Duel · Char ${s.duel.team}</h3><p>Adversaire · ${s.duel.rival.players} à bord · ${s.duel.rival.hits} cibles · ${Math.round(s.duel.rival.distance)} m</p>` : ''}
         ${
@@ -418,6 +435,7 @@ export function pause(session, map = false) {
           <small>Faites glisser la vue pour regarder ou viser. Touchez les instruments pour les actionner.</small>`
         }
         ${!map ? (session.base?.panel() ?? '') : ''}
+        ${!map && !code && session.recorder.length > 2 ? btn('incidentFilm', 'Revoir les 15 dernières secondes', 'replay', 'saved') : ''}
         ${!map ? diagnostics(session.scene) : ''}
       </div>
       ${mapCanvas}
@@ -494,6 +512,11 @@ export function guide(session) {
   }
   if (!outside && (s.mode === 'mission' || s.visit) && (role === 'commander' || !session.crew?.commander))
     controls.push(['B', 'Itinéraire'])
+  if (!outside && !s.workshop && (role === 'commander' || !session.crew?.commander)) {
+    if (role !== 'commander') controls.unshift(...passageOrders(s, session.crew))
+    if (s.hold || s.departure?.blocked) controls.push(['I', 'Appel'])
+    if (s.marker && !s.marker.visible) controls.push(['U', 'Observer'])
+  }
   if (s.drill || s.workshop) controls.pop()
   if (s.incident || s.workshop)
     controls.unshift(['R', s.interventions ? 'Intervenir' : s.workshop ? 'Réviser' : 'Réparer'])
@@ -523,6 +546,7 @@ export function touchControls(session) {
   }[screenRole]
   if (!outside && role !== 'commander' && role !== 'driver' && s.hold) buttons.push(['O', 'Départ'])
   if (!outside && role === 'gunner' && s.vehicle === 'belierA') buttons.push(['A', 'AP'], ['D', 'HE'])
+  if (!outside && role !== 'commander' && !crew.commander) buttons.push(...passageOrders(s, crew))
   if (outside && session.base?.signal) buttons.push(['F', 'Signal'])
   if (s.incident || outside)
     buttons.push(['R', s.interventions ? 'Intervenir' : s.workshop ? 'Réviser' : 'Réparer'])

@@ -1,5 +1,8 @@
 import { terrainFor } from './terrain.js'
 import { say } from './mission-flow.js'
+import { truckContact } from './convoy.js'
+import { onHull, sweptPerson } from './hulls.js'
+import { priorityCall } from './crew-briefing.js'
 
 // Le guide et le conducteur doivent se voir tous les deux. La vue du pilote part de
 // l'avant de la caisse. Les panneaux et les cloisons de l'atelier occultent les bras.
@@ -14,7 +17,10 @@ export function inSight(s, walker, yaw) {
   const terrain = terrainFor(s.mapId)
   for (let m = 3; m < range; m += 0.18) {
     const u = m / range
-    if (terrain.blocked(s.x + x * u, s.z + z * u, 0.09)) return false
+    const px = s.x + x * u,
+      pz = s.z + z * u
+    if (terrain.blocked(px, pz, 0.09) || truckContact(s, terrain, px, pz, 0.09)) return false
+    if (s.platoon?.other && onHull(s.platoon.other, px, pz, 0.09)) return false
   }
   return true
 }
@@ -42,7 +48,7 @@ export class GroundControl {
   }
   get visible() {
     const { s, walker, view } = this.session
-    return walker && inSight(s, walker, view.yaw)
+    return walker && Math.abs(view.pitch ?? 0) < 0.58 && inSight(s, walker, view.yaw)
   }
   order(go) {
     const { s } = this.session
@@ -51,7 +57,14 @@ export class GroundControl {
       return
     }
     this.moving = go
-    say(s, 'driver', go ? 'Signal reçu. J’avance au pas.' : 'Halte. J’attends un nouveau signal.')
+    if (go) say(s, 'driver', 'Je vous vois. Signal reçu, j’avance au pas.')
+    else
+      priorityCall(
+        s,
+        say,
+        'driver',
+        this.visible ? 'Halte reçue.' : 'Contact perdu. Halte, refaites le signal.',
+      )
   }
   drive(input) {
     const { s } = this.session
@@ -73,16 +86,45 @@ export class GroundControl {
 export function directDriver(session, input) {
   const { s, view } = session
   const guide = s.guide
+  if (guide.traffic && guide.start == null && s.speed > 0.1 && guide.confirmed) {
+    guide.start = s.time
+    say(s, 'radio', 'Ici Aurore, je traverse devant le hangar.')
+  }
   const x = guide.x - s.x,
     z = guide.z - s.z
   guide.yaw = Math.atan2(-x, z)
   const offset = Math.atan2(x, -z) - s.yaw - view.yaw
   const aligned = Math.cos(offset) > 0.8 && Math.cos(s.yaw) > 0.87 && Math.abs(view.pitch ?? 0) < 0.58
   const visible = aligned && !view.optic && inSight(s, guide, guide.yaw)
+  // Garder le geste suspendu après une coupure, même si le joueur n'a
+  // jamais relâché l'accélérateur. Le retour en vue ne vaut pas accord.
+  input.caution = sweptPerson(s, input.drive, input.steer)
+  if ((!visible || input.caution) && guide.confirmed) {
+    guide.confirmed = false
+    guide.reconfirm = true
+    if (!input.caution) priorityCall(s, say, 'driver', 'Guide perdu. Je freine, renouvelons le contact.')
+  }
+  if (!visible || input.caution) guide.released = false
+  else if (guide.reconfirm && !input.drive && Math.abs(s.speed) < 0.08 && !guide.released) {
+    guide.released = true
+    priorityCall(s, say, 'radio', 'Ici le guide, contact repris. Confirmez le départ.')
+  }
+  if (
+    visible &&
+    !input.caution &&
+    input.drive > 0 &&
+    !guide.confirmed &&
+    (!guide.reconfirm || guide.released)
+  ) {
+    guide.confirmed = true
+    guide.reconfirm = false
+    priorityCall(s, say, 'driver', 'Guide en vue. Geste compris, j’avance.')
+  }
   const steer = Math.atan2(-s.x, 6) - Math.atan2(Math.sin(s.yaw), Math.cos(s.yaw))
-  const stop = s.z <= 806.5 || !visible || s.speed > 2.65
+  const stop =
+    s.z <= 806.5 || !visible || (guide.reconfirm && !guide.released) || input.caution || s.speed > 2.65
   guide.motion = stop ? 'stop' : Math.abs(steer) < 0.06 ? 'forward' : steer > 0 ? 'right' : 'left'
-  if (stop) {
+  if (stop || guide.reconfirm) {
     input.actions.push('brake')
     input.drive = 0
     input.steer = 0
@@ -90,6 +132,7 @@ export function directDriver(session, input) {
     // la main après le freinage pour permettre au joueur de se réaligner.
     if (
       !visible &&
+      Math.cos(s.yaw) < 0.87 &&
       !view.optic &&
       Math.abs(view.yaw) < 0.06 &&
       Math.abs(view.pitch ?? 0) < 0.42 &&

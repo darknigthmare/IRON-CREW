@@ -682,3 +682,30 @@ button.saved small {
   display: block;
   color: var(--gold);
 }
+
+#review {
+  position: fixed;
+  top: max(16px, env(safe-area-inset-top));
+  left: 3vw;
+  display: grid;
+  gap: 5px;
+  max-width: min(460px, 85vw);
+  padding: 11px 15px;
+  background: #101914e6;
+  border-left: 3px solid var(--gold);
+  color: #fff8e6;
+  line-height: 1.45;
+  pointer-events: none;
+}
+#review b {
+  text-transform: uppercase;
+  color: var(--gold);
+  letter-spacing: 1px;
+}
+#review small {
+  color: #bbd4c9;
+}
+#cinema .show-support input {
+  width: 18px;
+  height: 18px;
+}

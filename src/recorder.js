@@ -24,7 +24,13 @@ const recovery = [
   'truckOffset',
   'parking',
   'inspectorTime',
+  'inspectorTurn',
+  'inspectorShift',
+  'inspectorWork',
+  'inspectorExtra',
+  'cartTime',
   'boarding',
+  'seating',
 ]
 const truck = ['truckZ', 'truckDistance', 'truckGap', 'truckSpeed']
 
@@ -73,11 +79,12 @@ export class Recorder {
   get end() {
     return this.at(this.length - 1)?.time || 0
   }
-  add(s, role) {
+  add(s, role, walker) {
     if (this.length && s.time - this.end < 0.09999 && s.phase === 'playing') return
     const previous = this.at(this.length - 1)
     const sample = { ...s }
     if (role) sample.recordedRole = role
+    if (walker && role) sample.walkers = { ...s.walkers, [role]: { ...walker } }
     // syncCrew remplace immuablement les intentions modifiées. Les autres
     // objets, y compris les états de duel, sont archivés par valeur.
     for (const key in sample) {
@@ -109,17 +116,40 @@ export class Recorder {
     if (a.stage === b.stage && a.rescued === b.rescued && b.atStop > a.atStop)
       pose.atStop += (b.atStop - a.atStop) * f
     for (const k of linear) pose[k] = a[k] + (b[k] - a[k]) * f
+    if (a.incident && b.incident && a.repairer === b.repairer && b.repair > a.repair)
+      pose.repair += f * (b.repair - a.repair)
     if (a.dispatched && b.dispatched) {
       for (const k of truck) pose[k] = a[k] + (b[k] - a[k]) * f
     }
     if (a.interventions && b.interventions) {
-      for (const k of recovery) pose[k] = a[k] + (b[k] - a[k]) * f
+      for (const k of recovery)
+        if (Number.isFinite(a[k]) && Number.isFinite(b[k])) pose[k] = a[k] + (b[k] - a[k]) * f
       const d = b.towYaw - a.towYaw
       pose.towYaw = a.towYaw + Math.atan2(Math.sin(d), Math.cos(d)) * f
     }
     for (const k of wrapped) {
       const d = b[k] - a[k]
       pose[k] = a[k] + Math.atan2(Math.sin(d), Math.cos(d)) * f
+    }
+    if (a.walkers && b.walkers) {
+      pose.walkers = { ...a.walkers }
+      for (const [role, w] of Object.entries(a.walkers)) {
+        const next = b.walkers[role]
+        if (
+          !next ||
+          next.stride < w.stride ||
+          Math.hypot(w.x - next.x, w.z - next.z) > next.stride - w.stride + 1e-5
+        )
+          continue
+        const part = (pose.walkers[role] = { ...w })
+        for (const k of ['x', 'z', 'stride', 'steps', 'stepLength'])
+          if (Number.isFinite(w[k]) && Number.isFinite(next[k])) part[k] += f * (next[k] - w[k])
+        for (const k of ['yaw', 'heading'])
+          if (Number.isFinite(w[k]) && Number.isFinite(next[k])) {
+            const d = next[k] - w[k]
+            part[k] += f * Math.atan2(Math.sin(d), Math.cos(d))
+          }
+      }
     }
     if (a.targets !== b.targets) {
       for (let n = 0; n < a.targets.length; n++) {

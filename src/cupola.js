@@ -81,8 +81,9 @@ export function mantlet(f, turret, side) {
   }
   // Rangée de tubes et brides sur le flanc incliné.
   for (let i = 0; i < 5; i++) {
-    const z = -0.538 - i * 0.183
-    const x = side * (1.578 - Math.max(0, i - 2) * 0.098)
+    // Les tubes sont en avant du dégagement de l’échelle latérale.
+    const z = -1.245 - i * 0.14
+    const x = side * (1.515 - i * 0.07)
     for (const [t, r, h, color] of [
       [-0.054, 0.091, 0.218, dark],
       [0.029, 0.081, 0.431, olive],
@@ -90,7 +91,19 @@ export function mantlet(f, turret, side) {
       [0.261, 0.086, 0.022, steel],
       [0.279, 0.069, 0.019, black],
     ]) {
-      round(turret, color, x + side * 0.596 * t, 2.236 + 0.72 * t, z - 0.36 * t, r, h, r, -0.461, 0, -0.643 * side)
+      round(
+        turret,
+        color,
+        x + side * 0.596 * t,
+        2.236 + 0.72 * t,
+        z - 0.36 * t,
+        r,
+        h,
+        r,
+        -0.461,
+        0,
+        -0.643 * side,
+      )
     }
   }
   // Plaque d'identification, angles rabattus et rainure du panneau.
@@ -98,7 +111,19 @@ export function mantlet(f, turret, side) {
   bevel(turret, olive, side * 1.577, 2.168, 0.221, 0.079, 0.573, 1.078, 0, 0, 0.224 * side)
   for (const dz of [-0.434, 0.432]) {
     for (const y of [1.961, 2.371])
-      nut(turret, steel, side * (1.629 - (y - 2.159) * 0.214), y, dz + 0.219, 0.023, 0.024, 0.023, 0, 0, quarter)
+      nut(
+        turret,
+        steel,
+        side * (1.629 - (y - 2.159) * 0.214),
+        y,
+        dz + 0.219,
+        0.023,
+        0.024,
+        0.023,
+        0,
+        0,
+        quarter,
+      )
   }
   cable(
     turret,
@@ -221,7 +246,8 @@ export function fittings(f, turret, side) {
   )
   round(turret, black, side * 0.975, 2.642, 1.544, 0.134, 0.072, 0.134)
   round(turret, rim, side * 0.975, 2.72, 1.544, 0.078, 0.141, 0.078)
-  for (let j = 0; j < 5; j++) round(turret, steel, side * 0.975, 2.823 + j * 0.035, 1.544, 0.041, 0.021, 0.041)
+  for (let j = 0; j < 5; j++)
+    round(turret, steel, side * 0.975, 2.823 + j * 0.035, 1.544, 0.041, 0.021, 0.041)
   const mast = side > 0 ? 4.528 : 4.01
   cable(
     turret,
