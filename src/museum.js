@@ -6,6 +6,8 @@ import catalog from '../assets/vehicles/catalog.json'
 import { icon } from './art.js'
 import { hasEmbeddedModels, loadModel } from './model-data.js'
 import { turretControl } from './turret-control.js'
+import { mobility } from './historical-mobility.js'
+import { powerPerTonne, reverseLimit, crossLimit } from './speed-run.js'
 import { launchTrial } from './ft-drive.js'
 import './museum.css'
 
@@ -65,7 +67,35 @@ function list(value) {
     .join('')
 }
 
+function mobilityLinks(spec) {
+  return [
+    [spec.url, 'Table de référence'],
+    [spec.terrainSource, 'Hors route'],
+    [spec.reverseSource, 'Marche arrière'],
+  ]
+    .filter(([url]) => url)
+    .map(
+      ([url, label]) =>
+        `<a href="${escapeText(url)}" rel="noopener noreferrer" target="_blank">${label} ↗</a>`,
+    )
+    .join(' · ')
+}
+
+function mobilitySource(item) {
+  const spec = mobility[item.id]
+  return `<article><small>Mobilité · ${new URL(spec.url).hostname}</small>
+    ${mobilityLinks(spec)}
+    ${list(spec.note)}</article>`
+}
+
 function sheet(item) {
+  const spec = mobility[item.id]
+  const speed = (value, limit) =>
+    value
+      ? number.format(value) + ' km/h'
+      : '≈ ' + number.format(Number(limit.toFixed(1))) + ' km/h <small>(estimée)</small>'
+  const unit = spec.unit || 'hp'
+
   const d = item.dimensions
   const rows = [
     ['Longueur de caisse', d.lengthHull],
@@ -76,9 +106,24 @@ function sheet(item) {
     ['Masse', item.massTonnes, 't'],
     ['Équipage', item.crew.length, 'pers.'],
   ]
-  return `<h3>Mesures publiées</h3>
+  return `<h3>Mobilité · ${escapeText(spec.engine)}</h3>
+    <dl class="mu-specs">
+      <div><dt>Route retenue</dt><dd>${speed(spec.road)}</dd></div>
+      <div><dt>Hors route</dt><dd>${speed(spec.cross, crossLimit(spec))}</dd></div>
+      <div><dt>Marche arrière</dt><dd>${speed(spec.reverse, reverseLimit(spec))}</dd></div>
+      <div><dt>Puissance</dt><dd>${spec.hp} ${unit}</dd></div>
+      <div><dt>Puissance massique</dt><dd>${measured.format(powerPerTonne(item))} kW/t</dd></div>
+      <div><dt>Autonomie</dt><dd>${spec.range} km</dd></div>
+    </dl>
+    <p>${escapeText(spec.note)} ${mobilityLinks(spec)}</p>
+    <details class="mu-measures">
+      <summary>Comment fonctionne l’essai ?</summary>
+      <p>Sur la ligne droite, accélérez avec Z ou ↑. Freinez avec Espace et utilisez V pour voir le véhicule de l’extérieur. Mesures aux 100, 400 et 1 000 m. B affiche le bilan à l’arrêt.</p>
+      <p>Le cadran d’essai et la vue de route sont des adaptations du musée. L’accélération, le virage et le freinage sont simulés. Les valeurs absentes de la source sont estimées pour le jeu. Les puissances massiques sont calculées avec la masse de la fiche.</p>
+    </details>
+    <h3>Mesures publiées</h3>
     <dl>${rows.map(([key, value, unit = 'm']) => `<div><dt>${key}</dt><dd>${Number(value) > 0 ? number.format(value) + ' ' + unit : unknown}</dd></div>`).join('')}</dl>
-    <details class="mu-measures" hidden>
+    <details class="mu-measures mu-compare" hidden>
       <summary>Comparer au modèle 3D</summary>
       <p>Encombrement extérieur en mètres dans la position d’origine, accessoires compris. ${['tiger-i', 'renault-ft'].includes(item.id) ? 'Les dimensions sont obtenues sans redimensionnement global.' : 'Le modèle a été ajusté séparément sur chaque axe documenté.'}</p>
       <table><thead><tr><th>Axe</th><th>Fiche</th><th>Modèle</th></tr></thead>
@@ -101,7 +146,7 @@ function sheet(item) {
 }
 
 function references(item) {
-  return `<h3>Références</h3>
+  return `<h3>Références</h3>${mobilitySource(item)}
     <p>Les mesures proviennent des publications ci-dessous. La géométrie et les positions de caméra restent des estimations.</p>
     ${
       item.sources
@@ -166,7 +211,10 @@ function layout() {
     <div class="mu-space">
       <canvas tabindex="0" aria-label="Modèle 3D. Faites glisser pour tourner, utilisez la molette ou pincez pour zoomer."></canvas>
       <div class="mu-loading" role="status"><span></span><button hidden data-m="retry">Réessayer</button></div>
-      <button data-m="drive-ft" style="position:absolute;left:var(--mu-gap);top:5%;padding:0 12px;color:#152019;background:#f4c572;font-weight:700" hidden>Essai sur piste</button>
+      <div class="mu-trials">
+        <button data-m="speed-run" hidden>Essai de vitesse</button>
+        <button data-m="drive-ft" hidden>École du FT</button>
+      </div>
       <span class="mu-scale" hidden></span>
       <span class="mu-gaze" hidden></span>
       <div class="mu-pivot" hidden>
@@ -819,27 +867,27 @@ function viewer(canvas, redraw, contextMessage) {
     get trial() {
       return trial
     },
-    drive() {
-      if (trial || !turn || !vehicle || !crew.every(Boolean)) return
+    drive(item, run, beginner, audio) {
+      if (trial || !vehicle || !crew.every(Boolean) || (!run && !turn)) return
       controls?.dispose()
       controls = null
       head.set(null)
       setShell(false)
-      turn(0)
+      turn?.(0)
       cancelAnimationFrame(frame)
       frame = null
       const leave = () => {
         trial?.dispose()
         trial = null
-        turn(state.angle)
+        turn?.(state.angle)
         resize()
         canvas.focus({ preventScroll: true })
       }
       try {
-        trial = launchTrial({ renderer, vehicle, soft, disposeTree, leave })
+        trial = launchTrial({ renderer, vehicle, soft, disposeTree, leave, item, run, beginner, audio })
       } catch (error) {
         leave()
-        console.error('Essai du Renault FT', error)
+        console.error('Essai de conduite', item.id, error)
         return false
       }
       return true
@@ -930,7 +978,7 @@ function viewer(canvas, redraw, contextMessage) {
   }
 }
 
-export async function museum(close) {
+export async function museum(close, beginner = false, audio) {
   const previous = document.activeElement
   const root = document.createElement('section')
   root.id = 'museum'
@@ -994,7 +1042,7 @@ export async function museum(close) {
     const state = viewport?.state
     const station = state?.seat != null ? selection.crew[state.seat] : null
     if (ready && selection) bookmark('#musee/' + selection.id + (station ? '/' + station.role : ''))
-    const measures = find('.mu-measures')
+    const measures = find('.mu-compare')
     if (measures && state?.dimensions) {
       measures.hidden = false
       for (const td of all('[data-measure]'))
@@ -1011,6 +1059,7 @@ export async function museum(close) {
       button.setAttribute('aria-pressed', String(state?.seat === index))
       button.title = ready && button.disabled ? 'Caméra indisponible pour ce poste' : ''
     }
+    action('speed-run').hidden = !ready || !!station || !mobility[selection?.id]
     action('drive-ft').hidden = !ready || selection?.id !== 'renault-ft' || !!station || !viewport.canTurn()
     action('cut').disabled = !ready || !viewport.canCut()
     action('cut').setAttribute('aria-pressed', String(!!state?.cut))
@@ -1193,10 +1242,11 @@ export async function museum(close) {
       viewport.fit(view)
     }
     if (seat != null || point != null) visit(Number(seat ?? point))
-    if (m === 'drive-ft' && ready && selection?.id === 'renault-ft') {
+    if (ready && (m === 'speed-run' || (m === 'drive-ft' && selection?.id === 'renault-ft'))) {
       drawer()
       pivotPanel(false)
-      if (!viewport.drive()) message('Essai indisponible sur ce modèle.', true)
+      if (!viewport.drive(selection, m === 'speed-run', beginner, audio))
+        message('Essai indisponible sur ce modèle.', true)
     }
     if (m === 'enter') visit(selection.crew.findIndex((_, i) => viewport.canSit(i)))
     if (m === 'leave') leave()

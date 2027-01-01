@@ -55,6 +55,15 @@ export function convoyReady(s) {
 
 export function convoyLabel(s) {
   if (s.truckFault) return 'Camion en panne'
+  if (s.truckParked && s.flood && !s.refugeDone)
+    return (
+      s.evacuated +
+      (s.refugeJoined
+        ? ' en route vers le refuge'
+        : s.gateTime != null
+          ? ' à la rampe'
+          : ' à bord, camion arrêté')
+    )
   if (s.truckParked) return s.evacuated + ' à l’abri'
   if (!s.dispatched) return 'Départ du camion après 30 m'
   if (s.arrived && convoyReady(s)) return 'Camion regroupé'

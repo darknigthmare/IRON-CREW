@@ -122,6 +122,7 @@ export function props(scene, low, textures) {
     mesh.renderOrder = 11
     mesh.geometry.computeBoundingSphere()
     mesh.userData.workshop = z >= 804 && z < 835 && Math.abs(x) < 11
+    if (w >= 3 && !mesh.userData.workshop) mesh.userData.limit = 540
     mesh.userData.face = new THREE.Plane().setFromNormalAndCoplanarPoint(
       new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.quaternion),
       mesh.position,

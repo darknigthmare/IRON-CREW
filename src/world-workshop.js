@@ -1,3 +1,4 @@
+import { lightCycle } from './sky-cycle.js'
 import { baseRooms } from './base-rooms.js'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -295,6 +296,7 @@ export function workshop(scene, { detail, drum, light, box, plaque, textures }, 
   const lines = wires(scene, textures.low)
   const lightBeams = dustBeams(scene)
   const panes = []
+  const moonlight = new THREE.Color(0x7794bc)
   const black = 0x232524,
     steel = 0x424e4b,
     iron = 0x827c69
@@ -390,15 +392,13 @@ export function workshop(scene, { detail, drum, light, box, plaque, textures }, 
     mark(state)
     const { x, z } = camera.position
     lines.visible = Math.abs(x) < 60 && Math.abs(z - 820) < 65
+    const { day, overcast, dusk, night } = lightCycle(state)
     for (const [mat, color] of panes)
       mat.emissive
         .copy(color)
-        .multiplyScalar(state.weather === 'dusk' ? 0.19 : state.weather === 'rain' ? 0.54 : 1)
-    lightBeams.visible =
-      lines.visible &&
-      Math.abs(x) < 10.35 &&
-      z > 799 &&
-      z < 834 &&
-      (!state.weather || state.weather === 'clear')
+        .lerp(moonlight, night)
+        .multiplyScalar(day + 0.54 * overcast + 0.19 * dusk + 0.045 * night)
+    lightBeams.material.opacity = 0.117 * day
+    lightBeams.visible = lines.visible && Math.abs(x) < 10.35 && z > 799 && z < 834 && day > 0.01
   }
 }

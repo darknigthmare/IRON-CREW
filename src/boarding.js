@@ -2,14 +2,16 @@ import * as T from 'three'
 import { crew } from './crew-mesh.js'
 import { models, wrapFingers } from './crew-hands.js'
 import { PROFILES } from './crew-profiles.js'
+import { bodyScale, consoleArc, restingFoot, soleDepth } from './crew-fit.js'
 import { group, colors } from './forge.js'
 import { approachLength, approachPose, playerFeet, walkingFeet } from './footwork.js'
 import { servicePose, serviceSockets } from './service-pose.js'
 import { seats } from './seats.js'
 import { inspectorAccess } from './interventions.js'
 import { rolesFor } from './crew-roles.js'
-import { routes, stepTime } from './access.js'
+import { ladderBase, routes, stepTime } from './access.js'
 import { crossingPose, eyesCamera, eyePoint, followCamera, setActor, stepRig } from './access-rig.js'
+import { boardingLamp } from './boarding-lamp.js'
 import { boardingContacts, markerDisplay } from './boarding-contacts.js'
 
 const { lerp, smoothstep } = T.MathUtils
@@ -17,7 +19,6 @@ const up = new T.Vector3(0, 1, 0),
   down = up.clone().negate()
 const vec = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 const sides = [-1, 1]
-const soleDepth = 0.0635
 const thighLength = 0.455,
   shinLength = 0.421
 const ramp = (t, a, b) => smoothstep(t, a, b)
@@ -152,7 +153,7 @@ export function createWalker(f, parent, role) {
   const root = group(parent),
     body = group(root)
   root.name = 'À pied · ' + PROFILES[role].name
-  const scale = PROFILES[role].eyes / 1.64
+  const scale = bodyScale(role)
   body.scale.setScalar(scale)
   const actor = crew(f, body, { x: 0, y: 1.64, z: -0.108 }, role, true)
   const { person, head, torso, gear, shoes } = actor
@@ -183,6 +184,7 @@ export function createWalker(f, parent, role) {
     return { upper, lower, hand }
   })
   head.name = 'Casque'
+  const light = role === 'driver' ? boardingLamp(f, person, scale) : null
   const wrench = group(person)
   wrench.name = 'Clé à cliquet'
   wrench.scale.setScalar(1 / scale)
@@ -204,6 +206,8 @@ export function createWalker(f, parent, role) {
       walkWeight = 1,
       holds,
       motion = 'idle',
+      weather,
+      lampTime,
       talking = false,
       feet = null,
       lean = 0,
@@ -220,6 +224,8 @@ export function createWalker(f, parent, role) {
       sit = 0,
       settleWeight = 0,
       climb = 0,
+      lower: descent = 0,
+      fold = 0,
     } = {},
   ) {
     const moving = motion === 'walk',
@@ -232,6 +238,7 @@ export function createWalker(f, parent, role) {
     const steps = feet ?? (moving ? walkingFeet(stride, stepCount, stepLength) : null)
     const swing = steps && moving ? (steps[1].offset - steps[0].offset) / 0.62 : 0
     state.time = t
+    state.weather = weather
     state.radio.length = 0
     if (talking) {
       talk.time = talking === true ? t - (t % 0.96) : talking[0]
@@ -242,7 +249,7 @@ export function createWalker(f, parent, role) {
     head.userData.forward = Math.max(grip, clearance) * 0.04
     torso.visible = !firstPerson || !working
     gear.visible = !firstPerson
-    let dip = crouch + contact * (station.dip ?? 0.014) + 0.009 * (1 - sit) + 0.045 * swing * swing
+    let dip = crouch + contact * (station.dip ?? 0.014) + 0.045 * swing * swing
     // Si la jambe d'appui est en extension, abaisser le bassin avant de
     // résoudre les genoux. Sinon le solveur décolle la semelle du barreau.
     const rest = 1.64 - 0.714 - soleDepth
@@ -268,6 +275,7 @@ export function createWalker(f, parent, role) {
     head.rotation.x += lean * 0.45 + 0.06 * Math.sin(t * 0.92) - 0.32 * clearance
     head.rotation.y += 0.105 * Math.sin(t * 1.6)
     gear.rotation.y = 0.064 * swing
+    const carrying = light?.update(lampTime, torso, swing)
     wrench.visible = working
     if (working) {
       wrench.position.copy(local(station.target))
@@ -281,7 +289,15 @@ export function createWalker(f, parent, role) {
         0.108 + (foot?.offset ?? 0) / scale,
       )
       const hip = vec(k * 0.126, -0.714, 0.108)
-      const knee = bendJoint(hip, ankle, vec((0.16 + 0.91 * climb) * k, 0, -1), thighLength, shinLength)
+      // La couronne se resserre au-dessus du panier. Suivre la rotation
+      // des mollets vers le centre avant de fléchir complètement le genou.
+      const inward = role === 'gunner' ? -1 : role === 'loader' ? 1 : 0
+      const foldLeg = ramp(descent, 0.44, 0.7)
+      const pole = vec((0.16 + 0.91 * climb) * k, 0, -1)
+      if (inward) pole.lerp(vec(inward * (k === inward ? 0.33 : 0.86), 0.53, -1), foldLeg)
+      else if (role === 'commander') pole.x *= 1 - ramp(descent, 0, 0.13)
+      else if (role === 'driver') pole.lerp(vec(0.026 * k + 0.36 * (1 - sit), 0.48, -1), foldLeg)
+      const knee = bendJoint(hip, ankle, pole, thighLength, shinLength)
       knees[i].copy(knee)
       if (legs[i]) {
         const { thigh, shin } = legs[i]
@@ -331,7 +347,12 @@ export function createWalker(f, parent, role) {
         close = motion === 'stop' ? 0 : 0.51 + 0.41 * Math.max(reach, grip)
       const frame = new T.Quaternion(),
         grasp = vec()
-      if (handle?.weight > 0 && handle.side === k) {
+      if (carrying && k > 0) {
+        locked = carrying
+        frame.copy(light.grip.quaternion)
+        grasp.copy(light.grip.position)
+        close = ramp(carrying, 0.63, 1)
+      } else if (handle?.weight > 0 && handle.side === k) {
         locked = handle.weight
         close = lerp(close, handle.close, locked)
         frame.copy(handle.orientation)
@@ -357,13 +378,19 @@ export function createWalker(f, parent, role) {
         }
       } else if (sit > 0) {
         locked = sit
+        if (role !== 'driver' || k < 0) locked *= 1 - fold
         const short = role === 'commander'
         grasp.set(
           (k * (short ? 0.258 : role === 'driver' ? 0.385 : 0.284)) / scale,
           -(short ? 0.238 : 0.225) / scale,
           -(short ? 0.271 : 0.384) / scale,
         )
-        close = lerp(close, 1, sit)
+        if (role === 'driver' && k < 0) {
+          const arc = consoleArc(fold)
+          grasp.x += arc.x / scale
+          grasp.z += arc.z / scale
+        }
+        close = lerp(close, 1, locked)
       }
       wrist.lerp(vec(k * 0.205, -0.5, -0.137), clearance)
       const cuff = vec(k * (0.044 + 0.015 * (1 - close)), -0.026, 0.109 + 0.014 * (1 - close))
@@ -371,7 +398,10 @@ export function createWalker(f, parent, role) {
       const elbow = bendJoint(
         shoulder,
         wrist,
-        vec(k * (0.45 - 0.36 * clearance), -0.66, 0.47 - 0.74 * clearance),
+        vec(k * (0.45 - 0.82 * clearance), -0.66, 0.47 - 0.74 * clearance).lerp(
+          vec((inward ? -0.37 : -0.15) * k, -1, 0.01),
+          sit,
+        ),
         0.309,
         0.273,
       )
@@ -384,6 +414,7 @@ export function createWalker(f, parent, role) {
       hand.position.copy(wrist).sub(cuff.applyQuaternion(hand.quaternion))
       if (working && k > 0 && contact < 1)
         wrench.position.copy(hand.position).sub(vec(0, -0.165 / scale, 0).applyQuaternion(wrench.quaternion))
+      hand.userData.holding = locked > 0.98 && close > 0.79
       wrapFingers(hand, close)
     })
     settle?.(settleWeight)
@@ -396,7 +427,14 @@ export function createWalker(f, parent, role) {
       for (let j = 0; j <= n; j++)
         points.push({ limb, r: r * scale, point: a.clone().lerp(b, n ? j / n : 0) })
     }
-    bore('Casque', 0.137, world(head, vec(0, 0.01, 0)))
+    const equipment = (limb, r, pos) => points.push({ limb, r, point: world(head, vec(...pos)) })
+    equipment('Casque', 0.137, [0, 0.01, 0])
+    for (const side of sides) {
+      equipment('Lunettes', 0.03, [0.054 * side, 0.06, -0.11])
+      equipment('Écouteurs', 0.03, [0.105 * side, -0.021, 0.012])
+    }
+    equipment('Micro', 0.014, [0.023, -0.067, -0.141])
+    if (actor.cover.visible) equipment('Housse', 0.052, [0, 0.092, 0])
     points.push({ limb: 'Yeux', r: 0.034, point: eyePoint(head, vec()) })
     bore('Bassin', 0.105, world(person, vec(-0.101, -0.715, 0.106)), world(person, vec(0.101, -0.715, 0.106)))
     bore('Torse', 0.142, world(torso, vec(0, -0.55, 0.105)), world(torso, vec(0, -0.239, 0.084)))
@@ -423,7 +461,7 @@ export function createWalker(f, parent, role) {
     })
     return points
   }
-  return { root, update, ready, head, arms, samples }
+  return { root, update, ready, head, arms, shoes, samples, role, light }
 }
 
 // Le guide au sol voit ses deux manches et le mouvement qu'interprète l'IA.
@@ -463,8 +501,8 @@ export function signalHands(f, scene) {
 
 export const boardingDuration = 17.4
 const stairs = [
-  [2.03, 0.46],
-  [2.03, 0.93],
+  [2.164, 0.46],
+  [2.164, 0.93],
   [1.935, 1.42],
   [1.925, 1.84],
   [1.837, 2.267],
@@ -474,15 +512,17 @@ function accessPath(role) {
   const [, , x, roof] = routes[role]
   // La pointe dépasse du marchepied. Les crampons sous la voûte prennent
   // appui sur la face supérieure, 3,5 mm sous la cote de chaque poignée.
-  const path = [[2.24, 0]]
+  const path = [[ladderBase, 0]]
   for (const [at, y] of stairs) {
     if (role === 'driver' && y > 1.42) break
-    path.push([at + 0.058, y - 0.0035])
+    path.push([at + (role === 'commander' && y === 1.42 ? 0.143 : 0.058), y - 0.0035])
   }
   if (role === 'driver') path.push([1.39, roof], [1.052, roof])
   else {
-    path.push([1.255, 2.61])
-    if (role === 'commander') path.push([0.87, 2.8], [0.705, roof])
+    // Prendre pied sur le sommet du dernier arceau avant de gagner la
+    // couronne par le côté. La poignée reste utilisable pendant la montée.
+    path.push(role === 'commander' ? [1.164, 2.61] : [1.377, 2.714])
+    if (role === 'commander') path.push([0.91, 2.8], [0.849, roof])
   }
   path.push([x, roof], [x, roof])
   return path
@@ -527,14 +567,6 @@ function latchPose(role, lid, t, along, height) {
   }
 }
 
-function restingFoot(role, k) {
-  const h = PROFILES[role].height / 1.75
-  if (role === 'driver') return { x: 0.14 * k, y: -0.931, z: -0.712, yaw: 0, roll: 0.04 }
-  if (role === 'commander') return { x: 0.139 * k, y: -1.133 * h, z: -0.371, yaw: 0, roll: 0 }
-  const inward = role === 'gunner' ? -1 : 1
-  return { x: 0.139 * k + inward * 0.12, y: -0.98 * h, z: -0.106, yaw: -inward * 0.96, roll: 0 }
-}
-
 export function boardingPose(role, time) {
   const [side, z, x, roof, delay] = routes[role]
   const t = time - delay
@@ -562,6 +594,9 @@ export function boardingPose(role, time) {
     const n = T.MathUtils.clamp(index, 0, last)
     const [a, y] = path[n]
     if (n >= last - 1) return [side * x + k * rimWidth, y, 0, 0]
+    // Présenter le flanc de la semelle au couvercle pendant son ouverture.
+    if (role === 'driver' && n === last - 2) return [side * a, y, -side * k * hipWidth, side * 2.4]
+    if (role === 'commander' && n === last - 2) return [side * a, y, -side * k * hipWidth, side * 2.99]
     return [side * a, y, -side * k * hipWidth, (side * Math.PI) / 2]
   }
   const soles = sides.map((k) => {
@@ -571,9 +606,21 @@ export function boardingPose(role, time) {
       b = contact(n + 2, k)
     const p = n === progress ? 0 : ramp(u, 0.04, 0.96)
     const lift = Math.sin(Math.PI * p)
+    // D'abord monter le bout de la botte, puis franchir le barreau.
+    const offRung = n < 3 ? 0.156 : 0.082
+    const rise = n === progress ? 0 : ramp(u, 0.04, n < 4 ? 0.887 : 0.96)
+    const clear = n === progress ? 0 : ramp(u, 0.04, n < last - 2 ? 0.785 : 0.96)
+    // Le bassin accompagne les appuis à cadence régulière. La cheville
+    // peut reculer plus tôt et passer au-dessus de l’arceau avant de
+    // reprendre la charge. Ces écarts s’annulent à chaque pose du pied.
+    const upperRung = role !== 'driver' && n >= 3 && n <= 5
+    const arc = n >= last - 2 ? 0.04 : upperRung && n === 5 ? 0.186 : 0.085
     return {
-      x: lerp(a[0], b[0], p) + side * 0.06 * lift * (1 - turn),
-      y: lerp(a[1], b[1], p) + (b[1] - a[1] > 0.6 ? 0.079 : 0.121) * lift,
+      draw: upperRung ? 0.146 * Math.sin(Math.PI * Math.sqrt(p)) : 0,
+      lift: (b[1] - a[1]) * (clear - rise) + arc * lift,
+      pitch: lift * (n < last - 2 ? 0.37 : 0),
+      x: lerp(a[0], b[0], p) + side * offRung * lift * (1 - turn),
+      y: lerp(a[1], b[1], rise) + (b[1] - a[1] > 0.6 ? 0.079 : 0.121) * lift,
       z: lerp(a[2], b[2], p),
       yaw: lerp(a[3], b[3], p),
       planted: lift < 0.001,
@@ -617,12 +664,21 @@ export function boardingPose(role, time) {
   const unlock = ramp(t, stop - 2.63, stop - 2.03) * (1 - ramp(t, stop - 1.59, stop - 1.06))
   const clearance = ramp(lower, 0.29, 0.51) * (1 - ramp(lower, 0.845, 0.967))
   const sit = ramp(lower, 0.863, 0.986)
-  const scale = PROFILES[role].eyes / 1.64
+  const scale = bodyScale(role)
   const settleWeight = ramp(lower, 0.987, 1)
+  // Descendre d'abord jambes tendues, puis s'asseoir une fois sous le
+  // rebord du puits. Le chef traverse deux anneaux concentriques.
+  const chief = role === 'commander'
+  const basket = !chief && !pilot
+  const rear = ramp(lower, 0, 0.17) * (1 - ramp(lower, 0.829, 0.986))
+  const slideZ = kneeRoom + (pilot ? 0 : chief ? 0.116 : role === 'loader' ? 0.145 : 0.067) * rear
+  const xBody = lerp(along, seats[role].x, sit)
+  const zBody = lerp(z + centerZ, seats[role].z, sit) + slideZ
+  const yBody = height - sink * lower
   return {
-    x: lerp(along, seats[role].x, sit) + side * (approachLength - approach.stride),
-    y: height - sink * lower,
-    z: lerp(z + centerZ, seats[role].z, sit) + kneeRoom,
+    x: xBody + side * (approachLength - approach.stride),
+    y: yBody,
+    z: zBody,
     yaw,
     handle,
     // Interpoler la direction du regard indépendamment de la fermeture
@@ -631,8 +687,9 @@ export function boardingPose(role, time) {
       ramp(t, 2.38, 3.2) * (0.61 + 0.56 * ramp(t, stop - 3.17, stop - 2.25)) * (1 - ramp(lower, 0.72, 0.993)),
     clearance,
     sit,
+    fold: chief ? 0 : ramp(lower, 0.02, 0.18) * (1 - ramp(lower, 0.93, 0.984)),
     settleWeight,
-    climb: ramp(t, 2.7, 3.8) * (1 - turn),
+    climb: ramp(t, 2.7, 3.38) * (1 - turn),
     lid,
     visible: t < seated,
     step: approach.step + progress,
@@ -655,14 +712,14 @@ export function boardingPose(role, time) {
       (1 - sit),
     crouch:
       Math.abs(soles[0].y - soles[1].y) * 0.325 +
-      (pilot ? 0.154 : 0.33) * squat +
+      (pilot ? 0.154 : chief ? 0.102 : 0.17) * squat +
       tuck * 0.34 * (1 - sit) +
       (pilot ? 0.604 : 0.395) * unlock,
     feet:
       t < 3
         ? approach.feet
         : soles.map((shoe, i) => {
-            const dx = shoe.x - along,
+            const dx = shoe.x + side * shoe.draw - along,
               dz = shoe.z - centerZ
             const slide = ramp(t, downAt - 0.38 + i * 0.32, downAt + 0.18 + i * 0.32)
             const k = sides[i]
@@ -670,11 +727,13 @@ export function boardingPose(role, time) {
             const place =
               role === 'driver'
                 ? ramp(lower, 0.696 + i * 0.03, 0.965 + i * 0.025)
-                : ramp(lower, 0.43 + i * 0.064, 0.862 + i * 0.046)
-            return {
+                : chief
+                  ? ramp(lower, 0.74 + i * 0.038, 0.968 + i * 0.022)
+                  : ramp(lower, 0.53 + i * 0.039, 0.906 + i * 0.026)
+            const foot = {
               support: (!slide && shoe.planted) || sit === 1,
               height: lerp(
-                shoe.y - height + 0.122 * Math.sin(Math.PI * slide),
+                shoe.y - height + shoe.lift + 0.122 * Math.sin(Math.PI * slide),
                 (1.64 - soleDepth) * scale + at.y,
                 place,
               ),
@@ -690,8 +749,23 @@ export function boardingPose(role, time) {
                 place,
               ),
               yaw: lerp(shoe.yaw - yaw, at.yaw + k * 0.064, place),
-              roll: at.roll * place,
+              roll: at.roll * place + shoe.pitch,
             }
+            if (pilot && lower > 0) {
+              // Verrouiller le bout de la semelle en deçà du glacis,
+              // ainsi que le talon au-dessus du plancher pendant le pivot.
+              foot.height = Math.max(foot.height, 0.508 - soleDepth * scale - yBody)
+              const front = -3.068 + 0.087 * (1 - ramp(lower, 0.945, 0.995))
+              foot.offset = Math.max(foot.offset, front - zBody - 0.108 * scale * sit)
+              foot.offset -= 0.232 * ramp(lower, 0.47, 0.63) * (1 - ramp(lower, 0.716, 0.828))
+              if (k < 0) foot.spread -= 0.034 * ramp(lower, 0.29, 0.38) * (1 - ramp(lower, 0.61, 0.75))
+            }
+            if (basket)
+              foot.offset -=
+                (role === 'gunner' ? 0.157 : 0.191) * ramp(lower, 0.43, 0.644) * (1 - ramp(lower, 0.66, 0.91))
+            if (chief) foot.offset -= 0.248 * ramp(lower, 0.398, 0.579) * (1 - ramp(lower, 0.716, 0.921))
+            if (chief && lower > 0) foot.height = Math.max(foot.height, 1.79 - yBody)
+            return foot
           }),
   }
 }
@@ -707,9 +781,11 @@ export function handholds(f, hull) {
   const rail = group(hull)
   rail.name = 'Échelles de tourelle'
   rail.userData.contactPart = rail.name
+  const driverRail = group(hull)
+  driverRail.name = driverRail.userData.contactPart = 'Échelle du conducteur'
   rail.steps = {}
   for (const [role, [side, z, x, roof]] of Object.entries(routes)) {
-    const root = role === 'driver' ? hull : rail
+    const root = role === 'driver' ? driverRail : rail
     if (role === 'driver') {
       // La passerelle affleure le toit et franchit l'épaule inclinée.
       const platform = group(root, -1.18, roof - 0.024, z)
@@ -755,7 +831,9 @@ export function handholds(f, hull) {
       const outer = at * side
       const inner = (y < 1 ? 1.785 : 1.43) * side
       const fold = y === stairs[0][1]
-      const pivot = fold ? (rail.steps[role] = stepRig(f, root, role, inner, y - 0.1, z)) : root
+      const pivot = fold
+        ? (rail.steps[role] = stepRig(f, root, role, inner, y - 0.1, z, outer - inner))
+        : root
       if (fold) pivot.userData.contactPart = pivot.name
       const u = fold ? inner : 0,
         v = fold ? y - 0.1 : 0,
@@ -863,10 +941,12 @@ export function crowd(f, root, scene, hatch, exterior = false) {
   }
   const update = (s, view, height, camera, park) => {
     root.userData.contacts = null
+    root.userData.landmarks = null
     markers(null)
     update.sequence = {}
     update.diagnostic = null
     update.eyes = null
+    update.lamp = null
     for (const actor of walkers.values()) actor.root.visible = false
     const missing = new Set()
     const t = view.boarding
@@ -919,6 +999,7 @@ export function crowd(f, root, scene, hatch, exterior = false) {
         if (Math.hypot(w.x - s.x, w.z - s.z) < 160)
           show((peer ? 'B' : 'A') + role, role, scene, w.x, height(w.x, w.z), w.z, -w.yaw, s.time, {
             ...w,
+            weather: s.weather,
             feet: playerFeet(w, role, height, s),
           })
       }
@@ -933,7 +1014,12 @@ export function crowd(f, root, scene, hatch, exterior = false) {
       const eyes = t != null ? view.boardEyes === role : view.accessRole === role
       const diagnosis = t != null && view.diagnose === role
       const tension = !pose.visible && pose.lid > 0 ? ramp(pose.lid, 0, 0.14) : 0
-      update.sequence[role] = { lid: pose.lid, tension }
+      update.sequence[role] = {
+        lid: pose.lid,
+        tension,
+        fold: pose.fold,
+        stow: 1 - ramp(pose.lower, 0.83, 0.98),
+      }
       if (eyes) update.eyes = role
       if (pose.visible || eyes || diagnosis || crossing) {
         const actor = ensure('A' + role, role, root)
@@ -941,7 +1027,15 @@ export function crowd(f, root, scene, hatch, exterior = false) {
         actor.root.visible = pose.visible || diagnosis || !!crossing
         if (actor.root.visible) missing.add(role)
         setActor(actor, root, s, pose, role, park, height)
-        actor.update(t ?? s.time, { ...pose, firstPerson: eyes, talking: line?.[1] === role && line })
+        const lantern = role === 'driver' && (s.night || s.weather === 'dusk') && pose.visible
+        actor.update(t ?? s.time, {
+          lampTime: lantern ? (t ?? 3) : undefined,
+          ...pose,
+          firstPerson: eyes,
+          talking: line?.[1] === role && line,
+          weather: diagnosis && view.fitCover != null ? (view.fitCover ? 'rain' : 'clear') : s.weather,
+        })
+        if (lantern) update.lamp = actor.light.glass
         if (diagnosis && !eyes) followCamera(root, actor, role, camera)
         if (eyes) eyesCamera(actor, pose, camera)
         if (diagnosis) update.diagnostic = actor
@@ -971,7 +1065,14 @@ export function crowd(f, root, scene, hatch, exterior = false) {
   }
   update.measure = () => {
     if (update.diagnostic) {
-      root.userData.contacts = boardingContacts(root, update.diagnostic)
+      const actor = update.diagnostic
+      root.userData.contacts = boardingContacts(root, actor)
+      root.userData.landmarks = Object.fromEntries(
+        [actor.head, ...actor.shoes].map((o) => [
+          o.name,
+          root.worldToLocal(o.getWorldPosition(vec())).toArray(),
+        ]),
+      )
       markers(root.userData.contacts)
     }
   }

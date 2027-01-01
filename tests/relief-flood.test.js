@@ -402,6 +402,43 @@ test('Scène • contacts des gants sur la rampe et à la desserte, équipements
     s.evacuated = null
     s.parking = 0
   }
+  Object.assign(s, {
+    evacOrder: 'Iris',
+    evacuated: 'Iris',
+    truckParked: true,
+    truckSpeed: 0,
+    truckOffset: -8,
+    parking: 1,
+    truckZ: goal.z - 50,
+    gateTime: s.time - 6,
+  })
+  const people = show(s)
+  assert.equal(people.length, 4)
+  assert.ok(find('Rampe double • Aurore').visible)
+  const hands = () => [
+    hand(
+      people.find((body) => body.name.endsWith('Lina Tran')),
+      1,
+    ),
+    hand(
+      people.find((body) => body.name.endsWith('Malik Fall')),
+      -1,
+    ),
+  ]
+  const [a, b] = hands()
+  assert.ok(a.distanceTo(b) < 0.056, JSON.stringify({ a, b }))
+  Object.assign(s, { refugeJoined: true, refugeDistance: 1, gateTime: s.time - 13 })
+  show(s)
+  const [c, d] = hands()
+  assert.ok(c.distanceTo(d) < 0.065, JSON.stringify({ c, d }))
+  Object.assign(shop.trolley, { lift: 5, loaded: true, brakes: 3, reach: 0 })
   show(shop)
+  assert.ok(find('Palan • élingues').visible)
+  assert.ok(find('Desserte • frein manuel').position.y > 2)
+  Object.assign(shop.trolley, { lift: 9, straps: 1 })
+  show(shop)
+  assert.ok(!find('Palan • élingues').visible)
+  assert.ok(find('Arrimage • sangle -1').visible)
+  assert.ok(!find('Arrimage • sangle 1').visible)
   assert.ok(!find('Passagers d’Aurore').visible)
 })

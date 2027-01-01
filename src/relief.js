@@ -52,9 +52,33 @@ export function surveyGround(s, walker, role) {
     return false
   const pair = grounds(terrainFor(s.mapId)).find(({ mud }) => distance(mud, walker) <= 2.6)
   if (!pair) return false
-  if (!s.groundReports?.[pair.key]) {
+  const last = s.groundReports?.[pair.key]
+  const rain = s.weather === 'rain' && s.time - (s.rainAt ?? 0) >= 30
+  if (!last || last.rain !== rain) {
+    const t = terrainFor(s.mapId)
+    const lane = pair.key.startsWith('bis')
+    let firm = pair.firm
+    if (rain) {
+      // S'éloigner du point bas par pas de quatre mètres en préservant
+      // le dégagement réel de la caisse sur la nouvelle aire.
+      for (const along of [44, 48, 52, 56]) {
+        const p = verge(t, lane, firm.direction, along, -9)
+        if (!t.blocked(p.x, p.z, 4) && distance(p, firm) > 6) {
+          firm = p
+          break
+        }
+      }
+    }
     s.groundReports ??= {}
-    s.groundReports[pair.key] = { ...pair, team: s.platoon.team, role, time: s.time }
+    s.groundReports[pair.key] = {
+      ...pair,
+      firm,
+      team: s.platoon.team,
+      role,
+      time: s.time,
+      rain,
+      grip: rain ? 0.62 : 0.91,
+    }
   }
   return true
 }
@@ -63,14 +87,25 @@ export function exchangeSurvey(a, b, say) {
   for (const s of [a, b]) {
     const other = s === a ? b : a
     for (const key in s.groundReports) {
-      if (other.groundReports?.[key]) continue
+      if (other.groundReports?.[key]?.time >= s.groundReports[key].time) continue
       const record = s.groundReports[key]
       other.groundReports ??= {}
       other.groundReports[key] = record
+      for (const vehicle of [s, other]) {
+        const wait = vehicle.bridgeWait
+        if (
+          wait &&
+          wait.direction === record.firm.direction &&
+          !!vehicle.branchActive === key.startsWith('bis')
+        )
+          vehicle.bridgeWait = { ...record.firm, checked: true, parked: false }
+      }
       const text =
         'Guide ' +
         record.team +
-        ' · sol meuble au piquet jaune. Repli au fanion vert, ' +
+        (record.rain
+          ? ' · sol détrempé. Repli déplacé au fanion vert, '
+          : ' · sol meuble au piquet jaune. Repli au fanion vert, ') +
         coordinates(record.firm) +
         '.'
       say(s, record.role, text)
@@ -186,17 +221,18 @@ export function validFlood(s) {
   )
 }
 
-export function reliefPanel(s, walker) {
-  if (s.workshop && s.trolley) return '<h3>Freins de la desserte</h3><p>' + trolleyHint(s) + '</p>'
+export function reliefPanel(s, walker, beginner = true) {
+  if (s.workshop && s.trolley)
+    return '<h3>Freins et chargement de la desserte</h3><p>' + trolleyHint(s) + '</p>'
   if (s.platoon) {
     const spots = grounds(terrainFor(s.mapId))
     if (!spots.length) return ''
     const nearest = spots.reduce((a, b) => (distance(a.mud, s) < distance(b.mud, s) ? a : b))
     const reports = Object.values(s.groundReports ?? {})
     return (
-      '<h3>Reconnaissance du pont</h3><p>À pied, R près du piquet jaune sur l’accotement droit, 32 m avant le centre du pont. Piquet le plus proche à ' +
-      Math.ceil(distance(nearest.mud, s)) +
-      ' m.</p>' +
+      '<h3>Reconnaissance du pont</h3><p>À pied, R près du piquet jaune sur l’accotement droit, 32 m avant le centre du pont.' +
+      (beginner ? ' Piquet le plus proche à ' + Math.ceil(distance(nearest.mud, s)) + ' m.' : '') +
+      ' Après 30 s de précipitations, sondez à nouveau le sol pour vérifier l’aire de repli.</p>' +
       reports
         .map(
           (r) =>
@@ -204,7 +240,7 @@ export function reliefPanel(s, walker) {
             (r.team === 'A' ? 'A' : 'B') +
             ' · ' +
             (r.key.startsWith('bis') ? 'voie bis' : 'voie principale') +
-            ' · sol meuble côté ' +
+            (r.rain ? ' · terrain détrempé côté ' : ' · sol meuble côté ') +
             (r.firm.direction > 0 ? 'sud' : 'nord') +
             '. Repli vert à ' +
             coordinates(r.firm) +
@@ -233,7 +269,9 @@ export function reliefPanel(s, walker) {
           lockPlan(s, walker)
         : '') +
       (s.goal.task === 'evacuation'
-        ? '<p>Le second équipier aide son collègue à franchir la rampe. Depuis le hayon, observez leur installation puis le départ vers le refuge.</p>'
+        ? s.assistPassenger
+          ? '<p>Après le freinage, descendez et rejoignez Aurore à pied. R au verrou jaune du hayon, puis R auprès du binôme au pied de la rampe. Marchez à leur côté jusqu’à la porte et revenez au Bélier.</p>'
+          : '<p>Les secouristes accompagnent les voyageurs au refuge. Pour les guider vous-même, choisissez « accompagner à pied » au moment de désigner l’équipe.</p>'
         : '')
     )
   }
@@ -244,7 +282,8 @@ export function reliefPanel(s, walker) {
 // les deux feux apparaissent quand le porteur a atteint chaque socle.
 export const placement = [19, 28]
 export function beaconPorter(s) {
-  if (!s.flood || s.duty !== 'transport' || !s.sampled || s.goal.task !== 'crossing') return null
+  if (s.floodExercise || !s.flood || s.duty !== 'transport' || !s.sampled || s.goal.task !== 'crossing')
+    return null
   const age = s.time - s.sampleAt
   if (age < 0 || age > 41) return null
   const { marks } = lockSite()

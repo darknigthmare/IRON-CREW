@@ -1,3 +1,4 @@
+import { veilleArrival, veilleObjective, veilleHint, updateVeille } from './veille.js'
 import { irisTransfer } from './iris-transfer.js'
 import {
   interventionArrival,
@@ -21,6 +22,7 @@ const observing = (s) => s.goal.task === 'recon' && !s.scanned
 const handover = (s) => s.goal.task === 'rescue' || (s.operation === 'bastion' && s.stage === 2)
 
 export function say(s, role, text) {
+  if (s.micFault?.role === role) return
   const last = s.radio.at(-1)
   if (last?.text === text && s.time - last.time < 3) return
   s.radio.push({ role, text, id: ++s.messageId, time: s.time })
@@ -46,6 +48,7 @@ export function objective(s) {
     if (s.canBypass) return 'Réparer les chenilles ou repartir au ralenti'
     return 'Panne • ' + names[s.fault] + ' • réparer à l’arrêt'
   }
+  if (s.operation === 'veille') return veilleObjective(s)
   const fieldObjective = interventionObjective(s)
   if (fieldObjective) return fieldObjective
   if (touring(s))
@@ -92,7 +95,7 @@ export function hint(s, role) {
         : 'Réparer ou attendre la décision du chef.'
     return 'Lancer la réparation à l’arrêt.'
   }
-  const fieldHint = interventionHint(s, role)
+  const fieldHint = s.operation === 'veille' ? veilleHint(s, role) : interventionHint(s, role)
   if (fieldHint) return fieldHint
   if (touring(s) && s.arrived) return 'Choisissez une destination sur la carte ou explorez à pied.'
   if (free(s) && !touring(s) && liveTarget(s) < 0) return 'Réarmer les cibles pour une nouvelle série.'
@@ -180,6 +183,7 @@ function nextStop(s) {
     const result = {
       iris: 'Iris est à l’abri. Équipage au complet.',
       echo: 'Relais opérationnel. Registre remis à la base.',
+      veille: 'La Mine accuse réception. Relève équipée, voie de la corniche reconnue.',
       bastion: 'Défense réussie. Le convoi est en sécurité.',
       traversee: 'Route du Nord ouverte. Les quatre postes avancés répondent.',
       endurance: 'Longue Veille terminée. Patrouille de retour, rapport transmis.',
@@ -201,6 +205,16 @@ function nextStop(s) {
   s.wave = 0
   s.nextWave = 0
   s.defenseEnd = 0
+  if (s.operation === 'veille') {
+    say(
+      s,
+      'commander',
+      s.glints === 1
+        ? 'Double feu vert en vue. Corniche ouest, à gauche. Arrêt au portique vert.'
+        : 'Liaison établie. Suivons les feux jusqu’à La Mine.',
+    )
+    return
+  }
   const heading = s.goal.z > old.z ? 'au sud' : 'au nord'
   const opening =
     old.task === 'recon' ? 'Relevé reçu.' : s.rescued ? 'Tout le monde à bord.' : 'Étape validée.'
@@ -399,7 +413,12 @@ function openWave(s, wave) {
 export function updateMission(s, inputs, dt) {
   const d = distance(s, s.goal)
   const wasThere = s.arrived
-  s.arrived = s.interventions ? interventionArrival(s, d) : d < 30 && parked(s)
+  s.arrived =
+    s.operation === 'veille'
+      ? veilleArrival(s, d)
+      : s.interventions
+        ? interventionArrival(s, d)
+        : d < 30 && parked(s)
   s.atStop = s.arrived ? s.atStop + dt : 0
   const mark = has(inputs.commander, 'mark')
   if (free(s) && Object.values(inputs).some((input) => has(input, 'reset'))) {
@@ -440,6 +459,10 @@ export function updateMission(s, inputs, dt) {
     }
   }
   if (maintenance(s, inputs, dt)) return
+  if (s.operation === 'veille') {
+    if (updateVeille(s, inputs, dt, say, crewOutside(s, inputs), wasThere)) nextStop(s)
+    return
+  }
   if (s.interventions) {
     if (updateIntervention(s, inputs, dt, say)) nextStop(s)
     return
@@ -453,7 +476,14 @@ export function updateMission(s, inputs, dt) {
     s.marked = -1
     if (!s.scanned) s.scan = 0
     if (mark) say(s, 'commander', 'Rejoindre le point de rendez-vous et s’arrêter pour confirmer.')
-    if (!s.warned && d < 63) {
+    if (
+      !s.warned &&
+      !inputs.commander &&
+      d < 63 &&
+      s.marker?.visible &&
+      s.marker.stage === s.stage &&
+      s.marker.label === s.goal.label
+    ) {
       s.warned = true
       say(s, 'commander', s.goal.label + ' en vue. Ralentir puis immobiliser le char.')
     }
@@ -462,7 +492,8 @@ export function updateMission(s, inputs, dt) {
 
   s.warned = false
   if (touring(s)) {
-    if (!wasThere) say(s, 'driver', 'Arrivée à « ' + s.goal.label + ' ». Pour repartir, ouvrez la carte.')
+    if (!wasThere && !s.floodExercise)
+      say(s, 'driver', 'Arrivée à « ' + s.goal.label + ' ». Pour repartir, ouvrez la carte.')
     return
   }
   const confirm = mark || (!inputs.commander && s.atStop > 2.5)

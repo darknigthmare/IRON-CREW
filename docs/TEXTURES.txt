@@ -45,3 +45,11 @@ modifications et références des fichiers dans docs/EQUIPAGE.md.
 0.6 — src/textures/orne.webp, cimes.webp, delta.webp
 Vues du moteur d’IRON CREW en mode Cinéma, prises dans les décors de cette version.
 Les trois vues emploient les matériaux de terrain et de bâtiment crédités ici.
+
+IRON CREW 0.12 — Interphone
+src/crew/pisteur.mp3 contient 22 répliques françaises originales synthétisées
+hors ligne avec Piper, voix fr_FR-gilles-medium. Phrases et index temporel
+dans src/scout-voice.js. Débit adapté, égalisation et compression mono.
+La fiche du modèle indique CSS10 French sous CC0, lectures de Gilles G. Le Blanc.
+https://huggingface.co/rhasspy/piper-voices/blob/main/fr/fr_FR/gilles/medium/MODEL_CARD
+Aucun modèle vocal ni extrait des enregistrements sources n’est distribué.

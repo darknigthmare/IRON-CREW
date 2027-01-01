@@ -21,7 +21,8 @@ function triangle(geo, i) {
   return tri
 }
 function cells(geo) {
-  if (cache.has(geo)) return cache.get(geo)
+  const current = cache.get(geo)
+  if (current?.version === geo.attributes.position.version) return current.grid
   const grid = new Map()
   const box = new T.Box3()
   for (let i = 0; i < (geo.index?.count ?? geo.attributes.position.count); i += 3) {
@@ -38,7 +39,7 @@ function cells(geo) {
           bucket.push(i)
         }
   }
-  cache.set(geo, grid)
+  cache.set(geo, { version: geo.attributes.position.version, grid })
   return grid
 }
 
@@ -92,6 +93,30 @@ function measure(mesh, name, points, result) {
   }
 }
 
+// Seule une prise effectivement verrouillée sur le côté correspondant
+// ou un contact de siège à faible compression compte comme appui voulu.
+// Les relevés bruts (y compris les appuis) restent disponibles au contrôle.
+function contactIntent(hit, actor) {
+  const { limb, part, depth } = hit
+  if (limb.startsWith('Gant ')) {
+    const right = limb === 'Gant droit'
+    const hand = actor.arms?.[Number(right)].hand
+    if (
+      hand?.userData.holding &&
+      (part.startsWith('Verrou ') || part === (right ? 'Levier droit' : 'Levier gauche'))
+    )
+      return 'Prise'
+  }
+  if (depth <= 6 && (limb === 'Bassin' || limb === 'Torse') && part.startsWith('Siège ')) return 'Appui'
+  if (
+    depth <= 4 &&
+    limb.startsWith('Botte ') &&
+    actor.shoes?.[Number(limb === 'Botte droite')].userData.support
+  )
+    return 'Appui'
+  return null
+}
+
 export function boardingContacts(root, actor) {
   root.updateWorldMatrix(true, true)
   const points = actor.samples()
@@ -105,7 +130,8 @@ export function boardingContacts(root, actor) {
     for (const child of o.children) visit(child, o === root && child.isMesh ? 'Caisse' : name)
   }
   visit(root, null)
-  return [...hits.values()].sort((a, b) => b.depth - a.depth)
+  for (const hit of hits.values()) hit.intent = contactIntent(hit, actor)
+  return [...hits.values()].sort((a, b) => Number(!!a.intent) - Number(!!b.intent) || b.depth - a.depth)
 }
 
 export function markerDisplay(root) {
@@ -140,7 +166,7 @@ export function markerDisplay(root) {
       const r = 0.022 + Math.min(0.03, hit.depth / 2000)
       root.worldToLocal(point.fromArray(hit.point))
       marks.setMatrixAt(i, matrix.makeScale(r, r, r).setPosition(point))
-      marks.setColorAt(i, color.setHex(hit.depth > 12 ? 0xff5334 : 0xffba39))
+      marks.setColorAt(i, color.setHex(hit.intent ? 0x51d5a5 : hit.depth > 12 ? 0xff5334 : 0xffba39))
     }
     marks.instanceMatrix.needsUpdate = true
     marks.instanceColor.needsUpdate = true

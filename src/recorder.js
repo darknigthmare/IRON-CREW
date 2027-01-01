@@ -31,6 +31,8 @@ const recovery = [
   'cartTime',
   'boarding',
   'seating',
+  'refugeDistance',
+  'refugeDoor',
 ]
 const truck = ['truckZ', 'truckDistance', 'truckGap', 'truckSpeed']
 

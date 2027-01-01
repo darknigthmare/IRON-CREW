@@ -1,12 +1,13 @@
 import { validInterventionSave } from './interventions.js'
 import { components, registerSortie, seatTimes, vehicleRecord } from './fleet.js'
 import { MAPS, isMapId, terrainFor } from './terrain.js'
-import { OPERATIONS, CUSTOM, validateCustom } from './missions.js'
+import { OPERATIONS, CUSTOM, VEILLE, validateCustom } from './missions.js'
 import { ROLES, createSim } from './sim.js'
 
 export const liveries = { olive: 'Olive', sable: 'Sable', ardoise: 'Ardoise' }
 export const operationFor = (id) =>
-  OPERATIONS.find((op) => op.id === id) || (id === 'custom' ? CUSTOM : OPERATIONS[0])
+  OPERATIONS.find((op) => op.id === id) ||
+  (id === 'custom' ? CUSTOM : id === 'veille' ? VEILLE : OPERATIONS[0])
 export const freshLog = () => ({
   wins: 0,
   best: 0,
@@ -128,6 +129,10 @@ export function record(log, run) {
   log.history.length = Math.min(24, log.history.length)
   log.distance += s.distance
   if (!won || id === 'custom' || s.duel) return []
+  if (id === 'veille') {
+    log.wins++
+    return []
+  }
   if (s.interventions) {
     log.waitingTeam = s.waitingTeam
     log.wins++
@@ -181,6 +186,19 @@ export function readCheckpoint(value) {
   )
     return
   if (s.interventions && !validInterventionSave(s)) return
+  if (
+    op === 'veille' &&
+    (s.mapId !== 'cimes' ||
+      s.night !== true ||
+      s.weather !== 'rain' ||
+      ![0, 1, 2, 3].includes(s.lamps) ||
+      s.glints !== s.stage ||
+      (s.stage > 0 && s.lamps !== 3) ||
+      [s.firstLight, s.secondLight].some((time, i) =>
+        s.lamps & (1 << i) ? !nonnegative(time) || time > s.time : time !== undefined,
+      ))
+  )
+    return
   if (s.mapId === 'chaine' && op !== 'endurance') return
   if (s.duel || s.platoon || s.workshop || s.drill) return
   const initial = createSim('mission', s.weather, s)

@@ -98,3 +98,35 @@
   cursor: crosshair;
   touch-action: none;
 }
+.scout-photos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.scout-photos figure {
+  margin: 0;
+  padding: 6px;
+  background: #d5cdb6;
+  color: #272c26;
+}
+.scout-photos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.55;
+  object-fit: contain;
+  background: #151917;
+}
+.scout-photos figcaption {
+  margin-top: 5px;
+  font: 600 14px/1.3 var(--cond);
+  overflow-wrap: anywhere;
+}
+#cabin .scout-photos button {
+  color: #272c26;
+  border-color: #5f594f;
+  font-size: 12px;
+}
+#plan-stop {
+  max-width: 100%;
+  display: block;
+}

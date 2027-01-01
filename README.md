@@ -25,6 +25,16 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
 
+## Piloter à l’interphone · 0.12.0
+
+En **Simulation**, la route se lit sur le terrain et sur une carte papier. Le conducteur appelle le pisteur avec **U**. Le chef de char observe aux jumelles avec **V**, choisit un grossissement ×4 ou ×7 et répond avec **U**. **T** conserve la photographie dans le carnet. Activez le **mode Débutant** pour afficher la direction et suivre le véhicule sur la carte.
+
+Les **30 blindés du musée** disposent d’un essai de vitesse et de fiches sourcées. Les opérations utilisent les deux Bélier fictifs. Essayez **Les Feux du col** en solo ou **Crue · Deux équipages** en réseau.
+
+[Guide et état des vingt demandes](docs/PISTEUR_012.md) · [Vitesses et sources](docs/MOBILITE_012.md) · [Échelle de l’équipage](docs/ECHELLE_012.md) · [Éclairage](docs/LUMIERES_ET_COL_012.md) · [Vingt prochaines propositions](docs/PRIORITES_012.md)
+
+![Conduite du Bélier de nuit sur le Delta](docs/images/pilote-nuit-012.jpg)
+
 ## Relève après la crue · 0.11.0
 
 Dans **Solo**, ouvrez **Relève après la crue** sur le Delta. Regardez la montée à bord avec **V**, puis répartissez le balisage et le transport avec Aurore. Le chef donne le départ avec **O** et consulte la carte avec **M**.
@@ -110,7 +120,7 @@ Le **Musée des blindés** présente trente études 3D de variantes réelles, av
 
 Les GLB du musée utilisent Git LFS. Après clonage, lancez `git lfs pull` avant la compilation. Avec Blender 4.3.2, `blender --background --python scripts/vehicles/build.py` régénère les trente fichiers natifs dans `build/vehicles`. Ils sont aussi fournis dans l’archive de livraison.
 
-## Jouer à IRON CREW 0.11.0
+## Jouer à IRON CREW 0.12.0
 
 L’académie propose **six opérations, un terrain d’essai, un atelier et un éditeur** sur trois cartes distinctes de 64 km² chacune. Deux opérations spéciales complètent la campagne, dont une sur une quatrième carte de 256 km². Le Bélier 04 embarque quatre personnes. Sur le 04 A, le chargement automatique ramène l’équipage à trois. Les deux véhicules sont fictifs. L’IA occupe chaque siège libre.
 
@@ -140,16 +150,16 @@ Pour les essais courts, la fonction WebSocket `/api/crew` partage la simulation 
 
 ### Première sortie
 
-Choisissez **Jouer en solo → Conducteur → Embarquer**. Démarrez avec **F**. Suivez la flèche et la distance du pupitre vert, puis freinez à proximité des panneaux **HALTE**. Restez à l’arrêt pendant les actions de vos coéquipiers. La radio annonce la suite.
+Choisissez **Jouer en solo → Conducteur → Embarquer**. Démarrez avec **F**. Demandez votre chemin au pisteur avec **U**, repérez les panneaux et freinez à la halte. La flèche de navigation est réservée au mode Débutant. Restez à l’arrêt pendant les actions de vos coéquipiers. La radio annonce la suite.
 
 | Poste | Commandes |
 | --- | --- |
 | Conducteur | **F** démarre ou coupe le moteur. **ZQSD**, **WASD** ou les flèches pilotent le char. **Espace** freine. **V** bascule sur la caméra arrière. |
 | Tireur | **V** active la lunette. Visez par glissement ou avec les flèches. **Espace** ou un clic court tire. Sur le 04 A, **A** ou **D** sélectionne le prochain AP ou HE. |
 | Chargeur du 04 | **A** prend une cartouche AP, **D** une HE. **Espace** lance le cycle lorsque la culasse est vide. |
-| Chef de char | **F** manœuvre l’écoutille. **V** active les jumelles. **O** donne l’ordre de marche ou de halte à l’IA. **L** bascule l’allure du conducteur IA et **X** suspend ou autorise le tir IA. À la manette, utilisez les boutons d’épaule gauche et droit. **Espace** permet de confirmer par radio, de désigner un disque ou de demander le transfert des rescapés ou des cargaisons. |
+| Chef de char | **F** manœuvre l’écoutille. **V** active les jumelles. La molette ou **+ / −** règle le grossissement. **U** transmet un relevé et **T** prend une photo aux jumelles. **O** donne l’ordre de marche ou de halte à l’IA. **L** bascule l’allure du conducteur IA et **X** suspend ou autorise le tir IA. À la manette, utilisez les boutons d’épaule gauche et droit. **Espace** permet de confirmer par radio, de désigner un disque ou de demander le transfert des rescapés ou des cargaisons. |
 
-**M** affiche la carte, le diagnostic et le journal radio. **1, 2, 3 et 4** changent de poste, sauf le **3** sur le 04 A. **R** lance la réparation à l’arrêt. **H** affiche ou masque le guide. Maintenez le clic et glissez pour regarder autour de vous. **C** recentre la vue. Les cadrans sont interactifs. Touchez par exemple l’écran de navigation du conducteur pour consulter la carte.
+**M** affiche la carte, le diagnostic et le journal radio. **1, 2, 3 et 4** changent de poste, sauf le **3** sur le 04 A. **R** lance la réparation à l’arrêt. **H** rappelle les touches en simulation ou affiche le guide en mode Débutant. Maintenez le clic et glissez pour regarder autour de vous. **C** recentre la vue. Les cadrans sont interactifs. Le compteur du conducteur indique la distance parcourue depuis le départ.
 
 Sur écran tactile, faites glisser la vue et utilisez le joystick et les boutons de votre poste. Le format paysage laisse plus de place aux instruments. Une manette standard peut aussi commander le véhicule. Le stick gauche pilote, le droit regarde ou vise, la croix gauche/droite change de siège.
 

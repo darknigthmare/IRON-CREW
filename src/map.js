@@ -176,6 +176,7 @@ export function drawMap(
   mapId = s?.mapId || 'orne',
   alternate = s?.branch,
   surveyed = [],
+  beginner = false,
 ) {
   const t = terrainFor(mapId)
   const side = t.bounds.maxX - t.bounds.minX,
@@ -183,18 +184,25 @@ export function drawMap(
   const sector = canvas.parentElement.querySelector('[data-scale="sector"]')
   if (sector) sector.textContent = 'Secteur · ' + side / 1000 + ' km'
   const c = canvas.getContext('2d')
-  const training = mode === 'training'
+  const pair = mode === 'floodPair' || s?.floodExercise
+  const training = mode === 'training' && !pair
   const stops = training ? [s?.goal ?? t.trainingGoal] : (path ?? t.route)
-  const points = [{ ...t.garage, label: 'Garage' }, ...stops]
-  const activeStage = (s?.stage ?? 0) + 1
-  const current = s && t.branchAt(s.z)
+  const points = pair ? stops : [{ ...t.garage, label: 'Garage' }, ...stops]
+  const origin = points[0]
+  const activeStage = (s?.stage ?? 0) + (pair ? 0 : 1)
+  const tracking = !!s && beginner
+  const current = tracking ? t.branchAt(s.z) : null
   const xAt = (z) => {
     const b = t.branchAt(z)
     return b && (b === current ? s.branchActive : alternate) ? b.xAt(z) : t.roadX(z)
   }
   const last = Math.min(...points.map((p) => p.z))
   const buttons = canvas.parentElement.querySelectorAll('[data-scale]')
-  const position = s || t.garage
+  // Le zoom papier prend pour origine la dernière halte inscrite au carnet.
+  const position = tracking ? s : (stops[(s?.stage ?? 0) - 1] ?? origin)
+  canvas.dataset.navigation = tracking ? 'gps' : 'paper'
+  const local = canvas.parentElement.querySelector('[data-scale="local"]')
+  if (local && s && !tracking) local.textContent = 'Départ d’étape · 2 km'
 
   const page = { paint }
   if (s) editors.set(canvas, page)
@@ -215,8 +223,9 @@ export function drawMap(
     c.beginPath()
     c.rect(20, 56, 600, 600)
     c.clip()
-    if (training && s?.visit) road(c, frame, xAt, Math.max(s.z, s.goal.z), Math.min(s.z, s.goal.z), red, 5)
-    else road(c, frame, xAt, t.garage.z, last, red, 5)
+    if (tracking && training && s.visit)
+      road(c, frame, xAt, Math.max(s.z, s.goal.z), Math.min(s.z, s.goal.z), red, 5)
+    else road(c, frame, xAt, origin.z, last, red, 5)
     if (!training) {
       for (const p of t.route) if (!points.some((q) => q.z === p.z)) dot(c, cx(p.x), cy(p.z), ink, 5)
     }
@@ -252,6 +261,8 @@ export function drawMap(
       const current = page.state?.() || s
       const paths = current.sketch || []
       marks(c, frame, page.draft ? [...paths, page.draft] : paths, current.notes || [])
+    }
+    if (tracking) {
       c.save()
       c.translate(cx(s.x), cy(s.z))
       c.rotate(s.yaw)
@@ -282,9 +293,9 @@ export function drawMap(
       275,
     )
     c.textAlign = 'right'
-    const metres = Math.round(routeMetres(stops, mapId, !!alternate))
+    const metres = Math.round(routeMetres(stops, mapId, !!alternate, origin.z))
     c.fillText(
-      s
+      tracking
         ? 'E ' + Math.round(s.x - t.bounds.minX) + '  /  N ' + Math.round(t.bounds.maxZ - s.z) + ' m'
         : metres.toLocaleString('fr-FR') + ' m   ·   ' + areaKm2 + ' km²',
       620,

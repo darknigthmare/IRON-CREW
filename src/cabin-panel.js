@@ -1,3 +1,4 @@
+import { terrainFor } from './terrain.js'
 import { cabinAction, maxPoints, maxStrokes, stations } from './cabin.js'
 import { rolesFor } from './crew-roles.js'
 import { readiness } from './crew-briefing.js'
@@ -34,7 +35,7 @@ export function cabinKey(session, key) {
   if (key !== 'Y' && key !== 'G') return false
   const { s, role } = session
   const handover = role === 'driver' && s.cabinCall?.seats[role]?.confirmed !== false
-  if (key === 'G') send(session, 'signal')
+  if (key === 'G') send(session, s.micFault ? 'relayHand' : 'signal')
   else if (role === 'commander' && !s.cabinCall) session.actions.push('rollCall')
   else if (handover && s.wheel?.phase === 'offered') send(session, 'accept')
   else if (handover && s.wheel?.phase === 'accepted') send(session, 'take')
@@ -133,6 +134,101 @@ function silence(session) {
   return '<h4>Exercice · Interphone</h4><small>' + text + '</small>' + buttons
 }
 
+function crewTools(session, locate) {
+  const { s, role, photos = [] } = session
+  const chief = role === 'commander'
+  const seats = rolesFor(s.vehicle)
+  const names = (kind) => seats.map((r) => control(kind + ':' + r, stations[r])).join('')
+  let html =
+    '<h4>Pisteur · jumelles</h4><small>V pour observer. Molette ou + pour passer de 4× à 7×. U signale un repère à l’équipage. Depuis la conduite, U appelle le pisteur. T conserve un cliché local, jusqu’à quatre par sortie.</small>'
+  if (photos.length)
+    html +=
+      '<div class="scout-photos">' +
+      photos
+        .map(
+          (photo, i) =>
+            '<figure><a href="' +
+            photo.src +
+            '" download="IRON-CREW-' +
+            i +
+            '.jpg"><img src="' +
+            photo.src +
+            '" alt="Photographie aux jumelles"></a><figcaption>' +
+            safe(photo.contact?.label ?? 'Sans repère') +
+            ' · ' +
+            clock(photo.time) +
+            '<br>' +
+            safe(photo.name) +
+            ' · ' +
+            photo.zoom +
+            '×</figcaption>' +
+            (photo.contact && locate ? control('photo:' + i, 'Situer') : '') +
+            '</figure>',
+        )
+        .join('') +
+      '</div>'
+  html += '<h4>Tenue du carnet · ' + stations[s.keeper || 'commander'] + '</h4>'
+  if (chief) html += names('keeper')
+  if (s.mode === 'training' && !s.silentDrill?.active) {
+    html += '<h4>Émission de l’interphone</h4>'
+    const f = s.micFault
+    if (!f && chief)
+      html +=
+        '<small>Choisissez le micro à couper. Le poste isolé peut toujours écouter.</small>' +
+        names('breakMic')
+    else if (f) {
+      html +=
+        '<small>' +
+        (f.tested
+          ? stations[f.role] + ' · émission en panne. Réception disponible.'
+          : 'Un micro est muet. Contrôlez la liaison.') +
+        '</small>'
+      if (chief || f.role === role)
+        html += !f.tested
+          ? control('testMic', 'Tester la ligne')
+          : !f.signal
+            ? control('relayHand', 'G · Faire signe')
+            : control('fixMic', 'Rebrancher et tester à l’arrêt')
+    } else html += '<small>Émission et réception disponibles.</small>'
+  }
+  return html
+}
+
+function planPanel(session) {
+  const { s, role } = session
+  if (!s.platoon || s.floodExercise) return ''
+  const t = terrainFor(s.mapId)
+  const plan = s.plan
+  const chief = role === 'commander' && s.platoon.team === 'A'
+  let html =
+    '<h4>Halte du peloton</h4><small>Le dernier trait de votre poste accompagne la proposition. Le chef du char A choisit après le vote. Le départ reste sur ordre.</small>'
+  html +=
+    '<select id="plan-stop" aria-label="Halte proposée">' +
+    t.route.map((p, i) => '<option value="' + i + '">' + safe(p.label) + '</option>').join('') +
+    '</select>'
+  html +=
+    control('propose:main', 'Proposer par la route') + control('propose:bis', 'Proposer par la voie bis')
+  for (const [team, item] of Object.entries(plan?.choices || {})) {
+    const count = Object.values(plan.votes).filter((v) => v === team).length
+    html +=
+      '<small>' +
+      team +
+      ' · ' +
+      safe(t.route[item.site].label) +
+      ' · ' +
+      (item.branch ? 'voie bis' : 'route') +
+      ' · ' +
+      count +
+      ' voix</small>'
+    if (!plan.result)
+      html +=
+        control('vote:' + team, 'Voter ' + team) + (chief ? control('decide:' + team, 'Retenir ' + team) : '')
+    else if (plan.result === team) html += '<b>Trajet retenu</b>'
+  }
+  if (chief && s.weather !== 'rain') html += control('shower', 'Lancer les précipitations')
+  return html
+}
+
 function notes(session, locate) {
   const { s } = session
   const rows = (s.notes || []).map(
@@ -143,6 +239,7 @@ function notes(session, locate) {
       safe(n.label) +
       '</b><br>' +
       safe(n.name) +
+      (n.keeper ? ' · carnet ' + stations[n.keeper] : '') +
       '</span><span>' +
       clock(n.time) +
       '<br>' +
@@ -223,10 +320,18 @@ export function bindCabin(session) {
     }
   }
   function refresh() {
-    const html = roll(session) + wheel(session) + silence(session) + notes(session, !!editor)
+    const html =
+      roll(session) +
+      wheel(session) +
+      silence(session) +
+      crewTools(session, !!editor) +
+      notes(session, !!editor) +
+      planPanel(session)
     if (html !== previous) {
       previous = html
+      const chosen = body.querySelector('#plan-stop')?.value
       body.innerHTML = html
+      if (chosen && body.querySelector('#plan-stop')) body.querySelector('#plan-stop').value = chosen
     }
     if (session.code) {
       const rows = readiness(session.s)
@@ -238,7 +343,7 @@ export function bindCabin(session) {
       }
     }
     const radio = document.querySelector('#radio')
-    if (radio) radio.hidden = !!session.s.silentDrill?.active
+    if (radio) radio.hidden = !!session.s.silentDrill?.active || session.s.micFault?.role === session.role
     if (!editor) return
     const lines = session.s.sketch || []
     const key = JSON.stringify([lines, session.s.notes])
@@ -262,6 +367,21 @@ export function bindCabin(session) {
     const value = e.target.closest('button[data-cabin]')?.dataset.cabin
     if (!value) return
     const [action, target] = value.split(':')
+    if (['propose', 'vote', 'decide', 'shower'].includes(action)) {
+      session.send({
+        type: 'routePlan',
+        action,
+        choice: target,
+        site: Number(body.querySelector('#plan-stop').value),
+        branch: target === 'bis',
+      })
+      return
+    }
+    if (action === 'photo') {
+      editor?.locate(session.photos[Number(target)].contact)
+      canvas?.scrollIntoView({ block: 'nearest' })
+      return
+    }
     if (action === 'locate') {
       editor?.locate(session.s.notes?.[Number(target)])
       canvas?.scrollIntoView({ block: 'nearest' })

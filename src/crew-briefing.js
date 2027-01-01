@@ -1,5 +1,6 @@
+import { opticalContact, observationText, roadReport, markerPost, sightAngles } from './pathfinder.js'
 import { rolesFor } from './crew-roles.js'
-import { stations as station, stationIssue, tickCabin, seesPoint, sights } from './cabin.js'
+import { stations as station, stationIssue, tickCabin, seesPoint, sights, note } from './cabin.js'
 
 const has = (input, key) => input?.actions?.includes(key)
 const requested = (inputs, key) =>
@@ -139,20 +140,61 @@ export function markerText(s) {
 }
 
 function observe(s, inputs, say, terrain) {
-  const ask = requested(inputs, 'observeMarker')
-  if (!ask && s.nextLook > s.time) return
+  const request =
+    has(inputs.driver, 'askScout') &&
+    !inputs.driver.outside &&
+    !s.walkers?.driver &&
+    s.micFault?.role !== 'driver' &&
+    !s.silentDrill?.active &&
+    s.time >= (s.scoutReady ?? 0)
+  const ask = requested(inputs, 'observeMarker') && !s.silentDrill?.active
+  const shot = has(inputs.commander, 'recordSight')
+  if (request) {
+    s.scoutReady = s.time + 3
+    if (inputs.commander) say(s, 'driver', 'Pisteur, donne-moi un repère.')
+  }
+  if (!request && !shot && !ask && s.nextLook > s.time) return
   s.nextLook = s.time + 0.5
   const old = s.marker?.stage === s.stage && s.marker.label === s.goal.label ? s.marker : null
   const available = !s.walkers?.commander && !inputs.commander?.outside && !s.access?.crossings?.commander
   const look = inputs.commander?.look ?? inputs.commander?.binoculars?.yaw ?? 0
-  const visible = available && seesMarker(s, terrain, look)
-  if (available && (visible || s.interventions))
+  const glass = inputs.commander?.binoculars
+  const contact = available && glass ? opticalContact(s, terrain, glass) : null
+  const visible =
+    available && (glass ? contact?.kind === 'sign' && contact.z === s.goal.z : seesMarker(s, terrain, look))
+  if (contact && (ask || shot)) {
+    note(s, 'commander', inputs.commander.observer, contact, contact.kind, contact.label)
+  }
+  if (available && !glass && (visible || s.interventions))
     sights(s, terrain, 'commander', inputs.commander?.observer, look, visible)
   if (visible) s.marker = { seen: s.time, stage: s.stage, label: s.goal.label, visible: true }
   else if (old?.visible) s.marker = { ...old, visible: false }
   else if (!old) s.marker = null
-  if (ask) say(s, 'commander', markerText(s))
+  if (request && !inputs.commander && available) {
+    const point = markerPost(terrain, s.goal)
+    const target = sightAngles(s, point)
+    // L'IA cherche le panneau dans le secteur avant de la tourelle.
+    const seen =
+      Math.abs(target.yaw) < 1.14 &&
+      Math.abs(target.pitch) < 0.72 &&
+      opticalContact(s, terrain, { ...target, zoom: 4 })
+    if (seen) note(s, 'commander', null, seen, seen.kind, seen.label)
+    s.scoutLook = { until: s.time + 2.8, yaw: seen ? target.yaw : 0, pitch: seen ? target.pitch : 0 }
+    const report = (seen ? observationText(seen) + ' ' : '') + roadReport(s, terrain)
+    if (s.time >= (s.urgent?.until ?? 0)) priorityCall(s, say, 'commander', report, 2.8)
+    else say(s, 'commander', report)
+  } else if (ask && available)
+    say(
+      s,
+      'commander',
+      glass
+        ? contact
+          ? observationText(contact)
+          : 'Rien de sûr dans mes jumelles. Je continue à chercher.'
+        : markerText(s),
+    )
   else if (
+    !inputs.commander &&
     old?.visible &&
     !visible &&
     available &&

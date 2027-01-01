@@ -53,6 +53,9 @@ test('le conducteur adapte son allure à la trappe, au sol, à la consigne et fr
   assert.equal(s.speed, 6)
   step(s, chief('resume'), dt)
   run(s, 5, chief())
+  // La puissance disponible aux chenilles limite la relance au-delà de 6 m/s.
+  assert.ok(s.speed > 13 && s.speed < 14)
+  run(s, 2, chief())
   assert.equal(s.speed, 15)
   step(s, chief('hatch'), dt)
   run(s, 3, chief())

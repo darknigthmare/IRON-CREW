@@ -1,3 +1,4 @@
+import { powertrain } from './mobility.js'
 import { warningPulse } from './base-warning.js'
 // Instruments embarqués, texturés sur des pupitres 3D. Aucune superposition écran.
 import { remainingMetres } from './missions.js'
@@ -73,6 +74,71 @@ function monitor(c, x, y, w, h) {
   rect(c, '#495144', x - 3, y - 3, w + 6, h + 6)
   rect(c, '#0d2019', x, y, w, h)
   for (let i = 0; i < h; i += 4) rect(c, '#183026', x, y + i, w, 2)
+}
+
+// Fenêtres de totalisateurs et niveau mécanique. Seules les mesures du
+// châssis arrivent au tableau de bord en simulation, jamais le but du trajet.
+function drum(c, x, y, value, size = 34) {
+  const count = value.length
+  const w = size * 0.79
+  const left = x - (w * count) / 2
+  rect(c, '#7a7b70', left - 4, y - size * 0.68, count * w + 8, size * 1.36)
+  rect(c, '#101312', left - 2, y - size * 0.66, count * w + 4, size * 1.27)
+  for (let i = 0; i < count; i++) {
+    const gloss = c.createLinearGradient(0, y - size * 0.6, 0, y + size * 0.6)
+    gloss.addColorStop(0, '#151719')
+    gloss.addColorStop(0.35, '#373c3b')
+    gloss.addColorStop(1, '#161918')
+    rect(c, gloss, left + i * w, y - size * 0.57, w - 2, size * 1.14)
+    label(c, value[i], left + (i + 0.5) * w, y + size * 0.36, size)
+  }
+}
+
+function counter(c, s, x, driver) {
+  rect(c, '#1b1f1e', x, 47, 300, 203)
+  label(c, driver ? 'TOTAL   •   m' : 'TEMPS DE MARCHE', x + 150, 79, 24)
+  const time = Math.floor(s.time)
+  const digits = (n) => String(n % 60).padStart(2, '0')
+  drum(
+    c,
+    x + 150,
+    120,
+    driver
+      ? String(Math.floor(s.distance % 1e6)).padStart(6, '0')
+      : digits(Math.floor(time / 3600)) + ':' + digits(Math.floor(time / 60)) + ':' + digits(time),
+    39,
+  )
+  if (driver) {
+    label(c, 'RAPPORT', x + 90, 211, 27)
+    drum(c, x + 222, 201, String(powertrain(s).gear).padStart(2), 42)
+  } else {
+    label(c, 'ROULIS', x + 150, 186, 20)
+    rect(c, '#888e7b', x + 22, 202, 256, 21)
+    for (let i = -4; i <= 4; i++) rect(c, '#212321', x + 149 + i * 30, 200, 3, 25)
+    dot(c, '#ede4ac', x + 150 + Math.max(-118, Math.min(118, s.roll * 340)), 212, 9)
+  }
+}
+
+function mechanical(c, s, role) {
+  rect(c, '#1a1e1b', 21, 33, 432, 234)
+  label(c, s.vehicle === 'belierA' ? 'CONVOYEUR' : 'CULASSE', 237, 82, 32)
+  drum(c, 237, 137, s.round || s.carried || '—', 51)
+  for (const [i, name] of ['VIDE', 'CYCLE', 'PRÊT'].entries()) {
+    const lit = i === (s.loading ? 1 : s.round ? 2 : 0)
+    dot(c, lit ? (i === 2 ? mint : amber) : '#4d514b', 88 + i * 146, 200, 12)
+    label(c, name, 88 + i * 146, 242, 22)
+  }
+  lights(c, 498, [
+    ['RÉSERVE', s.ammo > 0 && mint],
+    s.vehicle === 'belierA' ? ['SUIVANT ' + s.nextRound, amber] : ['RECUL', s.recoil > 0.1 && orange],
+    diagnostic(s),
+  ])
+  if (role === 'gunner') {
+    rect(c, '#202421', 752, 33, 295, 234)
+    label(c, 'HAUSSE   •   °', 899, 83, 25)
+    drum(c, 899, 142, ((s.elevation * 180) / PI).toFixed(1), 44)
+    label(c, 'POINTAGE', 899, 233, 26)
+  }
 }
 
 function navigation(c, s, x) {
@@ -160,7 +226,7 @@ function status(c, s) {
   ])
 }
 
-function drawPanel(s, role, { ctx: c, w, h }, compact) {
+function drawPanel(s, role, { ctx: c, w, h }, compact, beginner) {
   const steel = c.createLinearGradient(0, 0, 0, h)
   steel.addColorStop(0, '#232825')
   steel.addColorStop(0.24, '#4b5048')
@@ -180,23 +246,26 @@ function drawPanel(s, role, { ctx: c, w, h }, compact) {
   }
   if (role === 'driver') {
     const kmh = Math.abs(s.speed) * 3.6
-    gauge(c, compact ? 337 : 145, 150, 'km/h', kmh, 60, Math.round(kmh))
-    const rpm = s.engine ? 8 + Math.min(Math.abs(s.speed) * 2.45, 37) : 0
-    if (!compact) gauge(c, 420, 150, '×100', rpm, 48, Math.round(rpm))
-    navigation(c, s, compact ? 503 : 597)
+    gauge(c, compact ? 337 : 145, 150, 'km/h', kmh, 90, Math.round(kmh))
+    const rpm = powertrain(s).rpm / 100
+    if (!compact) gauge(c, 420, 150, '×100', rpm, 30, Math.round(rpm))
+    if (beginner) navigation(c, s, compact ? 503 : 597)
+    else counter(c, s, compact ? 503 : 597, true)
     lights(c, compact ? 845 : 957, [
       [s.engine ? 'CONTACT' : 'ARRÊT', s.engine ? mint : amber],
       [s.speed < -0.1 ? 'RECUL' : 'MARCHE', Math.abs(s.speed) > 0.1 && amber],
       diagnostic(s),
     ])
   } else if (role === 'commander') {
-    navigation(c, s, 49)
+    if (beginner) navigation(c, s, 49)
+    else counter(c, s, 49, false)
     lights(c, 414, [
       [s.hold ? 'HALTE' : s.slow ? 'RALENTI' : 'EN ROUTE', s.hold || s.slow ? amber : mint],
       ['TRAPPE', s.hatch > 0.1 && amber],
       diagnostic(s)[1] ? diagnostic(s) : s.holdFire ? ['TIR BLOQUÉ', amber] : ['PRÊT', s.round && mint],
     ])
-  } else {
+  } else if (!beginner) mechanical(c, s, role)
+  else {
     status(c, s)
     if (role === 'gunner') {
       monitor(c, 752, 33, 295, 234)
@@ -337,7 +406,7 @@ function callStrip(f, parent, role, width, height) {
   const c = screen.ctx
   f.sign(plate, screen, 0, 0, 0, w, h)
   let previous
-  return (s) => {
+  return (s, beginner) => {
     const d = s.silentDrill
     const call = s.cabinCall?.seats
     const phase = s.wheel?.phase
@@ -379,6 +448,25 @@ function callStrip(f, parent, role, width, height) {
     } else if (phase === 'manual' && s.time - s.wheel.at < 4) {
       text = 'LEVIERS EN MAIN'
       tint = mint
+    }
+    if (!beginner) {
+      // Les signaux de panne et les appels restent des voyants de bord.
+      text = d?.active
+        ? d.stage === 'green'
+          ? 'REPRISE'
+          : hand
+            ? 'HALTE'
+            : 'INTERPHONE'
+        : call?.[role]?.confirmed === false
+          ? 'APPEL'
+          : phase === 'offered'
+            ? 'RELÈVE'
+            : ''
+    }
+    if (s.micFault?.signal) {
+      text = 'RELAIS · MICRO'
+      tint = orange
+      hand = true
     }
     plate.visible = !!text
     if (!text || previous === text + tint) return
@@ -472,9 +560,15 @@ export function dashboard(f, parent, role, x, y, z, width) {
   const push = callSwitch(f, control, role, width, height)
   const message = callStrip(f, control, role, width, height)
   let elapsed = 1
-  return (s, dt, visible, compact) => {
+  let mode
+  return (s, dt, visible, compact, beginner = false) => {
+    if (mode !== beginner) {
+      mode = beginner
+      elapsed = 1
+      display.userData.navigation = beginner ? 'gps' : 'mechanical'
+    }
     push(s)
-    message(s)
+    message(s, beginner)
     if (portrait && portrait.visible !== !!compact) {
       portrait.visible = !!compact
       front.visible = !compact
@@ -482,7 +576,7 @@ export function dashboard(f, parent, role, x, y, z, width) {
     }
     elapsed += dt
     if (visible && elapsed > 1 / 12) {
-      drawPanel(s, role, surface, compact)
+      drawPanel(s, role, surface, compact, beginner)
       surface.map.needsUpdate = true
       elapsed = 0
     }

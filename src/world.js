@@ -13,6 +13,7 @@ import { props, hamlets } from './world-props.js'
 import { vegetation } from './world-vegetation.js'
 import { surfaces } from './world-materials.js'
 import { hangar } from './world-garage.js'
+import { veilleScene } from './world-veille.js'
 import { irisCrew } from './world-iris.js'
 import { weather } from './world-weather.js'
 import { transport } from './world-logistics.js'
@@ -498,7 +499,9 @@ export function createWorld(scene, { low = false, mapId = 'orne' } = {}) {
   const grove = vegetation(scene, low, terrain)
   const updateSky = landscape(scene, low, maps, grove.ao, terrain)
   const kit = props(scene, low, maps)
-  const updateHangar = hangar(scene, kit, terrain)
+  const fixtures = []
+  const updateHangar = hangar(scene, kit, terrain, fixtures)
+  const updateVeille = veilleScene(scene, terrain, low, fixtures)
   kit.bake(true)
   hamlets(kit, terrain)
   const updateFlags = routeMarkers(scene, kit, terrain)
@@ -536,11 +539,16 @@ export function createWorld(scene, { low = false, mapId = 'orne' } = {}) {
       if (originalFog !== undefined) scene.fog.density = originalFog
       updateSky(camera, dt, s.weather, indoors, s)
       const mist = signalMist(s)
-      originalFog = mist ? scene.fog.density : undefined
-      if (mist) scene.fog.density = Math.hypot(originalFog, mist)
+      const glass = !!camera.userData.fieldGlass
+      originalFog = mist || glass ? scene.fog.density : undefined
+      // Les jumelles ne doivent pas hériter du brouillard de réduction
+      // de détail du mode Économie. La nappe locale reste opaque.
+      if (glass) scene.fog.density = s.weather === 'rain' ? 0.0059 : s.weather === 'dusk' ? 0.0039 : 0.00245
+      if (mist) scene.fog.density = Math.hypot(scene.fog.density, mist)
       kit.cull(camera, indoors, view)
-      updateWeather(s)
+      updateWeather(s, camera)
       updateHangar(camera, dt, s)
+      updateVeille(s, camera)
       grove.update(camera, dt, indoors)
       updateTargets(s, dt, indoors)
       updateFlags(s, indoors, camera)

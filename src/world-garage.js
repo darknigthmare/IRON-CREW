@@ -113,7 +113,7 @@ function hazardTape() {
   })
 }
 
-export function hangar(scene, kit, terrain) {
+export function hangar(scene, kit, terrain, fixtures = []) {
   const { box, wall, drum, light, plaque, textures } = kit
   const rand = rng(5999)
   const steel = 0x455353,
@@ -243,10 +243,12 @@ export function hangar(scene, kit, terrain) {
       bg: terrain.id === 'delta' ? '#305863' : terrain.id === 'cimes' ? '#77382a' : '#314534',
     }),
   )
-  for (const z of [812.5, 826]) {
-    const lamp = new THREE.PointLight(0xffebbd, 56, 14, 1.65)
-    lamp.position.set(z > 820 ? -3.7 : 3.7, 6.27, z)
+  // Deux groupes équivalents, sous les rampes réellement installées.
+  for (const z of [807.35 + 29 / 6, 807.35 + (4 * 29) / 6]) {
+    const lamp = new THREE.PointLight(0xffefd0, 104, 16, 2)
+    lamp.position.set(z > 820 ? -4.8 : 4.8, 6.87, z)
     scene.add(lamp)
+    fixtures.push(lamp)
   }
 
   // Flecks of dust suspended in the light from the upper windows.
@@ -274,7 +276,7 @@ export function hangar(scene, kit, terrain) {
   return (camera, dt, state) => {
     updateWorkshop(camera, state)
     dust.visible = Math.abs(camera.position.x) < 13 && camera.position.z > 800 && camera.position.z < 835
-    t += dt
+    t = Number.isFinite(state?.time) ? state.time : t + dt
     dust.position.x = Math.sin(t * 0.16) * 0.82
     dust.position.y = Math.sin(t * 0.19) * 0.36
   }

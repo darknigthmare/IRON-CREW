@@ -1,3 +1,4 @@
+import { roadLimit } from './mobility.js'
 import { bridgeSite, surveyedTurnout } from './relief.js'
 import { hullBlocked, onHull } from './hulls.js'
 import { priorityCall } from './crew-briefing.js'
@@ -137,7 +138,7 @@ function bridgeControl(s, terrain, other, ai, say) {
   }
   if (s.bridgePass) {
     if (direction * (s.z - center) < -15 || direction !== s.bridgePass.direction) s.bridgePass = null
-    else ai.drive = Math.min(ai.drive, 8 / 17)
+    else ai.drive = Math.min(ai.drive, 8 / roadLimit(s))
   }
   const wait = s.bridgeWait
   if (!wait) return
@@ -160,7 +161,7 @@ function bridgeControl(s, terrain, other, ai, say) {
   const target = Math.atan2(wait.x - s.x, s.z - wait.z) - s.yaw
   const turn = Math.atan2(Math.sin(target), Math.cos(target))
   ai.steer = clamp(turn * 3, -1, 1)
-  ai.drive = (Math.min(s.slow ? 6 : 8, d * 1.2) / 17) * Math.max(0, 1 - 2 * Math.abs(turn))
+  ai.drive = (Math.min(s.slow ? 6 : 8, d * 1.2) / roadLimit(s)) * Math.max(0, 1 - 2 * Math.abs(turn))
 }
 
 export function followPlatoon(s, terrain, ai, command, say) {
@@ -180,7 +181,7 @@ export function followPlatoon(s, terrain, ai, command, say) {
       const x = s.x + dx * d,
         z = s.z + dz * d
       if (!hullBlocked(s, x, z)) continue
-      ai.drive = Math.min(ai.drive, Math.sqrt(6 * Math.max(0, d - 4)) / 17)
+      ai.drive = Math.min(ai.drive, Math.sqrt(6 * Math.max(0, d - 4)) / roadLimit(s))
       if (s.speed > 0 && s.speed ** 2 > 10 * (d - 1)) ai.brake = true
       if (!ai.drive) {
         s.yielding = true

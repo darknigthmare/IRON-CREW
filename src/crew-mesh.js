@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { colors, group, paintSurface, quarter } from './forge.js'
+import { bodyScale, restingFoot } from './crew-fit.js'
 import { PROFILES, posture } from './crew-profiles.js'
 
 const { cloth, hide, rubber, steel, black, lens, rim, tire } = colors
@@ -124,6 +125,41 @@ function helmet(f, mount) {
     0,
     36,
   )
+  const cover = group(head)
+  cover.name = 'Housse de pluie'
+  cover.scale.z = 1.21
+  turn(
+    cover,
+    cloth,
+    0,
+    0,
+    0,
+    [
+      [0.105, 0.056],
+      [0.114, 0.054],
+      [0.112, 0.068],
+      [0.099, 0.098],
+      [0.077, 0.122],
+      [0.052, 0.133],
+      [0, 0.141],
+    ],
+    0,
+    0,
+    34,
+  )
+  for (const k of [-1, 1])
+    cable(
+      cover,
+      hide,
+      [
+        [0.039 * k, 0.056, 0.106],
+        [0.036 * k, 0.12, 0.075],
+        [0.03 * k, 0.141, 0],
+        [0.036 * k, 0.12, -0.075],
+        [0.039 * k, 0.056, -0.106],
+      ],
+      0.0025,
+    )
   const band = group(head)
   band.scale.z = 1.205
   turn(
@@ -232,6 +268,7 @@ function helmet(f, mount) {
   )
   ball(head, rubber, 0.023, -0.067, -0.144, 0.021, 0.011, 0.012)
   round(head, tire, 0.036, -0.067, -0.144, 0.011, 0.004, 0.012, 0, 0, quarter)
+  return cover
 }
 
 function harness(f, chest, role) {
@@ -437,20 +474,32 @@ export function crew(f, parent, { x, y, z }, role, walking = false) {
   const person = group(parent, x, y, z)
   person.name = 'crew-' + role
   const torso = group(person)
+  torso.userData.bodyScale = bodyScale(role)
   const head = group(torso, 0, 0, 0.081)
   const mount = group(head, 0, 0, -0.081)
   const gear = group(torso)
   const profile = PROFILES[role]
   const inward = role === 'gunner' ? -1 : role === 'loader' ? 1 : 0
   const scale = walking ? 1 : profile.height / 1.75
-  helmet(f, mount)
+  // Les GLB de tête sont en mètres. L'échelle du parent varie à pied,
+  // celle du casque, des écouteurs et du visage reste identique au siège.
+  if (walking) head.scale.setScalar(1 / bodyScale(role))
+  else gear.scale.setScalar(bodyScale(role))
+  const cover = helmet(f, mount)
+  cover.visible = false
   harness(f, gear, role)
   const shoes = [
     boots(f, person, -1, !walking && role === 'driver'),
     boots(f, person, 1, !walking && role === 'driver'),
   ]
-  if (!walking) f.bevel(parent, rubber, x, y - 0.415 * scale, z + 0.271, 0.406, 0.565, 0.075)
-  if (!walking) f.bevel(parent, rubber, x, y - 0.857 * scale, z + 0.059, 0.418, 0.081, 0.41)
+  if (!walking) {
+    for (const shoe of shoes) shoe.scale.setScalar(bodyScale(role))
+    const cushion = group(parent)
+    cushion.name = cushion.userData.contactPart = 'Siège ' + profile.name
+    f.bevel(cushion, rubber, x, y - 0.415 * scale, z + 0.292, 0.406, 0.565, 0.075)
+    const depth = inward || role === 'commander' ? 0.308 : 0.41
+    f.bevel(cushion, rubber, x, y - 0.857 * scale, z + 0.264 - depth / 2, 0.418, 0.081, depth)
+  }
   // Doublure et cagoule restent disponibles pendant le décodage ou hors WebGL.
   const liner = group(torso)
   f.ball(liner, cloth, 0, -0.433, 0.103, 0.192, 0.315, 0.109)
@@ -482,6 +531,7 @@ export function crew(f, parent, { x, y, z }, role, walking = false) {
           })
   function animate(s, active, standing = 0, steer = 0, load = null) {
     head.visible = !active
+    cover.visible = s.weather === 'rain'
     const pose = posture(s, role, steer)
     head.rotation.set(pose.pitch, pose.yaw, pose.roll, 'YXZ')
     if (face) {
@@ -508,20 +558,11 @@ export function crew(f, parent, { x, y, z }, role, walking = false) {
     torso.position.z += s.recoil * 0.015
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1
-      if (role === 'driver') {
-        shoes[i].position.set(side * 0.14, -0.931, -0.712)
-        shoes[i].rotation.x = 0.04 + Math.min(0.11, Math.abs(s.speed) * 0.009) + steer * side * 0.11
-      } else if (inward) {
-        shoes[i].position.set(side * 0.139 + inward * 0.12, -0.98 * scale, -0.106)
-        shoes[i].rotation.y = -inward * 0.96
-      } else {
-        shoes[i].position.set(
-          side * (0.139 + 0.054 * standing),
-          (-1.133 - 0.437 * standing) * scale,
-          -0.371 + 0.473 * standing,
-        )
-      }
+      const foot = restingFoot(role, side, standing)
+      shoes[i].position.set(foot.x, foot.y, foot.z)
+      const pedal = role === 'driver' ? Math.min(0.11, Math.abs(s.speed) * 0.009) + steer * side * 0.11 : 0
+      shoes[i].rotation.set(foot.roll + pedal, foot.yaw, 0, 'YXZ')
     }
   }
-  return { person, head, animate, ready, shoes, torso, suit, gear }
+  return { person, head, animate, ready, shoes, torso, suit, gear, cover }
 }

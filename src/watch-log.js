@@ -22,7 +22,13 @@ export class WatchLog {
   mark(tape, title = 'Repère manuel', manual = true) {
     if (!tape.length) return
     const entries = manual ? this.manual : this.automatic
-    const entry = { id: ++this.serial, title, time: tape.end, tape: tape.excerpt(manual ? 15 : 7) }
+    const entry = {
+      id: ++this.serial,
+      title,
+      time: tape.end,
+      role: tape.at(tape.length - 1).recordedRole,
+      tape: tape.excerpt(manual ? 15 : 7),
+    }
     entries.unshift(entry)
     if (entries.length > (manual ? 4 : 6)) entries.pop()
     return entry
@@ -50,10 +56,10 @@ export class WatchLog {
 // On reconstruit le voisin depuis la seconde bande au lieu de le dupliquer.
 const visible = (
   'mode mapId branch branchActive operation vehicle livery route deadline systems fault repairs ' +
-  'scan weather time phase stage goal x z y yaw pitch roll speed distance trackLeft trackRight engine hold slow ' +
+  'scan weather night scoutLook time phase stage goal x z y yaw pitch roll speed distance trackLeft trackRight engine hold slow ' +
   'holdFire crewAI steering brake hatch hatchOpen aiHatch turret elevation recoil ammo round carried loading ' +
   'shots hits shot targets marked markTime arrived atStop incident repair repairer rescued access bodyLoad silentDrill cabinCall ' +
-  'bridgeWait bridgePass yielding clearance suspension groundReports'
+  'bridgeWait bridgePass yielding clearance suspension groundReports flood floodExercise duty sampled stakes water transportReady'
 ).split(' ')
 const motion = 'x z yaw heading stride steps stepLength tool working motion serviceKey'.split(' ')
 function select(s, keys) {
@@ -120,4 +126,25 @@ export function receiveFilm(packet) {
     }
   }
   return tapes
+}
+
+// Les lecteurs ne transmettent que l'instant du film partagé en cours.
+// La durée et les deux bornes proviennent du serveur et non du lecteur.
+export function screenCue(match, room, role, msg, now) {
+  const film = match.screen
+  if (
+    room !== match.A ||
+    role !== 'commander' ||
+    !film ||
+    film.end !== msg.end ||
+    !Number.isFinite(msg.time) ||
+    msg.time < film.from ||
+    msg.time > film.end ||
+    ![0.25, 1, 2, 4].includes(msg.rate) ||
+    typeof msg.playing !== 'boolean' ||
+    now < film.next
+  )
+    return
+  film.next = now + 45
+  return { type: 'screenCue', end: film.end, time: msg.time, playing: msg.playing, rate: msg.rate }
 }

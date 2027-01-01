@@ -6,6 +6,7 @@ import { ROLES } from './crew-roles.js'
 export function relayVoice(match, room, sender, data, now = performance.now()) {
   if (
     room.state.silentDrill?.active ||
+    room.state.micFault?.role === sender.role ||
     !sender.voice ||
     data.length !== frameSize ||
     room.state.phase !== 'playing'

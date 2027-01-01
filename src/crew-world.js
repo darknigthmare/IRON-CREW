@@ -1,3 +1,4 @@
+import { stepRelief, reliefWork } from './delta-platoon.js'
 import { surveyGround, exchangeSurvey } from './relief.js'
 import { say } from './mission-flow.js'
 import { terrainFor } from './terrain.js'
@@ -6,7 +7,7 @@ import { nearby } from './workshop.js'
 import { onHull } from './hulls.js'
 import { advanceGait } from './footwork.js'
 import { step } from './sim.js'
-import { beginCrossing, routes } from './access.js'
+import { beginCrossing, crossingTime, stepTime, routes } from './access.js'
 
 // Seuls les éléments visibles de l'autre char sont diffusés. Il ne faut
 // surtout pas cloner l'état complet qui contiendrait à son tour le peloton.
@@ -78,6 +79,7 @@ export function tickPlatoon(match, a, b, dt) {
   const { A, B } = match
   // Le deuxième déplacement consulte la première pose déjà validée.
   // Même en face à face, les deux caisses ne peuvent occuper le même espace.
+  if (A.state.floodExercise) stepRelief(match, dt)
   exchangeSurvey(A.state, B.state, say)
   if (dt) step(A.state, a, dt)
   B.state.platoon.other = exterior(A)
@@ -95,11 +97,43 @@ function clear(s, terrain, x, z, walker) {
   )
     return false
   for (const group of other ? [s.walkers, other.walkers] : [s.walkers]) {
-    for (const w of Object.values(group)) {
+    for (const w of Object.values(group ?? {})) {
       if (w !== walker && Math.hypot(w.x - x, w.z - z) < 0.69) return false
     }
   }
   return true
+}
+
+// E pendant la remontée. La date de départ réfléchie conserve le pied
+// d'appui, la trappe et la pose de parc sans rejouer le premier barreau.
+// Seul le serveur choisit le point de retour à partir du trajet initial.
+export function retreat(s, role) {
+  const c = s.access?.crossings?.[role]
+  if (!c || c.exit || s.phase !== 'playing') return 'Aucune montée à interrompre.'
+  const { climb } = crossingTime(c, s.time)
+  const rungs = role === 'driver' ? 5 : role === 'commander' ? 8 : 6
+  if (climb >= rungs * stepTime) return 'Déjà sur le toit. Terminez le passage de la trappe.'
+  const [u, v] = c.path[0]
+  const x = s.x + u * Math.cos(s.yaw) - v * Math.sin(s.yaw)
+  const z = s.z + u * Math.sin(s.yaw) + v * Math.cos(s.yaw)
+  if (!clear(s, terrainFor(s.mapId), x, z)) return 'Appui de retour occupé. La montée continue.'
+  c.start = 2 * s.time - c.start - c.duration
+  c.exit = true
+  c.returning = true
+  const walker = {
+    x,
+    z,
+    yaw: c.yaw,
+    heading: c.yaw,
+    stride: 0,
+    steps: 0,
+    stepLength: 0.62,
+    tool: null,
+    working: false,
+    motion: 'idle',
+  }
+  if (s.walkers) s.walkers[role] = walker
+  return walker
 }
 
 export function transfer(s, role, exit, animated = false) {
@@ -212,7 +246,7 @@ export function moveWalkers(s, inputs, dt) {
     let moving = false
     if (action && !fixing && !inspecting) {
       const point = nearby(s, w)
-      if (!surveyGround(s, w, role) && point && (!s.fault || s.fault === point)) {
+      if (!reliefWork(s, w) && !surveyGround(s, w, role) && point && (!s.fault || s.fault === point)) {
         inputs[role].actions.push('repair', 'service:' + point)
         // Même une pièce saine fait l'objet d'un contrôle rapide.
         w.inspectUntil = s.time + 1.5

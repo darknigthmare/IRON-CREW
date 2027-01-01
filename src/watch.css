@@ -196,3 +196,12 @@
     padding: 0.3rem 0.4rem;
   }
 }
+.brake-curves span {
+  display: block;
+}
+.brake-curves svg {
+  width: 100%;
+  max-width: 480px;
+  display: block;
+  margin: 10px auto;
+}

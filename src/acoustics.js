@@ -1,3 +1,4 @@
+import { roadLimit } from './mobility.js'
 import { truckPose } from './convoy.js'
 import { halfGauge, Suspension } from './suspension.js'
 import { seats } from './seats.js'
@@ -104,7 +105,7 @@ export function trackMotion(previous, s, index) {
   const dt = previous && s.time - previous.time
   if (dt === 0) return { effort: previous.efforts[index], knock: false }
   if (!dt || dt < 0 || !Number.isFinite(s[key] - previous[key]))
-    return { effort: Math.abs(s.speed) / 17, knock: false }
+    return { effort: Math.abs(s.speed) / roadLimit(s), knock: false }
   const bucket = (distance) => Math.floor(distance / spacing + (index ? 0.75 : 0.25))
   return {
     effort: Math.min(1, Math.abs(s[key] - previous[key]) / (17 * dt)),

@@ -1,4 +1,6 @@
-import { PlatoonLog } from './watch-log.js'
+import { beginRelief } from './delta-platoon.js'
+import { planRoute, canTransmit } from './crew-coordination.js'
+import { PlatoonLog, screenCue } from './watch-log.js'
 import { cabinAction } from './cabin.js'
 import { randomInt, randomUUID } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
@@ -10,7 +12,15 @@ import { handoff } from './crew-briefing.js'
 import { say } from './mission-flow.js'
 import { syncCrew } from './crew-ai.js'
 import { isVisit } from './free-drive.js'
-import { startPlatoon, tickPlatoon, transfer, footInput, moveWalkers, finishWork } from './crew-world.js'
+import {
+  startPlatoon,
+  tickPlatoon,
+  transfer,
+  retreat,
+  footInput,
+  moveWalkers,
+  finishWork,
+} from './crew-world.js'
 import { relayVoice } from './voice-relay.js'
 import { isMapId } from './terrain.js'
 
@@ -42,10 +52,10 @@ export function reservations(room, now = performance.now()) {
 const unavailable = (room) => [...room.crew.keys(), ...reservations(room).keys()]
 
 const actions = {
-  driver: ['engine', 'brake'],
+  driver: ['engine', 'brake', 'askScout'],
   gunner: ['fire'],
   loader: ['ap', 'he', 'load'],
-  commander: ['hatch', 'mark', 'slow', 'resume', 'holdFire', 'freeFire'],
+  commander: ['recordSight', 'hatch', 'mark', 'slow', 'resume', 'holdFire', 'freeFire'],
 }
 const automaticGunner = ['fire', 'ap', 'he']
 const shared = [
@@ -138,6 +148,8 @@ export function attachCrew(server, path = '/crew') {
           if (!rolesFor(vehicle).length) return error('Véhicule invalide.')
           if (!rolesFor(vehicle).includes(msg.role))
             return error('Ce véhicule ne possède pas de poste de chargeur.')
+          if (msg.floodExercise && (msg.floodExercise !== true || !msg.platoon || mapId !== 'delta'))
+            return error('La relève exige un peloton du Delta.')
           const state = createSim(mode, msg.weather, { operation, livery, custom, vehicle, mapId, branch })
           const duel = msg.duel ? createDuel(state) : null
           match = { code, duel, initialBranch: branch, A: createRoom(state) }
@@ -147,6 +159,7 @@ export function attachCrew(server, path = '/crew') {
             match.log = new PlatoonLog()
             match.B = createRoom(structuredClone(state))
             startPlatoon(match)
+            if (msg.floodExercise) beginRelief(match)
           }
           matches.set(code, match)
         }
@@ -188,7 +201,7 @@ export function attachCrew(server, path = '/crew') {
         mode,
         mapId,
         branch,
-        weather,
+        weather: room.state.night ? 'night' : weather,
         operation,
         vehicle,
         livery,
@@ -237,6 +250,7 @@ export function attachCrew(server, path = '/crew') {
           occupied,
           ...map,
           ...(lobby.platoon && { platoon: true }),
+          ...(lobby.A.state.floodExercise && { floodExercise: true }),
         })
       }
       if (msg.type === 'resume' && !client.role) return resume(msg)
@@ -245,10 +259,21 @@ export function attachCrew(server, path = '/crew') {
         return join(msg)
       }
       if (!client.role) return
+      if (msg.type === 'screenCue') {
+        const cue = screenCue(match, room, client.role, msg, performance.now())
+        if (!cue) return
+        for (const half of [match.A, match.B])
+          for (const peer of half.crew.values()) {
+            if (peer !== client && peer.ws.readyState === WebSocket.OPEN && peer.ws.bufferedAmount < 16384)
+              send(peer.ws, cue)
+          }
+        return
+      }
       if (msg.type === 'shareFilm') {
         if (!match.platoon) return error('Le partage est réservé au peloton.')
         const packet = match.log.share()
         if (!packet) return error('Attendez dix secondes entre deux extraits.')
+        match.screen = { from: match.log.A.start, end: match.log.A.end, next: 0 }
         const film = JSON.stringify(packet)
         for (const half of [match.A, match.B]) {
           for (const peer of half.crew.values()) {
@@ -256,6 +281,14 @@ export function attachCrew(server, path = '/crew') {
               peer.ws.send(film)
           }
         }
+        return
+      }
+      if (msg.type === 'routePlan') {
+        if (performance.now() < (client.planAt ?? 0)) return
+        client.planAt = performance.now() + 120
+        const denied = planRoute(match, room === match.A ? 'A' : 'B', client.role, msg)
+        if (denied) return error(denied)
+        refresh(match)
         return
       }
       if (msg.type === 'cabin') {
@@ -272,10 +305,13 @@ export function attachCrew(server, path = '/crew') {
         client.voice = msg.enabled === true
         return
       }
-      if (msg.type === 'exit' || msg.type === 'enter') {
+      if (msg.type === 'exit' || msg.type === 'enter' || msg.type === 'retreat') {
         if (performance.now() < (client.transferAt ?? 0)) return
-        const denied = transfer(room.state, client.role, msg.type === 'exit', msg.animated === true)
-        if (denied) return error(denied)
+        const result =
+          msg.type === 'retreat'
+            ? retreat(room.state, client.role)
+            : transfer(room.state, client.role, msg.type === 'exit', msg.animated === true)
+        if (typeof result === 'string') return error(result)
         client.transferAt = performance.now() + 180
         client.input = { actions: [] }
         refresh(match)
@@ -284,7 +320,7 @@ export function attachCrew(server, path = '/crew') {
       if (msg.type === 'role') return join(msg)
       if (msg.type === 'ping' && Number.isSafeInteger(msg.id)) return send(ws, { type: 'pong', id: msg.id })
       if (msg.type === 'radio' && performance.now() >= (client.cooldown ?? 0)) {
-        if (room.state.silentDrill?.active) return error('Interphone coupé. Utilisez les signaux.')
+        if (!canTransmit(room.state, client.role)) return error('Interphone coupé. Utilisez les signaux.')
         if (match.platoon && typeof msg.text === 'string' && msg.text.trim()) {
           const label = '[' + room.state.platoon.team + '] ' + msg.text
           for (const channel of [match.A, match.B])
@@ -299,8 +335,14 @@ export function attachCrew(server, path = '/crew') {
       client.last = performance.now()
       if (room.state.walkers[client.role]) return footInput(client, msg)
       const input = client.input
-      if (client.role === 'commander')
+      if (client.role === 'commander') {
         input.look = Number.isFinite(msg.look) ? Math.PI * axis(msg.look / Math.PI) : 0
+        const glass = msg.binoculars
+        input.binoculars =
+          Number.isFinite(glass?.pitch) && Math.abs(glass.pitch) <= 1.31 && Number.isFinite(msg.look)
+            ? { yaw: input.look, pitch: glass.pitch, zoom: glass.zoom === 7 ? 7 : 4 }
+            : null
+      }
       if (client.role === 'driver') {
         input.drive = axis(msg.drive)
         input.steer = axis(msg.steer)

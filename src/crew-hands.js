@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { consoleArc } from './crew-fit.js'
 import { colors, group, quarter } from './forge.js'
 
 const { cloth, hide, rubber, steel, black, rim, red, tire } = colors
@@ -390,7 +391,7 @@ export function wrapFingers(hand, close) {
   }
 }
 
-function sleeve(k, seat, upper, lower) {
+function sleeve(k, seat, upper, lower, basket) {
   const shoulder = new T.Vector3(seat.x + k * 0.19, 0, seat.z + 0.105)
   const elbow = new T.Vector3(),
     wrist = new T.Vector3()
@@ -409,7 +410,7 @@ function sleeve(k, seat, upper, lower) {
     bend.crossVectors(axis, normal)
     obj.quaternion.setFromRotationMatrix(basis.makeBasis(bend, axis, normal))
   }
-  return (grip, lift, target, torso) => {
+  return (grip, lift, target, torso, release) => {
     lower.visible = upper.visible = grip.visible
     if (!grip.visible) return
     const weight = target?.userData.weight || 0
@@ -427,15 +428,33 @@ function sleeve(k, seat, upper, lower) {
       grip.quaternion.slerp(frame, weight)
     }
     const model = grip.children[0]
-    const opening = target?.userData.closed ? 0 : weight
-    for (const mesh of model.children) if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[0] = opening
-    shoulder.set(k * 0.19, -0.21, 0.105)
+    // Les doigts quittent le levier avant le retrait du poignet et se
+    // referment après le retour. Le pivot reste commandé par la conduite.
+    if (!weight && release > 0) {
+      const away = smoothstep(release, 0.24, 1)
+      grip.position.set(-k * 0.042 * away, 0.066 * away, 0.082 * away)
+      grip.rotation.set(0.09 * away, 0, k * 0.3 * away)
+    }
+    const opening = weight ? (target.userData.closed ? 0 : weight) : release
+    if (release > 0) wrapFingers(model, 1 - opening)
+    else
+      for (const mesh of model.children)
+        if (mesh.morphTargetInfluences) {
+          mesh.morphTargetInfluences.fill(0)
+          mesh.morphTargetInfluences[0] = opening
+        }
+    const scale = torso?.userData.bodyScale ?? 1
+    upper.scale.setScalar(scale)
+    lower.scale.setScalar(scale)
+    model.scale.set(k * scale, scale, scale)
+    shoulder.set(k * 0.19, -0.21, 0.105).multiplyScalar(scale)
     if (torso) shoulder.applyQuaternion(torso.quaternion).add(torso.position)
     shoulder.x += seat.x
     shoulder.y += seat.y + lift
     shoulder.z += seat.z
     wrist
       .set(k * (0.044 + 0.015 * opening), -0.026, 0.109 + 0.014 * opening)
+      .multiplyScalar(scale)
       .applyQuaternion(grip.quaternion)
       .add(grip.position)
       .applyQuaternion(grip.parent.quaternion)
@@ -444,17 +463,17 @@ function sleeve(k, seat, upper, lower) {
     // ont des longueurs fixes, même en braquage maximal ou au recul.
     const d = T.MathUtils.clamp(
       axis.subVectors(wrist, shoulder).length(),
-      arm - forearm + 0.001,
-      arm + forearm - 0.001,
+      (arm - forearm) * scale + 0.001,
+      (arm + forearm) * scale - 0.001,
     )
     axis.normalize()
-    bend.set(k * 0.37, -1, -0.04)
+    bend.set(-k * (basket ? 0.37 : 0.15), -1, 0.01)
     bend.addScaledVector(axis, -axis.dot(bend)).normalize()
-    const along = (arm * arm - forearm * forearm + d * d) / (2 * d)
+    const along = ((arm * arm - forearm * forearm) * scale * scale + d * d) / (2 * d)
     elbow
       .copy(shoulder)
       .addScaledVector(axis, along)
-      .addScaledVector(bend, Math.sqrt(Math.max(0, arm * arm - along * along)))
+      .addScaledVector(bend, Math.sqrt(Math.max(0, arm * arm * scale * scale - along * along)))
     segment(upper, shoulder, elbow)
     segment(lower, elbow, wrist)
   }
@@ -542,22 +561,33 @@ function socket(f, parent, k, x, y, z) {
 // Les pièces rigides sont partagées entre les postes. Seules la pose de
 // chaque bras et l'ouverture de la main du chargeur varient à chaque image.
 export function glove(f, parent, k, x, y, z, seat) {
-  const control = group(parent, x, y, z)
+  const basket = parent.name === 'loader' || parent.name === 'gunner'
+  const slide = (parent.name === 'driver' && k < 0) || basket ? group(parent) : null
+  if (slide && !basket) {
+    slide.name = slide.userData.contactPart = 'Console articulée'
+    f.round(parent, colors.rim, x - 0.352, y - pivot - 0.09, z, 0.058, 0.107, 0.058)
+    f.bevel(slide, colors.panel, x - 0.302, y - pivot - 0.09, z, 0.105, 0.049, 0.068)
+  }
+  const control = group(slide ?? parent, x, y, z)
+  control.name = control.userData.contactPart = k < 0 ? 'Levier gauche' : 'Levier droit'
   handle(f, control, k)
-  if (parent.name === 'driver') socket(f, parent, k, x, y, z)
-  if (parent.name === 'gunner' || parent.name === 'loader') {
-    f.bevel(parent, colors.panel, x, y - 0.209, z - 0.04, 0.177, 0.054, 0.286)
-    f.round(parent, rim, x, y - 0.177, z, 0.076, 0.019, 0.076)
-    f.round(parent, rubber, x, y - 0.166, z, 0.051, 0.014, 0.051)
+  if (parent.name === 'driver') socket(f, slide ?? parent, k, x, y, z)
+  if (basket) {
+    slide.name = slide.userData.contactPart = 'Console sur glissière'
+    f.bevel(slide, colors.panel, x, y - 0.209, z - 0.04, 0.177, 0.054, 0.286)
+    f.round(slide, rim, x, y - 0.177, z, 0.076, 0.019, 0.076)
+    f.round(slide, rubber, x, y - 0.166, z, 0.051, 0.014, 0.051)
     for (const sign of [-1, 1])
-      f.nut(parent, steel, x + sign * 0.062, y - 0.18, z + 0.068, 0.008, 0.012, 0.008)
+      f.nut(slide, steel, x + sign * 0.062, y - 0.18, z + 0.068, 0.008, 0.012, 0.008)
   }
   const grip = group(control)
   const template = models(f)
   const hand = (
     (parent.name === 'loader' && k > 0) || (parent.name === 'commander' && k < 0)
       ? template.grasp
-      : template.hand
+      : parent.name === 'driver' && seat.dash
+        ? template.articulated
+        : template.hand
   ).clone()
   hand.scale.x = k
   hand.name = k > 0 ? 'Gant droit' : 'Gant gauche'
@@ -567,11 +597,19 @@ export function glove(f, parent, k, x, y, z, seat) {
   upper.name = 'Bras'
   lower.name = 'Avant-bras'
   parent.add(upper, lower)
-  const solve = sleeve(k, seat, upper, lower)
+  const solve = sleeve(k, seat, upper, lower, basket)
   // Les manettes du chef montent avec leur support télescopique.
   const shaft = parent.name === 'commander' ? group(parent, x, y - 0.297, z) : null
   if (shaft) f.round(shaft, steel, 0, 0.5, 0, 0.019, 1, 0.019)
-  function pose(grip, lift, target, torso) {
+  function pose(grip, lift, target, torso, sequence, s) {
+    if (basket) slide.position.set(k * 0.137 * (sequence?.fold ?? 0), 0, -0.164 * (sequence?.fold ?? 0))
+    else if (slide) {
+      const arc = consoleArc(sequence?.fold ?? 0)
+      slide.rotation.y = arc.theta
+      slide.position.set(x, 0, z).applyQuaternion(slide.quaternion).negate()
+      slide.position.x += x + arc.x
+      slide.position.z += z + arc.z
+    }
     const travel = shaft ? lift * 0.72 : 0
     control.position.z = z + pivot * Math.sin(control.rotation.x)
     control.position.y = y + travel + pivot * (Math.cos(control.rotation.x) - 1)
@@ -579,7 +617,15 @@ export function glove(f, parent, k, x, y, z, seat) {
       shaft.visible = lift > 0
       shaft.scale.y = Math.max(0.001, travel)
     }
-    solve(grip, lift, target, torso)
+    let release = 0
+    if (parent.name === 'driver' && s?.wheel && !sequence) {
+      const { phase, at } = s.wheel
+      if (phase === 'manual' || phase === 'accepted') {
+        const elapsed = s.time - at - (k > 0 ? 0.064 : 0)
+        release = smoothstep(elapsed, 0, 0.19) * (1 - smoothstep(elapsed, 0.205, 0.487))
+      }
+    }
+    solve(grip, lift, target, torso, release)
   }
   return { control, grip, pose }
 }

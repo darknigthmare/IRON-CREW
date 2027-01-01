@@ -54,6 +54,11 @@ export function gaze(s, role, steer = 0) {
       tilt = -0.21
       break
   }
+  if (role === 'commander' && s.scoutLook?.until > t && assignment) {
+    const mix = ramp((s.scoutLook.until - t) * 3) * ramp((2.8 - s.scoutLook.until + t) * 3)
+    yaw += (-s.scoutLook.yaw - yaw) * mix
+    tilt += (s.scoutLook.pitch - tilt) * mix
+  }
   const from = assignment?.from
   const p = attention * attention * (3 - 2 * attention)
   return {

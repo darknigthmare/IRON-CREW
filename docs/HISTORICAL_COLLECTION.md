@@ -2,7 +2,7 @@
 
 Cette livraison contient trente maillages extérieurs distincts, leurs fichiers Blender éditables et des volumes d’étude pour les compartiments et les postes. Les variantes proviennent du catalogue de la bible. Les modèles restent **des reconstructions approximatives**. La demande de fidélité 1:1 de l’extérieur et de l’intérieur n’est pas encore satisfaite.
 
-Le musée s’ouvre depuis **Musée des blindés** dans le menu. Il permet de rechercher une variante, filtrer par pays ou époque, examiner les vues de face, de profil, de dessus et de dos, afficher une coupe et prendre la position d’un poste. Les sources et les inconnues sont consultables sur chaque fiche. Les modèles historiques sont des pièces de musée. Les missions continuent d’utiliser les deux Bélier fictifs.
+Le musée s’ouvre depuis **Musée des blindés** dans le menu. Il permet de rechercher une variante, filtrer par pays ou époque, examiner les vues de face, de profil, de dessus et de dos, afficher une coupe et prendre la position d’un poste. Les sources et les inconnues sont consultables sur chaque fiche. Les trente modèles roulent sur une [piste de vitesse avec instruments et relevés](MOBILITE_012.md). Les missions continuent d’utiliser les deux Bélier fictifs.
 
 ## Visite à bord · version 0.4
 
@@ -10,7 +10,7 @@ Le build `npm run portable:collection` génère `build/IRON-CREW-MUSEE.html` ave
 
 Ouvrir [le poste de conduite du FT](https://iron-crew-tau.vercel.app/#musee/renault-ft/driver) ou [le Tiger I](https://iron-crew-tau.vercel.app/#musee/tiger-i). Le bouton **Visiter** donne accès aux 153 positions d’équipage. Le glissement à la souris ou au doigt, les touches fléchées et le bouton **Souris** orientent le regard. **Page ↑ / ↓** passe à la place précédente ou suivante. Les touches **1 à 9** choisissent directement les neuf premières places. La molette ou le pincement change le champ de vision. **Lampe** bascule l’éclairage de visite. **Extérieur** permet de revenir en orbite.
 
-La **Coupe** laisse la coque en transparence autour des sièges. Sur 25 blindés, le réglage de tourelle entraîne les places montées sur son pivot. Les angles servent à inspecter la maquette. Les butées et les collisions ne sont pas simulées. Les commandes et instruments des véhicules historiques restent des représentations visuelles. Leur emploi en mission reste à réaliser.
+La **Coupe** laisse la coque en transparence autour des sièges. Sur 25 blindés, le réglage de tourelle entraîne les places montées sur son pivot. Les angles servent à inspecter la maquette. Les butées et les collisions ne sont pas simulées. Sur la piste, chaque modèle reçoit des instruments d’essai fonctionnels. Les commandes historiques d’origine restent des représentations visuelles. Leur emploi en mission reste à réaliser.
 
 ![Poste du conducteur du Renault FT](images/collection-ft-inside.jpg)
 

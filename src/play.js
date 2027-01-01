@@ -1,3 +1,6 @@
+import { canTransmit } from './crew-coordination.js'
+import { binocularFov, opticalContact } from './pathfinder.js'
+import { retreat } from './crew-world.js'
 import { beginCrossing } from './access.js'
 import { WatchLog, receiveFilm } from './watch-log.js'
 import { loadTrolley, stepTrolley } from './trolley.js'
@@ -179,6 +182,9 @@ export function createScene(canvas, prefs, mapId = 'orne') {
     canvas,
     panelAction,
     prepareBoarding: tank.prepareBoarding,
+    get landmarks() {
+      return tank.root.userData.landmarks
+    },
     get contacts() {
       return tank.root.userData.contacts ?? []
     },
@@ -238,6 +244,7 @@ export function createScene(canvas, prefs, mapId = 'orne') {
             : 53
           : view.fov || (rear ? 62 : view.optic ? 21 : role === 'outside' ? 59 : 73)
       if (camera.aspect < 1) camera.fov = Math.min(106, camera.fov / Math.sqrt(camera.aspect))
+      if (role === 'commander' && view.optic) camera.fov = binocularFov(view.zoom, camera.aspect)
       camera.updateProjectionMatrix()
       if (walker) {
         camera.position.set(
@@ -281,6 +288,7 @@ export function createScene(canvas, prefs, mapId = 'orne') {
         other.update({ ...s, ...s.platoon.other, platoon: null })
       } else if (other) other.root.visible = false
       patina.update(s)
+      view.beginner = prefs.beginner === true
       tank.update(s, role, view, dt, camera)
       if (rear) {
         // Caméra solidaire de la plaque arrière, au-dessus des grilles.
@@ -303,6 +311,7 @@ export function createScene(canvas, prefs, mapId = 'orne') {
           camera.rotateX(view.pitch)
         }
       }
+      camera.userData.fieldGlass = role === 'commander' && !!view.optic
       world.update(s, camera, dt)
       contacts(view.contacts)
       fx(s)
@@ -351,6 +360,7 @@ export class Play {
     this.crew = {}
     this.recorder = new Recorder()
     this.log = new WatchLog()
+    this.photos = []
     this.events = new AbortController()
     this.resetKeys()
     this.paused = true
@@ -411,15 +421,20 @@ export class Play {
     custom,
     duel,
     platoon,
+    floodExercise,
     team,
     mapId,
     branch,
   }) {
     this.socket = new CrewLink(crewUrl(), {
       signal: this.events.signal,
+      screenCue: (cue) => {
+        if (this.sharedFilm?.A.end === cue.end) this.cue = { ...cue, at: performance.now() }
+      },
       film: (packet) => {
         const tapes = receiveFilm(packet)
         if (!tapes || this.ended) return
+        this.cue = null
         this.sharedFilm = tapes
         this.notify('Extrait du peloton disponible · Échap pour revoir les deux chars.')
         const button = document.querySelector('[data-act="sharedFilm"]')
@@ -428,7 +443,8 @@ export class Play {
           button.textContent = 'Voir le croisement · ' + tapes.A.end.toFixed(1) + ' s'
         }
       },
-      canTalk: () => !this.s.silentDrill?.active && !this.paused && !this.ended && this.s.phase === 'playing',
+      canTalk: () =>
+        canTransmit(this.s, this.role) && !this.paused && !this.ended && this.s.phase === 'playing',
       notify: this.notify,
       status: (text) => {
         const label = $('#crewLink')
@@ -481,6 +497,7 @@ export class Play {
         branch: join ? undefined : branch,
         duel: join ? undefined : duel,
         platoon: join ? undefined : platoon,
+        floodExercise: join ? undefined : floodExercise,
         team: join ? team : 'A',
         code: join ? code : '',
         role,
@@ -508,6 +525,7 @@ export class Play {
     this.role = role
     this.walker = null
     this.view.optic = false
+    this.captureScout = false
     this.resetKeys()
     this.center()
     this.introUntil = this.s.time + 7
@@ -587,6 +605,7 @@ export class Play {
   }
   pause() {
     this.paused = true
+    this.controlsOnly = false
     cancelAnimationFrame(this.animation)
     clearInterval(this.logic)
     this.resetKeys()
@@ -625,11 +644,25 @@ export class Play {
       if (key === 'Space' || key === 'Enter' || key === 'E') this.endBoarding()
       return
     }
-    if (this.s.access?.crossings?.[this.role]) return
+    const crossing = this.s.access?.crossings?.[this.role]
+    if (crossing) {
+      if (key !== 'E' || crossing.exit) return
+      if (this.socket) return this.send({ type: 'retreat' })
+      const back = retreat(this.s, this.role)
+      if (typeof back === 'string') return this.notify(back)
+      this.walker = { ...back, eyes: PROFILES[this.role].eyes }
+      this.view.yaw = back.yaw
+      this.resetKeys()
+      return
+    }
     if (this.base?.command(key)) return
     if (key === 'E') return this.outside ? this.enter() : this.exit()
     if (key === 'C') return this.center()
     if (key === 'H') {
+      if (!this.prefs.beginner) {
+        this.controlsOnly = !this.controlsOnly
+        return
+      }
       const show = this.showGuide
       this.introUntil = 0
       this.configure('help', show ? 0 : 2)
@@ -655,6 +688,21 @@ export class Play {
     if (key === 'N') {
       this.actions.push('foldStep')
       return
+    }
+    if (key === 'U' && (this.role === 'driver' || this.role === 'commander')) {
+      this.actions.push(this.role === 'driver' ? 'askScout' : 'observeMarker')
+      return
+    }
+    if (this.role === 'commander' && this.view.optic) {
+      if (key === '+' || key === '=' || key === '-') {
+        this.view.zoom = key === '-' || this.view.zoom === 7 ? 4 : 7
+        return
+      }
+      if (key === 'T') {
+        this.captureScout = true
+        this.actions.push('recordSight')
+        return
+      }
     }
     if (['I', 'U', 'J', 'K'].includes(key)) {
       if (this.role !== 'commander' && this.crew?.commander)
@@ -714,6 +762,15 @@ export class Play {
   bindGestures() {
     const canvas = this.scene.canvas
     const opt = { signal: this.events.signal }
+    canvas.addEventListener(
+      'wheel',
+      (event) => {
+        if (this.paused || !this.view.optic || this.role !== 'commander' || this.outside) return
+        event.preventDefault()
+        this.view.zoom = event.deltaY < 0 ? 7 : 4
+      },
+      { ...opt, passive: false },
+    )
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), opt)
     $('#game').addEventListener(
       'pointerdown',
@@ -772,7 +829,9 @@ export class Play {
   }
   rotate(dx, dy) {
     if (!this.outside && this.role === 'driver' && this.view.optic) return
-    const scale = this.prefs.sensitivity * (this.view.optic ? 0.0012 : 0.0038)
+    const scale =
+      this.prefs.sensitivity *
+      (this.view.optic ? (this.role === 'commander' && this.view.zoom === 7 ? 0.00055 : 0.0012) : 0.0038)
     if (this.role === 'gunner' && !this.outside) {
       this.aimX = clamp(this.aimX + dx * scale, 0.45)
       this.aimY = clamp(this.aimY - dy * scale, 0.2)
@@ -801,14 +860,15 @@ export class Play {
     const axisY = down('KeyW', 'KeyZ') - down('KeyS')
     const gamepad = this.prefs.controller && this.pad
     const data = neutral()
+    const fine = !this.outside && this.role === 'commander' && this.view.optic ? 1 / (this.view.zoom ?? 4) : 1
     if (this.s.access?.crossings?.[this.role]) {
       this.actions.length = 0
       this.footCommand = null
       return data
     }
     if (gamepad && (this.role !== 'gunner' || this.outside)) {
-      this.view.yaw = angle(this.view.yaw + gamepad.turn * dt * 2 * this.prefs.sensitivity)
-      this.view.pitch = clamp(this.view.pitch + gamepad.lift * dt * 1.35 * this.prefs.sensitivity, 1.3)
+      this.view.yaw = angle(this.view.yaw + gamepad.turn * dt * fine * 2 * this.prefs.sensitivity)
+      this.view.pitch = clamp(this.view.pitch + gamepad.lift * dt * fine * 1.35 * this.prefs.sensitivity, 1.3)
     }
     data.actions = this.actions.splice(0)
     if (
@@ -830,14 +890,17 @@ export class Play {
       data.turn = clamp((horizontal + axisX + (gamepad?.turn || 0)) * scale + takeX)
       data.lift = clamp((vertical + axisY + (gamepad?.lift || 0)) * scale + takeY)
     } else if (!pilot) {
-      this.view.yaw = angle(this.view.yaw + horizontal * dt * 1.65)
-      this.view.pitch = clamp(this.view.pitch + vertical * dt, 1.3)
+      this.view.yaw = angle(this.view.yaw + horizontal * dt * fine * 1.65)
+      this.view.pitch = clamp(this.view.pitch + vertical * dt * fine, 1.3)
     }
     if (this.outside) {
       this.walk(dt, data, down('ShiftLeft', 'ShiftRight') || gamepad?.run)
       return { ...neutral(), actions: data.actions }
     }
-    if (this.role === 'commander') data.look = this.view.yaw
+    if (this.role === 'commander') {
+      data.look = this.view.yaw
+      if (this.view.optic) data.binoculars = this.glass
+    }
     return data
   }
   walk(dt, { drive, steer }, run) {
@@ -960,8 +1023,7 @@ export class Play {
         if (this.outside) {
           input.outside = true
           input.walker = { x: this.walker.x, z: this.walker.z }
-        } else if (this.role === 'commander' && this.view.optic)
-          input.binoculars = { yaw: this.view.yaw, pitch: this.view.pitch }
+        }
         this.base?.before(inputs)
         step(s, inputs, worldStep)
         if (s.workshop) stepTrolley(s, this.walker, worldStep)
@@ -1005,6 +1067,32 @@ export class Play {
     this.refreshUI()
   }
 
+  get glass() {
+    return { yaw: this.view.yaw, pitch: this.view.pitch, zoom: this.view.zoom ?? 4 }
+  }
+  scoutPhoto(pose) {
+    this.captureScout = false
+    if (this.outside || this.role !== 'commander' || !this.view.optic) return
+    const contact = opticalContact(pose, terrainFor(pose.mapId), this.glass)
+    const source = this.scene.canvas
+    // Lire le tampon pendant la trame rendue, avant sa libération par WebGL.
+    // Les sous-titres, noms de joueurs et menus ne font pas partie du cliché.
+    const film = document.createElement('canvas')
+    film.width = Math.min(960, source.width)
+    film.height = Math.round((film.width * source.height) / source.width)
+    const ctx = film.getContext('2d')
+    ctx.drawImage(source, 0, 0, film.width, film.height)
+    const name = this.crew.commander || PROFILES.commander.name
+    this.photos.unshift({
+      contact,
+      name,
+      time: pose.time,
+      zoom: this.glass.zoom,
+      src: film.toDataURL('image/jpeg', 0.87),
+    })
+    this.photos.length = Math.min(4, this.photos.length)
+    this.audio.click()
+  }
   frame(now) {
     if (this.paused || this.ended) return
     const dt = Math.max(0.001, Math.min(0.25, (now - this.lastRender) / 1000))
@@ -1021,17 +1109,24 @@ export class Play {
         ? { ...this.walker, yaw: this.view.yaw }
         : null
     if (this.view.boarding == null) this.scene.footfalls?.(pose, this.walker, this.view, this.audio)
-    this.scene.render(
+    const drawn = this.scene.render(
       pose,
       this.outside || this.view.boarding != null ? 'outside' : this.role,
       this.view,
       dt,
       this.walker,
     )
+    if (drawn && this.captureScout) this.scoutPhoto(pose)
     this.animation = requestAnimationFrame(this.frame)
   }
 
   get showGuide() {
+    if (!this.prefs.beginner)
+      return (
+        !!this.controlsOnly ||
+        !!this.base?.lesson ||
+        !!(this.s.duel && (this.s.duel.status !== 'racing' || this.s.duel.eliminated))
+      )
     return (
       ((this.s.drill || this.s.workshop) && this.prefs.help !== 0) ||
       (this.s.duel && (this.s.duel.status !== 'racing' || this.s.duel.eliminated)) ||
@@ -1047,12 +1142,17 @@ export class Play {
     optic.classList.toggle('rear', this.role === 'driver')
     const msg = currentLine(s)
     const visible =
-      !this.base?.blind && this.prefs.captions && msg && s.time - msg.time < 5.5 && !this.outside
+      !this.base?.blind &&
+      this.prefs.captions &&
+      msg &&
+      (this.prefs.captions !== 1 || this.audio.spokenId !== msg.id || !this.audio.volume) &&
+      s.time - msg.time < 5.5 &&
+      !this.outside
     const key = visible ? msg.id : 0
     if (this.radioKey !== key) {
       this.radioKey = key
       const caller = visible && s.crewAI?.[msg.role] ? PROFILES[msg.role]?.name.split(' ')[0] : ''
-      const channel = roles[msg?.role]?.[0] || 'Radio'
+      const channel = msg?.role === 'commander' ? 'Chef · pisteur' : roles[msg?.role]?.[0] || 'Radio'
       $('#captions').innerHTML = visible
         ? `<b>${caller ? caller + ' · ' : ''}${channel}</b>${safe(msg.text)}`
         : ''

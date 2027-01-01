@@ -1,4 +1,5 @@
 import { noiseMap } from './world-art.js'
+import { skyBlend, shedCover } from './sky-cycle.js'
 
 // Coordinates stay welded to the parts as the vehicle, turret and hatch move.
 // Unlike the paint, the mud line is relative to the ground under the hull.
@@ -91,7 +92,7 @@ export function weathering(tank) {
   return {
     update(s) {
       origin.value = s.y
-      rain.value = s.weather === 'rain' && s.mapId !== 'cimes' ? 1 : 0
+      rain.value = s.mapId === 'cimes' ? 0 : skyBlend(s).rain * (1 - shedCover(s.x, s.z))
       exposure.value = Math.min(1, s.distance / 1200)
     },
     dispose() {

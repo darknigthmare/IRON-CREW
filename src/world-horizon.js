@@ -91,16 +91,16 @@ export const alpineSky = `
     float ice=smoothstep(.03,.12,h-height*.42+.05*gully-.082*rock);
     float shade=clamp(.27+.5*profile.b+.26*gully+.15*(rock-.5),.18,1.);
     vec3 high=mix(vec3(.13,.18,.23),vec3(.95,.97,1.),ice)*shade;
-    if(uWeather==2.) high*=vec3(.58,.41,.42);
-    float clear=uWeather==1.?.23:.72;
+    high *= terrainTint;
+    float clear=mix(.72,.23,uRain);
     col=mix(col,mix(uFog,high,clear),1.-smoothstep(height-.002,height,h));
     float low=.38*profile.g+.006*rock;
     vec3 trim=mix(vec3(.046,.089,.092),vec3(.28,.35,.4),gully*.55+rock*.2);
-    col=mix(col,mix(uFog,trim,clear*.81),1.-smoothstep(low-.003,low,h));
+    col=mix(col,mix(uFog,trim*terrainTint,clear*.81),1.-smoothstep(low-.003,low,h));
   }
 `
 export const estuarySky = `
   vec4 docks=texture2D(uHorizon,vec2(a/6.28318530718+.5,h/.145));
-  float mist=(uWeather==1.?.19:.6)*docks.a*docks.r;
-  col=mix(col,mix(uFog,vec3(.048,.078,.099),mist),mist);
+  float mist=mix(.6,.19,uRain)*docks.a*docks.r;
+  col=mix(col,mix(uFog,terrainTint*vec3(.048,.078,.099),mist),mist);
 `

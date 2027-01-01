@@ -8,6 +8,7 @@ export const routes = {
   gunner: [1, -0.78, 0.748, 2.61, 0.75],
   commander: [1, 0.767, 0.23, 3.31, 3.05],
 }
+export const ladderBase = 2.388
 export const stepTime = 0.686
 const up = (value, target, amount) =>
   value < target ? Math.min(value + amount, target) : Math.max(value - amount, target)
@@ -47,7 +48,7 @@ export function approachPath(s, role, w) {
     add(-side * 2.58, end)
     add(side * 2.58, end)
   }
-  add(side * 2.24, z)
+  add(side * ladderBase, z)
   return points
 }
 
@@ -149,7 +150,12 @@ export function stepAccess(s, inputs, dt, say) {
     }
     const handle = a.pulls[role]
     const held = !!handle && s.time - handle.last < 0.075
-    if (a.grips[role] || held) a.grips[role] = up(a.grips[role] || 0, held ? 1 : 0, dt * 4.4)
+    const before = a.grips[role] || 0
+    if (before || held) {
+      a.grips[role] = up(before, held ? 1 : 0, dt * 4.4)
+      if (held && a.released) delete a.released[role]
+      else if (!held && before && a.released?.[role] == null) (a.released ??= {})[role] = s.time
+    }
     if (!handle) continue
     let lid = chief ? s.hatch : a.lids[role] || 0
     if (chief) chiefPulled = true

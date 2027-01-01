@@ -21,6 +21,7 @@ export function passengerPose(s, i, scale = 1) {
   const k = i < 2 ? -1 : 1,
     slot = i % 2
   if ((s.evacuated ?? s.evacOrder) !== (k < 0 ? 'Iris' : 'Atlas')) return null
+  if (s.evacuated && s.flood && landingTime(s) >= 0) return s.refugeJoined ? null : descent(s, i)
   if (s.evacuated) return ridingPose(s, i, scale)
   if (s.flood) return assistedPose(s, i, scale)
   const age = 12 * s.boarding - 10 - slot * 2 + (s.seating || 0)
@@ -183,5 +184,57 @@ function ridingPose(s, i, scale) {
     brace: grip,
     stand,
     feet: [-1, 1].map((k) => ({ offset: -0.37 * (1 - stand) + 0.08 * k * stand, height: 0 })),
+  }
+}
+
+// Au refuge le plateau s’ouvre, les deux personnes rejoignent la rampe dans
+// le sens de la descente. À la jonction du sol le repère devient celui du
+// monde. Une seule horloge, même pendant une reprise de partie.
+export const unloadTime = 10.4
+export const refugeSite = (point) => ({ x: point.x - 15.15, z: point.z - 50 })
+export function landingTime(s) {
+  return Number.isFinite(s.gateTime) && s.truckParked && s.truckSpeed === 0 ? s.time - s.gateTime : -1
+}
+
+export function pairedWalk(side, y = 1.035, weight = 1) {
+  const point = { x: -side * (ramp.side - 0.026), y, z: -0.137 }
+  const out = { x: side * 0.47, y, z: -0.15 }
+  return {
+    clasp: { side: -side, point, weight },
+    reach: weight,
+    holds: [-1, 1].map((k) => (k === side ? out : point)),
+  }
+}
+
+function descent(s, i) {
+  const side = (i < 2 ? -1 : 1) * (i % 2 ? -1 : 1)
+  const age = landingTime(s)
+  const t = Math.min(1, Math.max(0, (age - 1.6) / (unloadTime - 1.6)))
+  const u = (t < 0.1 ? 5 * t * t : t > 0.9 ? 0.9 - 5 * (1 - t) ** 2 : t - 0.05) / 0.9
+  const stride = (ramp.start - 2.49) * u
+  const back = 2.49 + stride
+  const height = rampHeight(back)
+  const weight = smoothStep(t, 0, 0.07) * (1 - smoothStep(t, 0.91, 0.09))
+  const pair = smoothStep(t, 0.01, 0.13)
+  const canopy = 1 - smoothStep(t, 0.11, 0.15)
+  const feet = walkingFeet(stride, stride / 0.405).map((foot) => {
+    const offset = (foot.offset * weight * 0.405) / 0.62
+    const h = rampHeight(back - offset)
+    const slope = h > 0 && h < ramp.deck ? Math.atan2(ramp.deck, ramp.start - ramp.end) : 0
+    return { offset, height: h - height + foot.height * weight, roll: (foot.roll + slope) * weight }
+  })
+  return {
+    x: side * (0.68 - (0.68 - ramp.side) * pair),
+    y: height,
+    z: -back,
+    yaw: 0,
+    stride,
+    feet,
+    motion: weight ? 'walk' : 'idle',
+    walkWeight: weight,
+    stand: 1,
+    crouch: 0.045 + 0.151 * canopy,
+    lean: 0.12 + 0.02 * canopy,
+    ...pairedWalk(side, 1.035 - 0.15 * canopy, pair),
   }
 }

@@ -36,8 +36,10 @@ export function missionPicker(setup) {
       o === CUSTOM ? 'Sur mesure' : '0' + (i + 1) + ' · ' + o.title,
     ]),
   )
-  const special = setup.interventions || setup.mapId === 'chaine'
-  if (special) all.special = setup.interventions ? 'Secours Aurore' : 'Grande traversée'
+  const special = operation === 'veille' || setup.interventions || setup.mapId === 'chaine'
+  if (special)
+    all.special =
+      operation === 'veille' ? 'Les Feux du col' : setup.interventions ? 'Secours Aurore' : 'Grande traversée'
   const routes = OPERATIONS.slice(3)
     .map((op) => {
       const path = getRoute(op.id, undefined, setup.mapId === 'chaine' ? setup.standardMap : setup.mapId)

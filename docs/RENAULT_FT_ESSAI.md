@@ -1,6 +1,6 @@
 # Renault FT canon · Essai à deux postes
 
-Dans le musée, choisir **Renault FT canon · 37 mm SA 18** puis **Essai sur piste**. La visite reste accessible par `#musee/renault-ft`. L'essai nécessite le GLB livré avec la collection, également inclus dans l'archive HTML du musée complet.
+Dans le musée, choisir **Renault FT canon · 37 mm SA 18** puis **École du FT**. Le bouton **Essai de vitesse** ouvre la [piste de mesure](MOBILITE_012.md). La visite reste accessible par `#musee/renault-ft`. L'essai nécessite le GLB livré avec la collection, également inclus dans l'archive HTML du musée complet.
 
 ## Parcours
 
@@ -29,7 +29,7 @@ L’essai réutilise le modèle du musée `public/models/renault-ft.glb`, sa liv
 - Le [Manuel pratique du char Renault de Goutay](https://archive.org/details/manuel-pratique-du-char-renault-goutay/page/n8/mode/2up), pages 7–8 et 18–23, documente la variante canon, une masse de 6,7 t, la voie de 1,40 m, les axes distants de 2,80 m, les patins de 340 mm et le train de roulement. Les 32 maillons de chaque côté suivent le contour défini dans `scripts/vehicles/renault.py`.
 - La [fiche du Tank Museum](https://tankmuseum.org/tank-nuts/tank-collection/renault-ft-17) documente la répartition des deux hommes. Son exemplaire porte une mitrailleuse. Le choix du canon et les dimensions générales s’appuient aussi sur la [notice de la famille FT](https://en.wikipedia.org/wiki/Renault_FT) citée dans le catalogue.
 - Les caméras utilisent les points `SOCKET_driver` et `SOCKET_commander` d'origine du GLB. Les hauteurs des yeux, les dégagements et les dimensions intérieures sont estimés. La rotation reprend `PIVOT_TURRET`. Le poste du chef suit ce pivot, celui du conducteur demeure dans la caisse.
-- La cour d'essai, les vitesses de conduite et de rotation, la réponse des commandes, les distances de freinage et les tolérances de relevé sont des choix de conception. Les enveloppes de collision simplifient les volumes. L’exercice ne reconstitue ni une procédure historique ni le tir au canon. Le chef effectue ici une observation. L’articulation des patins est visuelle, le contact avec la piste est calculé au niveau de la caisse.
+- La marche avant est plafonnée à 1,94 m/s, soit environ 7 km/h. La cour d’essai, la marche arrière, la vitesse de rotation, la réponse des commandes, les distances de freinage et les tolérances de relevé sont des choix de conception. Les enveloppes de collision simplifient les volumes. L’exercice ne reconstitue ni une procédure historique ni le tir au canon. Le chef effectue ici une observation. L’articulation des patins est visuelle, le contact avec la piste est calculé au niveau de la caisse.
 
 ## Vérification
 

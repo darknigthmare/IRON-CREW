@@ -294,7 +294,7 @@ function cabin(f, parent, role) {
       }
     }
   }
-  return (s, dt, active, steer, compact, vacant, grasp, sequence) => {
+  return (s, dt, active, steer, compact, vacant, grasp, sequence, beginner) => {
     if (plaques.length) {
       plaques[1].visible = s.vehicle === 'belierA'
       plaques[0].visible = !plaques[1].visible
@@ -308,9 +308,16 @@ function cabin(f, parent, role) {
       const angle = role === 'driver' ? 0.118 * clamp(s.speed / 7, -1, 1) + steer * (1 - 2 * i) : 0
       control.rotation.x = -angle - s.recoil * 0.07
       grip.visible = !vacant
-      pose(grip, lift, action(i ? 1 : -1) ?? (role === 'loader' && i === 1 ? grasp : null), torso)
+      pose(
+        grip,
+        lift,
+        action(i ? 1 : -1) ?? (role === 'loader' && i === 1 ? grasp : null),
+        torso,
+        sequence,
+        s,
+      )
     })
-    instruments(s, dt, active, compact)
+    instruments(s, dt, active, compact, beginner)
     return lift
   }
 }
@@ -466,12 +473,20 @@ export function createTank(scene, options = {}) {
           cabin.role === view.vacant || vacantRoles.has(cabin.role),
           grasp,
           march.sequence[cabin.role],
+          view.beginner,
         )
       }
     }
     march.measure()
     const seat = seats[role]
     illuminate(s, role, seat && !optic && (role !== 'commander' || lift < 0.05))
+    // La même source éclaire la main dans le hangar puis le poste.
+    // On garde ainsi un nombre constant de lumières dans les shaders.
+    if (lamp && march.lamp) {
+      march.lamp.localToWorld(lamp.position.set(0, 0, 0.19))
+      lamp.color.setHex(0xffdb9c)
+      lamp.intensity = 0.23
+    }
     if (!seat || march.eyes || view.diagnose) return
     const shake = view.shake || 0
     const jolt = view.stable ? 0 : (s.engine ? 0.0008 : 0) + Math.abs(s.speed) * 0.00029 + 0.012 * shake

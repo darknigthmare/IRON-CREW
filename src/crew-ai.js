@@ -1,5 +1,6 @@
 // Décisions déterministes, calculées sur l'horloge de la simulation. Les seules
 // données requises pour reprendre une tâche voyagent dans l'état de la partie.
+import { visibleBend } from './pathfinder.js'
 import { gaze } from './crew-profiles.js'
 import { rolesFor } from './crew-roles.js'
 import { remainingMetres } from './missions.js'
@@ -112,6 +113,10 @@ export function nextBranch(s, terrain) {
 }
 
 export function switchRoad(s, terrain, say) {
+  if (s.operation === 'veille') {
+    say(s, 'radio', 'La relève demande la corniche ouest. Gardez la voie balisée.')
+    return
+  }
   const branch = nextBranch(s, terrain)
   if (
     s.interventions &&
@@ -154,6 +159,23 @@ function navigation(s, terrain, inputs, say) {
       return
     }
   }
+  if (
+    inputs.driver &&
+    !inputs.commander &&
+    !s.silentDrill?.active &&
+    !s.walkers?.commander &&
+    !s.access?.crossings?.commander &&
+    s.time >= (s.nextBend ?? 0) &&
+    s.time - (s.radio.at(-1)?.time ?? -10) > 4 &&
+    nearRoad(s, terrain, routeX(s, terrain, s.z))
+  ) {
+    const warning = visibleBend(s, terrain, (z) => routeX(s, terrain, z))
+    if (warning) {
+      say(s, 'commander', warning)
+      s.nextBend = s.time + 9
+      return
+    }
+  }
   // Différer le premier appel après un changement d’objectif et éviter
   // de recalculer la longueur du trajet à chaque pas de simulation.
   if (s.navStage !== s.stage) {
@@ -188,6 +210,8 @@ export function guideDriver(s, inputs, say, terrain) {
     if (s.offCourseSince) s.offCourseSince = 0
     return
   }
+  if (inputs.driver && (s.walkers?.commander || s.access?.crossings?.commander || s.silentDrill?.active))
+    return
   if (!inputs.commander && inputs.driver && wrongWay(s, terrain)) {
     if (!s.offCourseSince) s.offCourseSince = s.time
     if (s.time - s.offCourseSince >= 3 && s.time >= (s.nextGuidance ?? 0)) {

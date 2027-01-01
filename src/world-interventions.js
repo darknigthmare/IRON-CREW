@@ -1,5 +1,5 @@
 import { beaconPorter } from './relief.js'
-import { benchScene, floodScene, twoPersonRamp } from './world-relief.js'
+import { benchScene, floodScene, tailgate } from './world-relief.js'
 import * as T from 'three'
 import { createTank } from './tank.js'
 import { forge } from './forge.js'
@@ -298,7 +298,7 @@ function personnel(scene, terrain, textures) {
   const fittings = new T.Group()
   fittings.name = 'Équipements d’Aurore'
   scene.add(fittings)
-  let steps, dual
+  let steps, gate
   const crossbars = []
   const facing = new T.Quaternion()
   for (const k of [-1, 1]) {
@@ -377,7 +377,7 @@ function personnel(scene, terrain, textures) {
       body.shadow.hide()
     }
     if (steps) steps.visible = false
-    if (dual) dual.visible = false
+    gate?.(null)
     cargo.visible = fittings.visible = false
     if (s.truckFault && s.inspectorTime > 0 && inspectorAccess(s) === null && near(s, 120)) {
       const p = inspectorPose(s)
@@ -397,12 +397,9 @@ function personnel(scene, terrain, textures) {
       fittings.quaternion.copy(cargo.quaternion)
       const open = s.truckParked ? (s.time - (s.stopTime ?? s.time)) / 0.75 : 1 - s.parking * 8
       for (const bar of crossbars) bar.rotation.x = Math.min(1, Math.max(0, open)) * 1.47
-      if (s.flood && !s.evacuated && s.seating < 1.75) {
-        if (!dual) {
-          dual = twoPersonRamp(scene, terrain, textures, batch)
-          fittings.add(dual)
-        }
-        dual.visible = true
+      if (s.flood) {
+        gate ??= tailgate(scene, terrain, textures, batch, fittings)
+        gate(s)
       }
     }
     if (!s.flood && s.evacOrder && !s.evacuated && (s.boarding < 1 || (s.seating > 0 && s.seating < 1.2))) {
@@ -471,7 +468,10 @@ export function fieldScenery(scene, terrain, textures) {
     if (!flood && !s.interventions && !tower && !tow && !bridge && !workers && !shelters && !maintenance)
       return
     const near = (p, r) => s.interventions && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < r
-    flood?.(s, near)
+    flood?.(
+      s,
+      s.floodExercise ? (p, r) => Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < r : near,
+    )
     const cart = serviceCart(s)
     const crossingRoad = !!cart && near(cart, 180)
     if (crossingRoad) maintenance ??= maintenanceCart(scene, terrain, textures)
@@ -481,7 +481,11 @@ export function fieldScenery(scene, terrain, textures) {
     const visible = near({ x: s.towX, z: s.towZ }, textures.low ? 165 : 270)
     if (visible) tow ??= recovery(scene, terrain, textures)
     if (near(site, 290)) shelters ??= teamShelters(scene, terrain, textures)
-    if (s.truckFault || near(site, 145) || (s.flood && s.sampled && s.goal.task === 'crossing'))
+    if (
+      s.truckFault ||
+      near(site, 145) ||
+      (!s.floodExercise && s.flood && s.sampled && s.goal.task === 'crossing')
+    )
       workers ??= personnel(scene, terrain, textures)
     tower?.(s, near)
     bridge?.(s, near)

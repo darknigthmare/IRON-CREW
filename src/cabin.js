@@ -1,3 +1,4 @@
+import { assignKeeper, relayAction } from './crew-coordination.js'
 // Les messages de cabine sont des intentions. Seul l'état du véhicule décide
 // des droits du poste, des réponses et de la position des observations.
 import { rolesFor } from './crew-roles.js'
@@ -217,7 +218,17 @@ export function seesPoint(s, terrain, point, look = 0, role = 'commander') {
   const dx = point.x - s.x,
     dz = point.z - s.z
   const d = Math.hypot(dx, dz)
-  if (d > (s.weather === 'rain' ? 320 : s.weather === 'dusk' ? 470 : 720)) return false
+  if (
+    d >
+    (s.night || s.trial?.weather === 'night'
+      ? 135
+      : s.weather === 'rain'
+        ? 250
+        : s.weather === 'dusk'
+          ? 345
+          : 430)
+  )
+    return false
   const yaw = s.yaw + (role === 'driver' ? 0 : (s.turret ?? 0)) + look
   if (d > 6 && Math.cos(Math.atan2(dx, -dz) - yaw) < 0.48) return false
   const start = s.y + (role === 'driver' ? 1.5 : role === 'commander' ? 2.97 + s.hatch * 0.715 : 2.28)
@@ -231,7 +242,7 @@ export function seesPoint(s, terrain, point, look = 0, role = 'commander') {
   return true
 }
 
-function note(s, role, name, point, kind, label) {
+export function note(s, role, name, point, kind, label) {
   s.notes ??= []
   // Un seul relevé par repère et par observateur. Les tours successifs
   // conservent les autres points du trajet sans remplir le carnet à 2 Hz.
@@ -250,6 +261,7 @@ function note(s, role, name, point, kind, label) {
     return
   const bearing = (Math.round((Math.atan2(point.x - s.x, s.z - point.z) * 180) / Math.PI) + 360) % 360
   s.notes.push({
+    ...(s.keeper ? { keeper: s.keeper } : {}),
     name: key,
     role,
     kind,
@@ -290,8 +302,12 @@ export function cabinAction(s, role, msg, crew) {
     return 'Action indisponible à ce poste.'
   const { action } = msg
   const captain = role === 'commander' || !crew.commander
+  if (action === 'keeper') return assignKeeper(s, role, msg.target)
+  if (['breakMic', 'testMic', 'relayHand', 'fixMic'].includes(action)) return relayAction(s, role, msg)
+  if (action === 'launch' && s.micFault) return 'Réparez le micro avant cet exercice.'
   if (action === 'draw' || action === 'erase') return pencil(s, role, msg, crew)
   if (action === 'look') {
+    if (s.keeper && s.keeper !== role && role !== 'commander') return 'Le carnet est confié à un autre poste.'
     if (!Number.isFinite(msg.look) || Math.abs(msg.look) > Math.PI) return 'Direction de regard invalide.'
     const t = terrainFor(s.mapId)
     const look = role === 'gunner' ? 0 : msg.look

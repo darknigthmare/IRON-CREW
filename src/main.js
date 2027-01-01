@@ -1,3 +1,4 @@
+import { saveFieldLog, readFieldLog } from './field-log.js'
 import { startTrial } from './hangar-trial.js'
 import './watch.css'
 import './cabin.css'
@@ -43,14 +44,19 @@ function checkpoint(slot = 'mission-v1') {
 }
 function saveRun(slot) {
   const { role, s, duty, runId } = session
-  return persist(slot, { role, s, duty, runId })
+  if (!persist(slot, { role, s, duty, runId })) return false
+  saveFieldLog(slot, session).catch(() =>
+    notify('Mission sauvegardée sans les films ni les photos. Stockage local indisponible.'),
+  )
+  return true
 }
 const touch = matchMedia('(pointer:coarse)').matches
 const prefs = {
   quality: touch ? 0 : 3,
-  captions: true,
+  beginner: false,
+  captions: 1,
   boarding: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-  voice: false,
+  voice: true,
   radioPriority: true,
   mono: false,
   persistentWear: false,
@@ -69,6 +75,8 @@ const options = read('options') ?? {}
 for (const [k, v] of Object.entries(prefs))
   if (typeof v === 'boolean' && typeof options[k] === 'boolean') prefs[k] = options[k]
 if ([0, 1, 2, 3].includes(options.quality)) prefs.quality = options.quality
+if (typeof options.captions === 'boolean') prefs.captions = options.captions ? 2 : 0
+else if ([0, 1, 2].includes(options.captions)) prefs.captions = options.captions
 if ([0, 1, 2].includes(options.help)) prefs.help = options.help
 if (Number.isFinite(options.volume)) prefs.volume = Math.min(1, Math.max(0, options.volume))
 if (Number.isFinite(options.sensitivity)) prefs.sensitivity = Math.min(2, Math.max(0.25, options.sensitivity))
@@ -99,11 +107,15 @@ async function openMuseum() {
     $('#cover').hidden = true
     $('#overlay').hidden = true
     screen = 'museum'
-    museumCleanup = await museum(() => {
-      museumCleanup = null
-      home(prefs)
-      screen = 'home'
-    })
+    museumCleanup = await museum(
+      () => {
+        museumCleanup = null
+        home(prefs)
+        screen = 'home'
+      },
+      prefs.beginner,
+      audio,
+    )
   } catch (error) {
     console.error(error)
     leave()
@@ -255,6 +267,7 @@ function setBriefing() {
   const { free } = boarding(setup)
   if (!free.includes(setup.role)) setup.role = free.includes('gunner') ? 'gunner' : free[0] || null
   setup.standardMap = prefs.mapId
+  setup.beginner = prefs.beginner
   screen = 'briefing'
   briefing(setup, prefs.touch, checkpoint(), stats, checkpoint('expedition-v1'))
 }
@@ -360,6 +373,8 @@ async function deploy(outside = false, saved = null) {
     }
     const condition = !saved && prepareVehicle(stats, setup, prefs.persistentWear)
     await session.start({ ...setup, condition, waitingTeam: stats.waitingTeam }, outside, saved)
+    if (saved?.slot && screen === 'loading')
+      await readFieldLog(saved.slot, session).catch(() => notify('Reprise sans le carnet local.'))
     if (screen !== 'loading') return
     $('#cover').hidden = true
     $('#game').hidden = false
@@ -425,6 +440,18 @@ function action(value) {
       break
     case 'field':
       if (session && issueIntervention(session.s, arg)) resume()
+      break
+    case 'veille':
+      if (setup.net || setup.mode !== 'mission') break
+      Object.assign(setup, {
+        operation: 'veille',
+        mapId: 'cimes',
+        weather: 'night',
+        branch: false,
+        interventions: false,
+        flood: false,
+      })
+      refreshBriefing()
       break
     case 'flood':
     case 'interventions':
@@ -534,7 +561,15 @@ function action(value) {
               ? pair?.A
               : session.recorder.excerpt()
         if (!recorder?.length) return notify('Extrait indisponible.')
-        screening = { scene: session.scene, recorder, s: recorder.at(0), pair }
+        const mark = a === 'pinView' ? session.log.all.find((e) => e.id === Number(arg)) : null
+        screening = {
+          scene: session.scene,
+          recorder,
+          s: recorder.at(0),
+          pair,
+          savedRole: mark?.role,
+          link: pair ? session : null,
+        }
       }
       returnFromFilm = screen
       screen = 'cinema'
@@ -559,7 +594,7 @@ function action(value) {
         join: false,
         code: '',
         role: session.role,
-        weather: session.s.departureWeather ?? session.s.weather,
+        weather: session.s.night ? 'night' : (session.s.departureWeather ?? session.s.weather),
         operation: session.s.operation,
         livery: session.s.livery,
         custom: session.s.custom || setup.custom,
@@ -583,6 +618,10 @@ function action(value) {
         configure('mapId', arg)
         setup.flood = false
         setup.interventions = false
+        if (setup.operation === 'veille' && arg !== 'cimes') {
+          setup.operation = 'iris'
+          setup.weather = 'clear'
+        }
         setup.mapId = arg
         if (screen === 'briefing') refreshBriefing()
         else edit()
@@ -742,7 +781,8 @@ function action(value) {
     case 'autoRestore':
     case 'restore':
       {
-        const saved = checkpoint(a === 'restore' ? 'mission-v1' : 'expedition-v1')
+        const slot = a === 'restore' ? 'mission-v1' : 'expedition-v1'
+        const saved = checkpoint(slot)
         if (!saved) return notify('Sauvegarde introuvable.')
         setup = {
           ...setup,
@@ -757,7 +797,7 @@ function action(value) {
           livery: saved.s.livery,
           role: saved.role,
         }
-        deploy(false, saved)
+        deploy(false, { ...saved, slot })
       }
       break
     case 'save': {
@@ -816,7 +856,9 @@ document.addEventListener('input', ({ target: t }) => {
     edit()
   }
   if (t.id === 'mode') {
-    setup.platoon = t.value === 'platoon'
+    setup.floodExercise = t.value === 'floodPair'
+    setup.platoon = setup.floodExercise || t.value === 'platoon'
+    if (setup.floodExercise) Object.assign(setup, { weather: 'rain', mapId: 'delta', branch: false })
     setup.duel = t.value === 'duel'
     setup.mode = setup.duel ? 'mission' : setup.platoon ? 'training' : t.value
     setBriefing()
@@ -843,7 +885,14 @@ document.addEventListener('input', ({ target: t }) => {
   if (t.id === 'profileName') persist('name', t.value.trim())
   if (t.id === 'playerName') setup.name = t.value
   const key = t.dataset.pref
-  if (key) configure(key, t.type === 'checkbox' ? t.checked : Number(t.value))
+  if (key) {
+    configure(key, t.type === 'checkbox' ? t.checked : Number(t.value))
+    if (key === 'beginner') {
+      if (screen === 'briefing') refreshBriefing()
+      const help = document.querySelector('[data-pref="help"]')
+      if (help) help.disabled = !prefs.beginner
+    }
+  }
 })
 document.addEventListener('submit', (event) => {
   if (event.target.id !== 'radio' || !session?.code) return

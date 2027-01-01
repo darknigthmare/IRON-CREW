@@ -91,6 +91,13 @@ function markCrossing(scene, terrain, site, alternate) {
     for (const { holder, fabric, key, positive } of stakes) {
       const measured = !!s.groundReports?.[key]
       holder.visible = !positive || measured
+      if (positive && measured) {
+        const p = s.groundReports[key].firm
+        const x = p.x - p.direction * 3 * Math.cos(p.yaw)
+        const z = p.z - p.direction * 3 * Math.sin(p.yaw)
+        holder.position.set(x, height(x, z), z)
+        holder.rotation.y = -p.yaw
+      }
       if (!positive) fabric.material.color.setHex(measured ? 0xd54327 : 0xf0b821)
     }
     const direction =

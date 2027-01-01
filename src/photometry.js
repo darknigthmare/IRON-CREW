@@ -1,16 +1,18 @@
 import * as T from 'three'
+import { lightCycle } from './sky-cycle.js'
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 
 // Exposure in stops. Leave dusk noticeably darker than noon and allow more
 // adaptation in the fighting compartment than through a magnifying optic.
 export function metering(s, role, view) {
-  const opening = role === 'commander' ? T.MathUtils.smoothstep(s.hatch, 0.34, 0.92) : 0
+  const opening = role === 'commander' ? T.MathUtils.smoothstep(s.hatch ?? 0, 0.34, 0.92) : 0
   const cabin = role === 'outside' || view.optic ? 0 : 1 - opening
-  const sky = s.weather === 'dusk' ? 0.47 : s.weather === 'rain' ? 0.78 : 1
+  const { day, overcast, dusk, night } = lightCycle(s)
+  const sky = day + 0.79 * overcast + 0.49 * dusk + 0.235 * night
   return {
     key: Math.log2((0.122 - 0.033 * cabin) * sky),
-    limit: 0.18 + 0.48 * cabin,
+    limit: 0.18 + 0.48 * cabin + 0.19 * night,
     gain: 2 ** T.MathUtils.clamp(view.ev || 0, -1.5, 1.5),
   }
 }

@@ -1,5 +1,6 @@
 import { groundGrid } from './ground-grid.js'
-import { skyBlend } from './sky-cycle.js'
+import { lightCycle, lightDirection } from './sky-cycle.js'
+import { stabilizeShadow } from './world-shadow.js'
 import * as THREE from 'three'
 import { distantTerrain, alpineSky, estuarySky } from './world-horizon.js'
 import { estuary } from './world-waters.js'
@@ -40,7 +41,8 @@ function roadTexture() {
   )
 }
 
-function terrain(scene, noise, low, weather, maps, ao, time, direction, region) {
+function terrain(scene, noise, low, sky, maps, ao, region) {
+  const { uRain: weather, uTime: time, uSun, uNight, uDusk } = sky
   const { id, waterLevel } = region
   const alpine = id === 'cimes',
     delta = id === 'delta'
@@ -61,7 +63,8 @@ function terrain(scene, noise, low, weather, maps, ao, time, direction, region) 
     shader.uniforms.shadeOrigin = { value: ao.userData.origin }
     for (const key of ['soil', 'grass', 'soilN', 'grassN'])
       shader.uniforms['tex_' + key] = { value: maps[key] }
-    shader.uniforms.uWeather = weather
+    shader.uniforms.uRain = weather
+    shader.uniforms.uHaze = { value: scene.fog.color }
     shader.uniforms.waterLevel = { value: waterLevel ?? 0 }
     shader.uniforms.roadMap = { value: road }
     shader.vertexShader =
@@ -77,7 +80,7 @@ function terrain(scene, noise, low, weather, maps, ao, time, direction, region) 
       uniform vec2 shadeOrigin;
       uniform sampler2D tex_soil,tex_grass,tex_soilN,tex_grassN;
       uniform float groundTime, waterLevel;
-      uniform float uWeather;
+      uniform float uRain; uniform vec3 uHaze;
       uniform sampler2D roadMap;
     ` +
       shader.fragmentShader
@@ -127,7 +130,7 @@ function terrain(scene, noise, low, weather, maps, ao, time, direction, region) 
         float packed = smoothstep(.1,.45,wear.r + .27*(tuft.a-.45)+.17*(fine.r-.48));
         earth = mix(rock*1.35,snow*.82,.28+.62*packed);
         puddles = (1.-edge)*(.11+.45*(1.-packed));
-        if(uWeather==1.) earth=mix(earth,snow,.24);
+        earth=mix(earth,snow,.24*uRain);
       #elif MARSH
         float wet = 1.-smoothstep(.15,2.1, vSlope.x-waterLevel+.28*(tuft.b-.5));
         vec3 silt = stones*vec3(.62,.68,.75);
@@ -145,11 +148,12 @@ function terrain(scene, noise, low, weather, maps, ao, time, direction, region) 
         pasture *= mix(vec3(1.),vec3(1.3,1.08,.94)+raking,cultivated);
         pasture *= .64+.36*smoothstep(.45,2.4,min(border.x,border.y)+tuft.r);
       #endif
-      if (uWeather == 1.) {
+      if (uRain > 0.) {
        #if !SNOW
-        puddles = max(puddles,smoothstep(.51,.68,tuft.b*.55+field.b*.45+fine.g*.035)*(1.-edge));
-        earth = mix(earth*.48,vec3(.32,.35,.37),puddles*.54);
-        pasture *= .72;
+        float water = smoothstep(.51,.68,tuft.b*.55+field.b*.45+fine.g*.035)*(1.-edge);
+        puddles = max(puddles,uRain*water);
+        earth *= 1.-uRain*.42;
+        pasture *= 1.-uRain*.28;
         #endif
       }
       float ditch = smoothstep(4.65,5.67,verge)*(1.-edge);
@@ -165,8 +169,8 @@ function terrain(scene, noise, low, weather, maps, ao, time, direction, region) 
         #if BUMP
         vec3 tangentN = mix(texture2D(tex_soilN,dUV).xyz,texture2D(tex_grassN,gUV).xyz,edge)*2.-1.;
         tangentN.xy *= mix(.62,.27,edge)*(1.-puddles);
-        if(uWeather==1. && SNOW==0){
-          tangentN.xy += .045*puddles*(texture2D(groundNoise,p*.15+vec2(.031,.01)*groundTime).xy-.5);
+        if(uRain>0. && SNOW==0){
+          tangentN.xy += .045*puddles*uRain*(texture2D(groundNoise,p*.15+vec2(.031,.01)*groundTime).xy-.5);
         }
         normal = normalize(normal + mat3(viewMatrix)*vec3(tangentN.x,0.,tangentN.y));
         #endif
@@ -176,10 +180,22 @@ function terrain(scene, noise, low, weather, maps, ao, time, direction, region) 
           '#include <roughnessmap_fragment>',
           `
         #include <roughnessmap_fragment>
-        roughnessFactor = mix(.94,.18,puddles);
+        roughnessFactor = mix(.94,.14,puddles);
       `,
         )
 
+    // Reflet du ciel à incidence rasante. Le même brouillard colore les
+    // flaques et l’horizon, y compris sans sonde spéculaire sur mobile.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `
+      #if !SNOW
+        float angle = 1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+        float reflection = (.025+.63*pow(angle,5.))*puddles;
+        outgoingLight = mix(outgoingLight,uHaze,reflection);
+      #endif
+      #include <opaque_fragment>`,
+    )
     // Un prélèvement directionnel sert aussi à l'occlusion du ciel. Effacer
     // les ombres sur les bords de la projection évite une coupure carrée
     // lors du franchissement d'un bosquet, surtout en vue aérienne.
@@ -216,7 +232,9 @@ function terrain(scene, noise, low, weather, maps, ao, time, direction, region) 
   const { grid, update } = groundGrid(region, low)
   const mesh = new THREE.Mesh(grid, soil)
   mesh.name = 'Terrain ' + id
-  const water = delta ? estuary(scene, grid, waterLevel, noise, direction, time, weather) : null
+  const water = delta
+    ? estuary(scene, grid, waterLevel, noise, uSun.value, time, weather, uDusk, uNight)
+    : null
   mesh.frustumCulled = false
   mesh.receiveShadow = !low
   mesh.renderOrder = 20
@@ -244,7 +262,6 @@ function skyDome(scene, noise, lightDirection, horizon, low, id) {
         uSun: { value: lightDirection },
         uFog: { value: horizon },
         uTime: { value: 0 },
-        uWeather: { value: 0 },
         uRain: { value: 0 },
         uDusk: { value: 0 },
         uNight: { value: 0 },
@@ -259,7 +276,7 @@ function skyDome(scene, noise, lightDirection, horizon, low, id) {
       fragmentShader: `
       uniform sampler2D uNoise, uHorizon;
       uniform vec3 uSun, uFog;
-      uniform float uTime, uWeather, uRain, uDusk, uNight;
+      uniform float uTime, uRain, uDusk, uNight;
       varying vec3 vSky;
       float fbm(vec2 uv) {
         return texture2D(uNoise,uv).r*.52
@@ -270,10 +287,15 @@ function skyDome(scene, noise, lightDirection, horizon, low, id) {
       void main(){
         vec3 d = normalize(vSky);
         float h = max(0., d.y);
-        float s = max(dot(d,uSun),0.);
-        vec3 air = mix(uFog, vec3(.095,.255,.465), pow(smoothstep(.0,.68,h),.46));
+        float s = clamp(dot(d,uSun),0.,1.);
+        // Diamètre apparent voisin de 0,53°, antialiasé dans le repère
+        // de la caméra. Le halo est indépendant du disque et du FOV.
+        float arc = length(d-uSun);
+        float px = max(.00015,.5*fwidth(arc));
+        float disk = 1.-smoothstep(.00463-px,.00463+px,arc);
+        vec3 air = mix(uFog, vec3(.065,.208,.418), pow(smoothstep(.0,.72,h),.42));
         vec3 warm = vec3(1.,.61,.3);
-        air += warm*(pow(s,7.)*.48+pow(s,110.)*.8);
+        air += warm*(pow(s,7.)*.27+pow(s,110.)*.62);
         // Angular projection onto a drifting deck. Camera translation gives
         // nearby cloud banks more parallax than the high cirrus layer.
         vec2 uv = d.xz*.012/(h+.025) + cameraPosition.xz*.000013 + vec2(uTime*.00016,0.);
@@ -294,22 +316,38 @@ function skyDome(scene, noise, lightDirection, horizon, low, id) {
         vapor += warm*pow(s,9.)*(1.-smoothstep(.01,.07,abs(cloud-.47)))*.24;
         float density = smoothstep(.42,.68,cloud)*smoothstep(.01,.18,h);
         vec3 col = mix(air,vapor,density);
-        col += (1.0-.72*density)*warm*(pow(s,480.)*1.6+smoothstep(.9996,.9998,s)*8.);
+        float transmission = (1.-.94*density)*(1.-uRain);
+        col += transmission*warm*(pow(s,480.)*1.52+disk*13.);
         if(uRain > 0.){
           vec3 overcast = vec3(.145,.195,.25) * (.49+cloud*.98+edge*.35);
           col = mix(col, mix(uFog,overcast,smoothstep(.03,.38,h)),uRain);
         }
-        if(uDusk > 0.){
-          float west = pow(max(dot(d,normalize(vec3(-.72,.085,-.76))),0.),4.);
-          vec3 sunset = mix(uFog,vec3(.014,.028,.083),smoothstep(.01,.51,h));
-          sunset += vec3(.92,.24,.055)*west*exp(-abs(h-.125)*10.);
-          vec2 constellation = d.xz / (h+.23) * 317.;
-          float seed=texture2D(uNoise,(floor(constellation)+.5)/256.).r;
-          float star=smoothstep(.988,1.,seed)*(1.-smoothstep(0.,.245,length(fract(constellation)-.5)));
-          sunset += vec3(.45,.54,.79)*star*smoothstep(.14,.68,h);
-          col = mix(col, mix(sunset,vec3(.079,.067,.105)+vec3(.51,.135,.041)*west,density*.7),uDusk);
-          col += uDusk*vec3(1.,.51,.22)*smoothstep(.9994,.99977,west);
+        if(uDusk > 0. || uNight > 0.){
+          float west = pow(s,4.);
+          vec2 field = d.xz / (h+.23) * 317.;
+          float seed=texture2D(uNoise,(floor(field)+.5)/256.).r;
+          float star=smoothstep(.984,1.,seed)*(1.-smoothstep(.0,.26,length(fract(field)-.5)));
+          star *= smoothstep(.08,.51,h)*(1.-density)*(1.-uRain);
+          if(uDusk>0.){
+            vec3 sunset = mix(uFog,vec3(.014,.028,.083),smoothstep(.01,.51,h));
+            sunset += vec3(.92,.24,.055)*west*exp(-abs(h-uSun.y)*10.);
+            sunset += vec3(.45,.54,.79)*star;
+            vec3 bank = vec3(.067,.061,.095)+vec3(.51,.135,.041)*west;
+            sunset = mix(sunset,bank,density*.8);
+            sunset += transmission*vec3(1.,.51,.22)*(disk*7.+pow(s,680.)*.58);
+            col = mix(col,sunset,uDusk);
+          }
+          if(uNight>0.){
+            vec3 midnight = mix(vec3(.002,.005,.017),uFog,pow(1.-h,3.));
+            vec3 moonlight = vec3(.56,.74,1.);
+            midnight += moonlight*(.036*pow(s,11.)+.138*pow(s,672.))*(1.-uRain);
+            midnight = mix(midnight,vec3(.012,.019,.032)*(.68+.76*cloud),max(density*.8,uRain*.82));
+            col = midnight + moonlight*(2.5*disk*transmission+.68*star);
+          }
         }
+        // Garder les reliefs en silhouette devant le ciel de nuit.
+        vec3 terrainTint = mix(vec3(1.),vec3(.52,.38,.43),uDusk);
+        terrainTint = mix(terrainTint,vec3(.023,.037,.076),uNight);
         float a = atan(d.z,d.x);
         ${
           id === 'cimes'
@@ -320,15 +358,14 @@ function skyDome(scene, noise, lightDirection, horizon, low, id) {
         float range = .092+sin(a*8.)*.025+sin(a*41.)*.006+sin(a*83.)*.003;
         range += texture2D(uNoise,vec2(a*.85,.6)).r*.007;
         float ridge = texture2D(uNoise,d.xz*.52+vec2(h*.38)).g;
-        vec3 peaks = mix(uFog,vec3(.21,.26,.31),.48-ridge*.22);
+        vec3 peaks = mix(uFog,terrainTint*vec3(.21,.26,.31),.48-ridge*.22);
         col = mix(col,peaks,1.-smoothstep(range-.002,range,h));
         range = .052+sin(a*15.)*.017+sin(a*6.)*.012+sin(a*132.)*.002;
         range += texture2D(uNoise,vec2(a*1.75,.2)).r*.01;
-        col = mix(col,mix(uFog,vec3(.106,.13,.12),.51+.16*ridge),1.-smoothstep(range-.002,range,h));
+        col = mix(col,mix(uFog,terrainTint*vec3(.106,.13,.12),.51+.16*ridge),1.-smoothstep(range-.002,range,h));
         `
         }
         col = mix(uFog,col,smoothstep(-.012,.045,d.y));
-        if(uNight>0.) col = mix(vec3(.006,.011,.029),vec3(.044,.075,.121),pow(1.-clamp(normalize(vSky).y,0.,1.),3.));
         gl_FragColor = vec4(col,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -349,7 +386,7 @@ export function landscape(scene, low, maps, ao, region) {
   const alpine = region.id === 'cimes',
     delta = region.id === 'delta'
   const noise = noiseMap()
-  const direction = new THREE.Vector3(-0.72, alpine ? 0.74 : delta ? 0.46 : 0.59, -0.76).normalize()
+  const direction = new THREE.Vector3()
   const sun = new THREE.DirectionalLight(0xffdfaa, 2.45)
   sun.castShadow = true
   const shadow = sun.shadow.camera
@@ -360,47 +397,44 @@ export function landscape(scene, low, maps, ao, region) {
   scene.add(sun, sun.target, ambient)
   scene.fog = new THREE.FogExp2(0xe4ddca, low ? 0.0067 : 0.0037)
   const sky = skyDome(scene, noise, direction, scene.fog.color, low, region.id)
-  const weather = sky.material.uniforms.uWeather
-  const ground = terrain(scene, noise, low, weather, maps, ao, sky.material.uniforms.uTime, direction, region)
-  const palette = (day, rain, dusk) => [day, rain, dusk].map((n) => new THREE.Color(n))
-  const sunlight = palette(alpine ? 0xfff1d8 : delta ? 0xffdaa1 : 0xffdfaa, 0xd4e7fc, 0xff9858)
-  const skylight = palette(alpine ? 0xb9d7fe : delta ? 0xbfdbdc : 0xd6e7ff, 0xbbd1e8, 0x9ab4eb)
-  const mist = palette(alpine ? 0xc3d6e8 : delta ? 0xc6cab9 : 0xe4ddca, 0x8c9ba5, 0x846b74)
-  const { uRain, uDusk, uNight } = sky.material.uniforms
+  const ground = terrain(scene, noise, low, sky.material.uniforms, maps, ao, region)
+  const palette = (...colors) => colors.map((n) => new THREE.Color(n))
+  const sunlight = palette(alpine ? 0xfff1d8 : delta ? 0xffdfb1 : 0xffe6c1, 0xd4e7fc, 0xff9f61, 0xc3daff)
+  const skylight = palette(alpine ? 0xc2dcff : delta ? 0xc2dce0 : 0xc9dfff, 0xc2d3e2, 0xa2b8ea, 0x96bfff)
+  const bounce = palette(alpine ? 0xb9c9dc : 0x978671, 0x79858e, 0x9e7664, 0x607a9c)
+  const mist = palette(alpine ? 0xc3d6e8 : delta ? 0xc6cab9 : 0xd2d8d3, 0x8c9ba5, 0x846b74, 0x2d3f5b)
+  const { uRain, uDusk, uNight, uTime } = sky.material.uniforms
   uRain.value = -1
   return (camera, dt, condition = 'clear', indoors = false, vehicle = camera.position) => {
-    const { rain, dusk } = skyBlend(vehicle, condition)
-    const dark = Number(vehicle.trial?.weather === 'night' && dusk > 0)
-    if (rain !== uRain.value || dusk !== uDusk.value || dark !== uNight.value) {
-      uNight.value = dark
-      const day = 1 - rain - dusk
-      const color = (output, [clear, wet, night]) =>
-        output.setRGB(
-          clear.r * day + wet.r * rain + night.r * dusk,
-          clear.g * day + wet.g * rain + night.g * dusk,
-          clear.b * day + wet.b * rain + night.b * dusk,
-        )
+    const cycle = lightCycle(vehicle, condition)
+    const { day, overcast, dusk, rain, night } = cycle
+    if (rain !== uRain.value || dusk !== uDusk.value || night !== uNight.value) {
+      uNight.value = night
       uRain.value = rain
       uDusk.value = dusk
-      weather.value = rain > 0.5 ? 1 : dusk > 0.5 ? 2 : 0
+      lightDirection(direction, region.id, cycle)
+      const color = (output, [clear, wet, evening, moon]) =>
+        output.setRGB(
+          clear.r * day + wet.r * overcast + evening.r * dusk + moon.r * night,
+          clear.g * day + wet.g * overcast + evening.g * dusk + moon.g * night,
+          clear.b * day + wet.b * overcast + evening.b * dusk + moon.b * night,
+        )
       color(sun.color, sunlight)
-      sun.intensity = day * (alpine ? 1.87 : 2.45) + rain * 0.61 + dusk * 0.42
+      sun.intensity =
+        day * (alpine ? 2.26 : 3.28) + overcast * 0.43 + dusk * 0.83 + night * 0.27 * (1 - 0.9 * rain)
+      sun.shadow.intensity = 1 - 0.76 * rain
+      sun.shadow.radius = 1.08 + 1.5 * rain + 0.3 * dusk
       color(ambient.color, skylight)
-      ambient.intensity = day * 1.65 + rain * 1.52 + dusk * 0.69
+      color(ambient.groundColor, bounce)
+      ambient.intensity = day * 1.22 + overcast * 1.52 + dusk * 0.67 + night * 0.35
       color(scene.fog.color, mist)
-      if (dark) {
-        sun.color.setHex(0xa6c8ff)
-        sun.intensity = 0.11
-        ambient.intensity = 0.32
-        scene.fog.color.setHex(0x243450)
-      }
       scene.fog.density =
         rain * (alpine ? 0.009 : 0.0078) + (1 - rain) * (low ? 0.0067 : delta ? 0.0048 : 0.0037)
     }
     ground(camera, indoors)
     sky.position.copy(camera.position)
     sky.scale.setScalar(camera.far * 0.95)
-    sky.material.uniforms.uTime.value += dt
+    uTime.value = Number.isFinite(vehicle.time) ? vehicle.time : uTime.value + dt
     // A wide orbit can put the subject outside the cockpit's shadow map.
     // Keep the original texel density at the stations, widening only for
     // remote views and extending the light's depth range for grazing angles.
@@ -419,5 +453,6 @@ export function landscape(scene, low, maps, ao, region) {
     }
     sun.target.position.copy(aerial ? vehicle : camera.position)
     sun.position.copy(sun.target.position).addScaledVector(direction, aerial ? 215 : 91)
+    if (!low) stabilizeShadow(sun, direction)
   }
 }

@@ -1,6 +1,17 @@
 // Les positions et les règles proviennent exclusivement du simulateur.
 // L'éditeur transmet un itinéraire par indices, jamais du code ou des coordonnées.
 import { terrainFor, isMapId } from './terrain.js'
+import { cornichePoint } from './veille-site.js'
+
+// Variante spéciale solo. L’ordre de progression de la campagne reste inchangé.
+export const VEILLE = {
+  id: 'veille',
+  title: 'Les Feux du col',
+  weather: 'night',
+  minutes: 16,
+  brief:
+    'Au Col Blanc, descendez avec E. Donnez une lampe à chaque agent sous le feu orange avec R. Remontez. Le chef ouvre sa trappe avec F, centre le double feu vert aux jumelles avec V et confirme avec Espace. Marquez l’arrêt au portique, puis rejoignez La Mine.',
+}
 
 export const OPERATIONS = [
   {
@@ -70,6 +81,7 @@ export const DEFENSE_SECONDS = 75
 export const INTERVENTION_MINUTES = 40
 
 export function missionBrief(operation, mapId = 'orne', weather) {
+  if (operation === 'veille') return VEILLE.brief
   const mission = OPERATIONS.find((item) => item.id === operation) ?? CUSTOM
   if (operation === 'escorte') {
     const { route } = terrainFor(mapId)
@@ -129,10 +141,10 @@ export function remainingMetres(s) {
   return Math.max(road, Math.hypot(s.x - s.goal.x, s.z - s.goal.z))
 }
 
-export function routeMetres(stops, mapId = 'orne', alternate = undefined) {
+export function routeMetres(stops, mapId = 'orne', alternate = undefined, startZ) {
   const t = terrainFor(mapId)
   let distance = 0
-  let from = t.garage.z
+  let from = startZ ?? t.garage.z
   for (const { z } of stops) {
     distance +=
       alternate === undefined
@@ -173,6 +185,10 @@ export function getRoute(operation = 'iris', custom = DEFAULT_CUSTOM, mapId = 'o
   const { route, trainingGoal } = terrainFor(mapId)
   const stop = (index, task, count = 0, fault = null) => ({ ...route[index], task, count, fault })
   const base = () => ({ ...trainingGoal, label: 'Retour à la base', task: 'return', count: 0 })
+  if (operation === 'veille') {
+    const terrain = terrainFor(mapId)
+    return [stop(0, 'lamps'), cornichePoint(terrain), stop(1, 'relais')]
+  }
   if (operation === 'escorte' && interventions) {
     const { garage } = terrainFor(mapId)
     return [

@@ -20,7 +20,15 @@ export function transport(scene, kit, x, z, terrain, mobile) {
   box(x, y + 0.91, z, 1.92, 0.37, 6.45, dark)
   // Load bed and hooped canvas with tie-downs.
   box(x, y + 1.24, z - 0.97, 2.68, 0.22, 4.61, trim)
-  if (mobile) {
+  if (mobile?.flatbed) {
+    // Palan d’atelier, plateau débarrassé de sa bâche et des banquettes.
+    for (let i = -5; i <= 5; i++) detail(x + i * 0.21, y + 1.351, z - 0.97, 0.19, 0.006, 4.55, 0x554f41)
+    box(x, y + 1.82, z + 1.22, 2.48, 0.96, 0.095, body)
+    for (const dir of [-1, 1]) {
+      box(x + dir * 1.24, y + 1.435, z - 0.97, 0.067, 0.16, 4.54, steel)
+      detail(x + dir * 1.29, y + 1.46, z - 0.97, 0.023, 0.041, 4.54, 0xe9a61f)
+    }
+  } else if (mobile) {
     // L'espace sous la bâche reste creux. Les arceaux n'obturent pas le
     // hayon et les deux dossiers sont orientés vers l'arrière.
     const rib = (a) => [1.23 * Math.cos(a), 2.41 + 0.75 * Math.sin(a)]
@@ -51,26 +59,29 @@ export function transport(scene, kit, x, z, terrain, mobile) {
     box(x, y + 2.01, z - 0.97, 2.53, 0.81, 4.49, canvas)
     cover(x, y + 2.41, z - 0.97, 2.54, 1.29, 4.49, canvas, -horizontal)
   }
-  for (let k = 0; k < 6; k++) {
-    const zz = z - 3.16 + 0.876 * k
-    if (!mobile) cover(x, y + 2.41, zz, 2.574, 1.327, 0.064, belt, -horizontal)
-    for (const dir of [-1, 1]) {
-      detail(x + dir * 1.282, y + 1.97, zz, 0.059, 0.88, 0.067, belt)
-      detail(x + dir * 1.303, y + 1.56, zz, 0.084, 0.55, 0.13, trim)
-      detail(x + dir * 1.34, y + 1.44, zz, 0.04, 0.087, 0.17, steel)
+  if (!mobile?.flatbed)
+    for (let k = 0; k < 6; k++) {
+      const zz = z - 3.16 + 0.876 * k
+      if (!mobile) cover(x, y + 2.41, zz, 2.574, 1.327, 0.064, belt, -horizontal)
+      for (const dir of [-1, 1]) {
+        detail(x + dir * 1.282, y + 1.97, zz, 0.059, 0.88, 0.067, belt)
+        detail(x + dir * 1.303, y + 1.56, zz, 0.084, 0.55, 0.13, trim)
+        detail(x + dir * 1.34, y + 1.44, zz, 0.04, 0.087, 0.17, steel)
+      }
     }
-  }
-  for (const yy of [1.47, 1.67, 1.86]) {
-    if (!mobile) detail(x, y + yy, z - 3.245, 2.56, 0.04, 0.07, trim)
-    for (const s of [-1, 1]) detail(x + s * 1.285, y + yy, z - 0.97, 0.08, 0.04, 4.57, trim)
-  }
+  if (!mobile?.flatbed)
+    for (const yy of [1.47, 1.67, 1.86]) {
+      if (!mobile) detail(x, y + yy, z - 3.245, 2.56, 0.04, 0.07, trim)
+      for (const s of [-1, 1]) detail(x + s * 1.285, y + yy, z - 0.97, 0.08, 0.04, 4.57, trim)
+    }
   for (const s of [-1, 1]) {
     if (!mobile) detail(x + s * 0.58, y + 2.14, z - 3.246, 0.05, 1.15, 0.064, belt, 0, 0, s * 0.27)
     detail(x + s * 0.93, y + 0.89, z - 3.267, 0.45, 0.27, 0.15, dark)
     light(x + s * 0.93, y + 0.93, z - 3.35, 0.31, 0.098, 0.041, 0xe74013)
-    for (let i = 0; i < 5; i++) {
-      detail(x + s * 1.291, y + 1.99, z - 2.72 + i * 0.876, 0.074, 0.38, 0.057, belt, s * 0.34)
-    }
+    if (!mobile?.flatbed)
+      for (let i = 0; i < 5; i++) {
+        detail(x + s * 1.291, y + 1.99, z - 2.72 + i * 0.876, 0.074, 0.38, 0.057, belt, s * 0.34)
+      }
   }
   // Faceted cab, separate sloped windscreen, paired visors and side windows.
   box(x, y + 1.48, z + 2.27, 2.47, 0.76, 1.72, body)

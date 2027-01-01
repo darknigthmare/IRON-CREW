@@ -1,3 +1,5 @@
+import { radioCues, localReport } from './scout-voice.js'
+import { roadLimit, powertrain } from './mobility.js'
 import { currentLine } from './crew-briefing.js'
 import { warningPulse } from './base-warning.js'
 import { halfGauge } from './suspension.js'
@@ -193,8 +195,9 @@ export class AudioRig {
 
   stopVoice() {
     if (!this.talking) return
+    if (this.talking.stop) this.talking.stop()
+    else window.speechSynthesis?.cancel()
     this.talking = null
-    window.speechSynthesis?.cancel()
   }
 
   intercom(message, position = 0) {
@@ -204,7 +207,16 @@ export class AudioRig {
     follow(this.interphone.pan, position * 0.62, now, 0.008)
     this.pulse(this.interphone, 2100, 0.12, 0.17)
     this.pulse(this.interphone, 1070, 0.033, 0.094, 0.013, 960)
-    if (!this.voice || !window.speechSynthesis) return
+    if (!this.voice) return
+    const cues = radioCues(message)
+    if (cues.length) {
+      this.stopVoice()
+      localReport(this, cues, message)
+    } else this.readLocal(message)
+  }
+
+  readLocal(message) {
+    if (!window.speechSynthesis) return
     const speech = window.speechSynthesis
     // Seules des voix locales lisent les messages du salon.
     const local = speech.getVoices().filter((v) => v.localService && /^fr\b/i.test(v.lang))
@@ -218,6 +230,9 @@ export class AudioRig {
     voice.rate = 1.05
     this.stopVoice()
     this.talking = voice
+    voice.onstart = () => {
+      if (this.talking === voice) this.spokenId = message.id
+    }
     voice.onend = voice.onerror = () => {
       // Certains navigateurs terminent l’ancienne lecture après le nouvel appel.
       if (this.talking === voice) this.talking = null
@@ -227,6 +242,7 @@ export class AudioRig {
 
   idle(leaving = false) {
     if (leaving) this.radioId = undefined
+    this.spokenId = undefined
     this.stopVoice()
     this.duckUntil = 0
     if (!this.ctx) return
@@ -279,6 +295,7 @@ export class AudioRig {
       }
       follow(this.truck.level, escort ? (0.11 + 0.13 * open) * escort.level : 0, now, 0.1)
     }
+    if (s.silentDrill?.active && this.talking) this.stopVoice()
     const last = currentLine(s)
     if (last && last.id !== this.radioId) {
       this.radioId = last.id
@@ -289,7 +306,7 @@ export class AudioRig {
     follow(this.scenery.gain, duck ? 0.39 : 1, now, duck ? 0.028 : 0.32)
     if (!prev) follow(this.bus.gain, 1, now)
 
-    const speed = limit(Math.abs(s.speed) / 17)
+    const speed = limit(Math.abs(s.speed) / roadLimit(s))
     const { rain } = skyBlend(s)
     const snow = s.mapId === 'cimes'
     const gust = 0.7 + 0.13 * Math.cos(s.time * 0.5) + 0.17 * Math.sin(s.time)
@@ -343,7 +360,11 @@ export class AudioRig {
       }
     }
     const load = limit(speed * (0.28 + rough * 0.36 + Math.max(0, s.pitch * Math.sign(s.speed)) * 3.2))
-    const rpm = 25 + speed * 36 + load * 12 + Math.sin(s.time * 17) * 0.42 + Math.sin(s.time * 8) * 0.59
+    const rpm =
+      Math.max(800, powertrain(s).rpm) / 30 +
+      load * 3 +
+      Math.sin(s.time * 17) * 0.42 +
+      Math.sin(s.time * 8) * 0.59
     follow(this.block.frequency, 395 + open * 400 + speed * 180, now)
     follow(this.engine.hz, rpm, now, 0.12)
     follow(this.engine.level, s.engine ? 0.095 + speed * 0.055 + load * 0.04 : 0, now, 0.21)

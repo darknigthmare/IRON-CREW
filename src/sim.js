@@ -1,3 +1,4 @@
+import { roadLimit, chassisOf, motiveEffort } from './mobility.js'
 import { stepAccess, accessLocked } from './access.js'
 import { cabinDriver } from './cabin.js'
 import { brakeEffort } from './hangar-trial.js'
@@ -14,6 +15,7 @@ import { isMapId, terrainFor } from './terrain.js'
 
 import {
   OPERATIONS,
+  VEILLE,
   INTERVENTION_MINUTES,
   LIVERIES,
   DEFAULT_CUSTOM,
@@ -68,7 +70,8 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
   const { garage, height, trainingGoal, trainingTargets } = terrainFor(mapId)
   const free = mode === 'training'
   const operation = free ? 'iris' : (options.operation ?? 'iris')
-  const spec = OPERATIONS.find((item) => item.id === operation)
+  const spec =
+    operation === 'veille' && mapId === 'cimes' ? VEILLE : OPERATIONS.find((item) => item.id === operation)
   const custom = operation === 'custom' ? validateCustom(options.custom ?? DEFAULT_CUSTOM, mapId) : null
   if (!spec && !custom) throw new RangeError('Mission invalide.')
   const vehicle = options.vehicle === undefined ? 'belier' : options.vehicle
@@ -109,7 +112,16 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
     wave: 0,
     defenseEnd: 0,
     nextWave: 0,
-    weather: ['clear', 'rain', 'dusk'].includes(weather) ? weather : 'clear',
+    weather:
+      weather === 'night'
+        ? mapId === 'cimes'
+          ? 'rain'
+          : 'dusk'
+        : ['clear', 'rain', 'dusk'].includes(weather)
+          ? weather
+          : 'clear',
+    ...(weather === 'night' ? { night: true } : {}),
+    ...(operation === 'veille' ? { night: true, weather: 'rain', lamps: 0, glints: 0 } : {}),
     time: 0,
     phase: 'playing',
     stage: 0,
@@ -255,7 +267,7 @@ function driveAI(s, terrain) {
   const via = s.detour?.at(-1)
   if (via) {
     const turn = angle(Math.atan2(via.x - s.x, s.z - via.z) - s.yaw)
-    const drive = Math.min(7, pace(s), distance(s, via) * 1.2) / 17
+    const drive = Math.min(7, pace(s), distance(s, via) * 1.2) / roadLimit(s)
     return { drive: drive * clamp(1 - Math.abs(turn) * 2, 0, 1), steer: clamp(turn * 3, -1, 1) }
   }
   const d = distance(s, s.goal)
@@ -270,7 +282,8 @@ function driveAI(s, terrain) {
   const turn = angle(Math.atan2(x - s.x, s.z - z) - s.yaw)
   const radius = Math.max(4, Math.hypot(x - s.x, z - s.z))
   const gain = clamp((2 * speed) / (radius * steeringRate(speed)), 1.7, 5)
-  const drive = d < 6 ? 0 : Math.min(pace(s), s.bendSpeed ?? 16, Math.sqrt(Math.max(0, d - 5) * 7)) / 17
+  const drive =
+    d < 6 ? 0 : Math.min(pace(s), s.bendSpeed ?? 16, Math.sqrt(Math.max(0, d - 5) * 7)) / roadLimit(s)
   return { drive: drive * clamp(1 - Math.abs(turn), 0, 1), steer: clamp(turn * gain, -1, 1) }
 }
 
@@ -313,11 +326,20 @@ function moveHull(s, input, dt, terrain, command) {
   // d'inertie, y compris au freinage dans les descentes.
   const towing = s.towing && !s.recovered
   const load = towing ? 0.58 / (1 + 3 * Math.max(0, Math.sign(drive) * incline)) : 1
-  const targetSpeed = power ? drive * powerRatio * climb * load * (drive < 0 ? 6 : road ? 17 : 10) : 0
+  const ch = chassisOf(s)
+  const targetSpeed = power
+    ? (drive * powerRatio * climb * load * (drive < 0 ? ch.reverse : road ? ch.road : ch.rough)) / 3.6
+    : 0
   const braking = !targetSpeed || s.speed * targetSpeed < 0 || Math.abs(targetSpeed) < Math.abs(s.speed)
   // En montagne les précipitations sont des chutes de neige.
-  const grip = s.weather !== 'rain' ? 1 : s.mapId === 'cimes' ? (road ? 0.79 : 0.64) : road ? 0.87 : 0.73
-  const effort = grip * (towing ? 0.66 : 1) * (s.brake ? brakeEffort(s) : braking ? 5.2 : road ? 3.9 : 2.6)
+  let grip = s.weather !== 'rain' ? 1 : s.mapId === 'cimes' ? (road ? 0.79 : 0.64) : road ? 0.87 : 0.73
+  if (!road && s.groundReports) {
+    for (const r of Object.values(s.groundReports)) if (distance(s, r.mud) < 7) grip *= r.grip ?? 1
+  }
+  // En relance, l'adhérence plafonne la force transmise sans réduire
+  // une seconde fois la puissance lorsque le moteur est déjà à sa limite.
+  const effort =
+    (towing ? 0.66 : 1) * (braking ? grip * (s.brake ? brakeEffort(s) : 5.2) : motiveEffort(s, road, grip))
   const gravity = 9.81 * incline * (braking ? Math.sign(s.speed) : -Math.sign(drive))
   const acceleration = clamp(effort + clamp(gravity, -3, 3), 0.7, 10)
   s.speed = approach(s.speed, targetSpeed, acceleration * dt)
@@ -556,10 +578,11 @@ export function step(s, inputs, dt) {
     if (s.hold && !inputs.driver) priorityCall(s, say, 'driver', 'Halte reçue. Je freine.')
   }
   const terrain = terrainFor(s.mapId)
-  if (isFree(s)) requestStop(s, inputs, terrain, say)
+  if (isFree(s) && !s.floodExercise) requestStop(s, inputs, terrain, say)
   if (s.departure?.blocked) s.hold = true
-  if (command('branch')) switchRoad(s, terrain, say)
-  const locked = accessLocked(s)
+  if (!s.floodExercise && command('branch')) switchRoad(s, terrain, say)
+  const waiting = s.floodExercise && (!s.stage || s.time < s.releaseAt)
+  const locked = accessLocked(s) || waiting
   if (locked) s.speed = s.steering = 0
   moveHull(s, locked ? { actions: ['brake'] } : cabinDriver(s, inputs.driver), dt, terrain, command)
   if (s.operation === 'escorte') advanceConvoy(s, terrain, dt, say)
@@ -575,5 +598,5 @@ export function step(s, inputs, dt) {
   watchHatch(s, inputs)
   syncCrew(s, inputs)
   crewReport(s, inputs, say, terrain)
-  s.objective = objective(s)
+  if (!s.floodExercise) s.objective = objective(s)
 }

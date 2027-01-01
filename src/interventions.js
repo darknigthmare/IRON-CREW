@@ -1,3 +1,4 @@
+import { shareLamp, veilleBlocked } from './veille.js'
 import {
   bridgeSite,
   floodState,
@@ -8,7 +9,7 @@ import {
   validFlood,
 } from './relief.js'
 import { trolleyBlocked, trolleyAction } from './trolley.js'
-import { rearStep, railGrip, ramp } from './passengers.js'
+import { rearStep, railGrip, ramp, refugeSite, unloadTime, landingTime, pairedWalk } from './passengers.js'
 import { avoidTraffic, advanceCart, serviceCart, cartContact } from './inspection-traffic.js'
 // Exercice solo Aurore. Les décisions, positions extérieures et horloges
 // font partie de la partie, indépendamment de la scène et du poste occupé.
@@ -17,6 +18,7 @@ import { terrainFor } from './terrain.js'
 import { halfGauge } from './suspension.js'
 import { walkingFeet } from './footwork.js'
 import { seats } from './seats.js'
+import { ladderBase, routes } from './access.js'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const clamp = (x) => Math.max(0, Math.min(1, x))
@@ -110,8 +112,11 @@ export function interventionActions(s) {
         action('bac', 'Appeler le bac · piste principale · 32 s'),
       ]
     case 'evacuation':
-      if (s.evacOrder) return []
-      return teams
+      if (s.evacOrder)
+        return s.assistPassenger && !s.refugeDone
+          ? [action('delegate', 'Confier la suite de l’accompagnement au chauffeur')]
+          : []
+      const choices = teams
         .filter((team) => !s.priorityTeam || team === s.priorityTeam)
         .map((team) =>
           action(
@@ -119,6 +124,11 @@ export function interventionActions(s) {
             team === 'Iris' ? 'Iris · deux mécaniciens isolés' : 'Atlas · deux secouristes coupés de la base',
           ),
         )
+      if (!s.flood) return choices
+      return choices.flatMap(({ id, label }) => [
+        action('aid' + id, label + ' · accompagner à pied'),
+        action(id, id + ' · accompagnement par les secouristes'),
+      ])
     default:
       return []
   }
@@ -141,7 +151,11 @@ export function issueIntervention(s, id) {
     s.crossing = id
     s.branch = id === 'digue'
     s.branchActive = s.branch && !!terrainFor(s.mapId).branchAt(s.z)
-  } else s.evacOrder = id
+  } else if (id === 'delegate') s.assistPassenger = false
+  else {
+    if (s.flood) s.assistPassenger = id.startsWith('aid')
+    s.evacOrder = s.assistPassenger ? id.slice(3) : id
+  }
   return true
 }
 
@@ -159,8 +173,10 @@ function underRepair(s) {
 }
 
 export function fieldHint(s, walker) {
+  if (s.operation === 'veille') return shareLamp(s, walker, false)
   if (s.workshop) return trolleyAction(s, walker, false)
   if (!s.interventions || !walker || s.incident || s.phase !== 'playing') return null
+  if (s.flood && s.goal.task === 'evacuation' && s.evacuated) return refugeAction(s, walker, false)
   if (s.flood && s.goal.task === 'crossing') return floodAction(s, walker, false)
   if (s.goal.task === 'truck' && s.truckFault && !s.truckDuty)
     return 'Chef · M pour répartir les tâches avant de descendre.'
@@ -192,7 +208,10 @@ function inspect(s, walker) {
 }
 
 export function fieldAction(s, walker) {
+  if (s.operation === 'veille') return shareLamp(s, walker, true)
   if (s.workshop) return trolleyAction(s, walker, true)
+  if (s.flood && s.goal.task === 'evacuation' && s.evacuated && walker && ready(s))
+    return refugeAction(s, walker, true)
   if (s.flood && s.goal.task === 'crossing' && ready(s)) return floodAction(s, walker, true)
   const hint = fieldHint(s, walker)
   if (!hint || !ready(s) || !(underRepair(s) || s.goal.task === 'hitch')) return hint
@@ -272,7 +291,7 @@ function inspectorPath(s) {
     dz = approach.z - s.z
   const side = dx * Math.cos(s.yaw) + dz * Math.sin(s.yaw)
   const rear = dz * Math.cos(s.yaw) - dx * Math.sin(s.yaw)
-  const points = [beside(s, 2.24, -0.78)]
+  const points = [beside(s, ladderBase * routes.gunner[0], routes.gunner[1])]
   if (side < 2.52) {
     const end = rear < 0 ? -4.24 : 4.24
     points.push(beside(s, 2.52, end))
@@ -336,6 +355,148 @@ export function inspectorPose(s) {
   return p
 }
 
+// Les deux voyageurs se tiennent par l'avant-bras jusqu'à la porte.
+// À pied, le joueur leur offre son aide puis règle leur allure. S’il
+// s'éloigne, ils s'arrêtent ensemble. Aurore peut aussi assurer le relais.
+export function refugePath(s, truck = truckPose(s), site = terrainFor(s.mapId).route[4]) {
+  const door = refugeSite(site)
+  const start = beside(truck, 0, ramp.start)
+  const turn = beside(truck, 0, ramp.start + 1.48)
+  const x = door.x + 4.18
+  // L'approche varie avec le point de stationnement. Lorsque le camion est
+  // déjà devant la porte, on évite deux coudes consécutifs sur quelques cm.
+  return path([
+    start,
+    turn,
+    ...(Math.abs(turn.z - door.z) > 1.3
+      ? [
+          { x, z: turn.z },
+          { x, z: door.z },
+        ]
+      : []),
+    { x: door.x + 0.79, z: door.z },
+  ])
+}
+
+export function refugePoint(s) {
+  const truck = truckPose(s)
+  if (!truck || !s.truckParked || s.refugeDone) return
+  if (s.gateTime == null) return beside(truck, 1.51, 3.8)
+  const points = refugePath(s, truck)
+  return sample(points, s.refugeDistance || 0)
+}
+
+function walkingPair(s, i, truck, site) {
+  const points = refugePath(s, truck, site)
+  const length = points.at(-1).at
+  const side = (i < 2 ? -1 : 1) * (i % 2 ? -1 : 1)
+  const p = walkingPose(points, (s.refugeDistance || 0) / length)
+  p.x -= Math.cos(p.yaw) * side * ramp.side
+  p.z += Math.sin(p.yaw) * side * ramp.side
+  const effort = s.refugeWaiting ? 0 : Math.min(p.stride, length - p.stride)
+  walk(p, length, effort)
+  if (!p.walkWeight) p.motion = 'idle'
+  p.crouch = 0.045
+  p.lean = 0.12
+  const pair = pairedWalk(side, 1.035, clamp((length - p.stride) / 0.85))
+  // La main libre quitte la rampe en gagnant le chemin.
+  const outer = pair.holds[side > 0 ? 1 : 0]
+  outer.x *= 1 - 0.4 * clamp(p.stride)
+  outer.y -= 0.29 * clamp(p.stride)
+  return Object.assign(p, pair)
+}
+
+function refugeAction(s, walker, act) {
+  if (s.refugeDone) return 'Les deux voyageurs sont au refuge. Remontez à bord.'
+  if (!s.assistPassenger) return 'Les secouristes accompagnent les voyageurs au refuge.'
+  if (!s.truckParked || s.truckSpeed || s.time - s.stopTime < 3)
+    return 'Attendez le freinage complet et le lever des voyageurs.'
+  const p = refugePoint(s)
+  if (!p) return
+  const near = walker && distance(walker, p) <= 1.67
+  if (s.gateTime == null) {
+    if (!near) return 'Rejoignez le verrou jaune à l’arrière droit d’Aurore.'
+    if (!act) return 'R · abaisser le hayon'
+    const truck = truckPose(s)
+    if (
+      Math.abs((walker.x - truck.x) * Math.cos(truck.yaw) + (walker.z - truck.z) * Math.sin(truck.yaw)) < 1.48
+    )
+      return 'Faites un pas sur le côté pour libérer la rampe.'
+    s.gateTime = s.time
+    return 'Hayon déverrouillé. Attendez les voyageurs au pied de la rampe.'
+  }
+  if (landingTime(s) < unloadTime) return 'Descente en cours. Laissez le passage libre.'
+  if (!s.refugeJoined) {
+    if (!near) return 'Rejoignez les deux voyageurs au pied de la rampe.'
+    if (!act) return 'R · proposer le bras et accompagner le binôme'
+    s.refugeJoined = true
+    s.refugeDistance = 0
+    return 'Restez à leur côté jusqu’à la porte du refuge.'
+  }
+  return s.refugeWaiting
+    ? 'Le binôme attend. Rapprochez-vous pour repartir.'
+    : 'Accompagnez les deux voyageurs au refuge.'
+}
+
+function unload(s, inputs, dt, say) {
+  const walker = Object.values(inputs).find((input) => input?.outside)?.walker
+  if (s.refugeDone) return !Object.values(inputs).some((input) => input?.outside)
+  if (s.truckSpeed || s.time - s.stopTime < 3) return false
+  if (s.gateTime == null) {
+    if (s.assistPassenger) {
+      if (!s.refugeCall) {
+        say(s, 'radio', 'Ici Aurore. Rejoignez-moi à pied au verrou jaune du hayon.')
+        s.refugeCall = true
+      }
+      return false
+    }
+    s.gateTime = s.time
+  }
+  if (landingTime(s) < unloadTime) return false
+  if (!s.refugeJoined) {
+    if (s.assistPassenger) return false
+    s.refugeJoined = true
+    s.refugeDistance = 0
+  }
+  const route = refugePath(s)
+  const pathEnd = route.at(-1).at
+  const p = sample(route, s.refugeDistance)
+  const wait = !!s.assistPassenger && (!walker || distance(walker, p) > 3.15)
+  if (wait && !s.refugeWaiting) say(s, 'radio', 'Attendez, on ne vous suit plus.')
+  s.refugeWaiting = wait
+  if (wait) return false
+  s.refugeDistance = Math.min(pathEnd, s.refugeDistance + dt * 0.84)
+  if (s.refugeDistance > pathEnd - 3.1) s.refugeDoor = clamp((s.refugeDistance - pathEnd + 3.1) / 1.26)
+  if (s.refugeDistance === pathEnd) {
+    s.refugeDone = true
+    say(s, 'radio', 'Les deux voyageurs sont au chaud. Retour au Bélier.')
+  }
+  return false
+}
+
+function validUnloading(s) {
+  const flags = ['assistPassenger', 'refugeCall', 'refugeJoined', 'refugeDone', 'refugeWaiting']
+  if (flags.some((k) => s[k] !== undefined && typeof s[k] !== 'boolean')) return false
+  if (s.assistPassenger && (!s.flood || !s.evacOrder)) return false
+  if (
+    s.gateTime != null &&
+    (!Number.isFinite(s.gateTime) ||
+      !s.flood ||
+      !s.truckParked ||
+      !s.dispatched ||
+      s.truckSpeed !== 0 ||
+      s.gateTime < s.stopTime ||
+      s.gateTime > s.time)
+  )
+    return false
+  if (s.refugeDoor != null && (!Number.isFinite(s.refugeDoor) || s.refugeDoor < 0 || s.refugeDoor > 1))
+    return false
+  if (!s.refugeJoined) return !(s.refugeDistance || s.refugeDone || s.refugeDoor)
+  if (landingTime(s) < unloadTime || !Number.isFinite(s.refugeDistance) || s.refugeDistance < 0) return false
+  const length = refugePath(s).at(-1).at
+  return s.refugeDistance <= length && (!s.refugeDone || s.refugeDistance === length)
+}
+
 // Deux départs espacés de deux secondes. Les marchepieds et les appuis
 // sont exprimés dans le même repère que le hayon.
 export { rearStep }
@@ -346,6 +507,7 @@ export function evacueePose(s, i, truck = truckPose(s), site = terrainFor(s.mapI
   const selected = (s.evacuated ?? s.evacOrder) === team
   const elapsed = selected ? s.boarding * 12 - slot * 2 : 0
   if (selected && s.flood && truck) {
+    if (s.refugeJoined) return walkingPair(s, i, truck, site)
     if (s.evacuated || s.boarding >= 0.6) return null
     const start = { x: site.x + k * (11 + slot * 1.35), z: site.z + 24 + slot * 1.15 }
     const approach = beside(truck, k * (slot ? 1 : -1) * ramp.side, ramp.start)
@@ -422,9 +584,28 @@ export function evacueePose(s, i, truck = truckPose(s), site = terrainFor(s.mapI
 export { bridgeSite }
 
 export function fieldBlocked(s, x, z, radius = 0.35) {
+  if (s.operation === 'veille') return veilleBlocked(s, x, z, radius)
   if (s.workshop) return trolleyBlocked(s, x, z, radius)
   if (!s.interventions) return false
   if (floodBlocked(s, x, z, radius)) return true
+  if (s.flood) {
+    if (s.gateTime != null && s.truckParked) {
+      const t = truckPose(s)
+      const dx = x - t.x,
+        dz = z - t.z,
+        sin = Math.sin(t.yaw),
+        cos = Math.cos(t.yaw)
+      const back = dz * cos - dx * sin
+      if (
+        back > ramp.end - radius &&
+        back < ramp.start + radius &&
+        Math.abs(dx * cos + dz * sin) < 1.055 + radius
+      )
+        return true
+    }
+    const refuge = refugeSite(terrainFor(s.mapId).route[4])
+    if (Math.abs(x - refuge.x) < 2.06 + radius && Math.abs(z - refuge.z) < 3.9 + radius) return true
+  }
   if (cartContact(serviceCart(s), x, z, radius)) return true
   if (!s.towing || radius < 1) {
     const dx = x - s.towX,
@@ -581,6 +762,7 @@ export function interventionObjective(s) {
       if (signalMist(s) > 0.01) return 'Brouillard · attendre une éclaircie'
       return 'V · viser le sémaphore au nord-est · ' + Math.floor(s.scan * 100) + ' %'
     case 'evacuation':
+      if (s.flood && s.truckParked) return refugeAction(s, null, false)
       if (s.evacuated)
         return s.truckParked
           ? 'Arrêt au refuge · les passagers se lèvent'
@@ -791,7 +973,8 @@ export function updateIntervention(s, inputs, dt, say) {
         s.waitingTeam = teams.find((t) => t !== s.evacuated)
         say(s, 'radio', s.waitingTeam + ' attendra la prochaine rotation. Aurore gagne le refuge.')
       }
-      return s.truckParked && (!s.flood || s.time - s.stopTime >= 3)
+      if (!s.truckParked) return false
+      return !s.flood || unload(s, inputs, dt, say)
     case 'hitch':
       if (!s.hooked || Object.values(inputs).some((input) => input?.outside)) return false
       winch(s, dt)
@@ -821,6 +1004,7 @@ export function validInterventionSave(s) {
     return false
   if (s.flood && s.truckParked && s.stopTime == null) return false
   if (s.operation !== 'escorte' || s.mapId !== 'delta' || s.interventions !== true) return false
+  if (!validUnloading(s)) return false
   if (![null, 'digue', 'bac'].includes(s.crossing) || ![null, 'ai', 'human'].includes(s.truckDuty))
     return false
   if (![null, 'ambre', 'vert double'].includes(s.signal)) return false

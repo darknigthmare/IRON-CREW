@@ -1,3 +1,4 @@
+import { safe } from './ui.js'
 const time = (n) => Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0')
 export function reviewPanel(session) {
   const { s, recorder, code, log } = session
@@ -23,11 +24,11 @@ export function reviewPanel(session) {
     ${
       entries.length
         ? `<details open><summary>${entries.length} séquence${entries.length === 1 ? '' : 's'} en mémoire</summary>
-      ${entries.map((e) => `<button class="flat event-clip" data-act="pinView:${e.id}"><b>${time(e.time)}</b> ${e.title}</button>`).join('')}
+      ${entries.map((e) => `<button class="flat event-clip" data-act="pinView:${e.id}"><b>${time(e.time)}</b> ${safe(e.title)}</button>`).join('')}
     </details>`
         : ''
     }
-    <small>Pour cette sortie, six incidents automatiques et quatre repères manuels. Les plus récents remplacent les plus anciens de même type.</small>
+    <small>Six incidents et quatre repères manuels. Les sauvegardes solo conservent aussi les extraits et les clichés sur cet appareil. Les plus récents remplacent les plus anciens de même type.</small>
     ${!code ? '<button data-act="fitFilm" class="flat">Examiner l’embarquement image par image</button>' : ''}
   </section>`
 }

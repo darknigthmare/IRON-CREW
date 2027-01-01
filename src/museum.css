@@ -852,3 +852,43 @@
     white-space: nowrap;
   }
 }
+
+#museum .mu-trials {
+  display: grid;
+  gap: 5px;
+  position: absolute;
+  left: var(--mu-gap);
+  top: 5%;
+}
+#museum .mu-trials button {
+  padding: 0 12px;
+  background: #182019e8;
+  color: #ffdc94;
+  border: 1px solid #ffdc9474;
+  font-weight: 700;
+}
+#museum .mu-trials [data-m='speed-run'] {
+  background: #f4c572;
+  color: #152019;
+}
+#museum .mu-trials button:hover:not(:disabled) {
+  color: #152019;
+  background: #ffde9e;
+}
+#museum .mu-specs dd {
+  max-width: 57%;
+  text-align: right;
+  white-space: normal;
+  text-wrap: balance;
+}
+#museum .mu-content .mu-specs div:first-child dd {
+  color: #ffc975;
+  font-weight: 700;
+}
+@media (max-width: 440px), (max-height: 480px) {
+  #museum .mu-trials button {
+    min-height: 34px;
+    font-size: 13px;
+    padding: 0 8px;
+  }
+}

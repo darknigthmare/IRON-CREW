@@ -1,5 +1,6 @@
 import { $, btn, duration, roles } from './ui.js'
 import { reviewReport, reviewStart } from './incident-review.js'
+import { markerDelta, readReference } from './boarding-reference.js'
 import { PROFILES } from './crew-profiles.js'
 
 const clamp = (v, min, max) => Math.max(min, Math.min(v, max))
@@ -65,6 +66,28 @@ export function cinema(session, replay, close, notify, review = false) {
     playing = value
     toggle.textContent = playing ? 'Pause' : 'Lecture'
   }
+  if (session.savedRole && opts[session.savedRole]) pov.value = session.savedRole
+  let remote,
+    lead,
+    lastSend = -Infinity
+  if (pair && session.link) {
+    lead = session.link.role === 'commander' && session.link.s.platoon.team === 'A'
+    controls.insertAdjacentHTML(
+      'beforeend',
+      '<label class="show-support"><input id="sync-review" type="checkbox">' +
+        (lead ? 'Animer le débriefing' : 'Suivre le chef A') +
+        '</label>' +
+        '<button class="flat" id="step-review" aria-label="Image suivante">+ 1 image</button>',
+    )
+    remote = $('#sync-review')
+    event($('#step-review'), 'click', () => {
+      setPlay(false)
+      time = Math.min(recorder.end, time + 1 / 60)
+    })
+    event(remote, 'change', () => {
+      for (const el of [seek, toggle, $('#rate'), $('#step-review')]) el.disabled = remote.checked && !lead
+    })
+  }
   let diagnostic
   if (review) {
     $('#rate').value = '.25'
@@ -78,7 +101,7 @@ export function cinema(session, replay, close, notify, review = false) {
   }
   // Deux rendus de la même pose. Une copie 2D du premier point de vue
   // évite un second contexte WebGL et une seconde copie des modèles.
-  let split, second, composition, readout, side, fitSeat, eye, depth
+  let split, second, composition, readout, side, fitSeat, eye, cover, depth, baseline, delta
   const cameraNames = Object.entries(opts)
     .map(([v, [n]]) => '<option value="' + v + '">' + n + '</option>')
     .join('')
@@ -128,12 +151,40 @@ export function cinema(session, replay, close, notify, review = false) {
         )
         .join('')}</select>
       <label class="show-support"><input type="checkbox" id="boardEyes">Vue subjective</label>
-      <aside id="review"><b>Contacts · 60 images/s</b><output></output><small>Profondeur estimée par les volumes de collision</small></aside>`,
+      <label class="show-support"><input type="checkbox" id="fitCover">Housse</label>
+      <aside id="review"><b>Contacts · 60 images/s</b><output></output>
+      <button class="flat" id="referenceOpen">Comparer un relevé JSONL</button>
+      <input hidden type="file" id="referenceFile" accept=".jsonl">
+      <span id="poseDistance"></span><small>Vert • appui ou prise. Ambre et rouge • recouvrement estimé.</small></aside>`,
     )
     fitSeat = $('#fitSeat')
     fitSeat.value = fit
     eye = $('#boardEyes')
+    cover = $('#fitCover')
+    cover.checked = recorder.pose(0).weather === 'rain'
     depth = $('#review output')
+    delta = $('#poseDistance')
+    const file = $('#referenceFile'),
+      open = $('#referenceOpen')
+    event(open, 'click', () => {
+      if (!baseline) return file.click()
+      baseline = null
+      file.value = delta.textContent = ''
+      open.textContent = 'Comparer un relevé JSONL'
+    })
+    event(file, 'change', async () => {
+      const source = file.files[0]
+      if (!source) return
+      setPlay(false)
+      try {
+        if (source.size > 20000000) throw new Error()
+        baseline = readReference(await source.text(), s.vehicle, 60)
+        open.textContent = 'Retirer la référence'
+      } catch {
+        file.value = ''
+        delta.textContent = 'Choisissez un relevé JSONL du même véhicule, 60 images/s, 20 Mo maximum.'
+      }
+    })
     time = Math.min(recorder.end, 5.5)
     $('#rate').value = '.25'
     function jump(delta) {
@@ -245,7 +296,23 @@ export function cinema(session, replay, close, notify, review = false) {
     const dt = Math.max(0.001, Math.min((now - previous) / 1000, 0.4))
     previous = now
     if (replay) {
-      if (playing) time = Math.min(recorder.end, time + dt * Number($('#rate').value))
+      const cue = session.link?.cue
+      if (remote?.checked && !lead && cue?.end === recorder.end) {
+        const lag = Math.max(0, Math.min(0.35, (now - cue.at) / 1000))
+        time = clamp(cue.time + (cue.playing ? lag * cue.rate : 0), from, recorder.end)
+        if (playing !== cue.playing) setPlay(cue.playing)
+        $('#rate').value = cue.rate === 0.25 ? '.25' : String(cue.rate)
+      } else if (playing) time = Math.min(recorder.end, time + dt * Number($('#rate').value))
+      if (remote?.checked && lead && now - lastSend >= 100) {
+        lastSend = now
+        session.link.send({
+          type: 'screenCue',
+          time,
+          end: recorder.end,
+          playing: playing && time < recorder.end,
+          rate: Number($('#rate').value),
+        })
+      }
       if (time >= recorder.end) setPlay(false)
       seek.value = time
       $('.readout').textContent = fit
@@ -299,8 +366,9 @@ export function cinema(session, replay, close, notify, review = false) {
       aerial() || view.cargo ? 'outside' : view.portrait ? pov.value.slice('portrait-'.length) : pov.value
     if (fit)
       Object.assign(view, {
-        boarding: time,
+        boarding: Math.round(time * 60) / 60,
         diagnose: fitSeat.value,
+        fitCover: cover.checked,
         boardEyes: eye.checked ? fitSeat.value : null,
       })
     const dual = split?.checked
@@ -314,9 +382,30 @@ export function cinema(session, replay, close, notify, review = false) {
     if (drawn && fit) {
       const hits = scene.contacts
       depth.textContent = hits.length
-        ? hits.map((h) => h.limb + ' · ' + h.part + ' / ' + h.depth.toFixed(1) + ' mm').join('\n')
+        ? hits
+            .map(
+              (h) =>
+                (h.intent ? h.intent + ' · ' : '') +
+                h.limb +
+                ' · ' +
+                h.part +
+                ' / ' +
+                h.depth.toFixed(1) +
+                ' mm',
+            )
+            .join('\n')
         : 'Aucune pénétration détectée'
       depth.dataset.frame = Math.round(time * 60)
+      if (baseline) {
+        const offsets = markerDelta(baseline, fitSeat.value, depth.dataset.frame, scene.landmarks)
+        delta.textContent = !offsets
+          ? 'Image absente du relevé.'
+          : Object.keys(offsets).length
+            ? Object.entries(offsets)
+                .map(([name, mm]) => name + ' · ' + mm + ' mm')
+                .join(' / ')
+            : 'Aucun écart supérieur à 5 mm aux trois repères.'
+      }
     }
     if (drawn && dual) {
       const { width: w, height: h } = scene.canvas

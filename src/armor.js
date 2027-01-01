@@ -1,4 +1,5 @@
 // Blindé de validation fictif VBC-04, axes locaux en mètres, avant vers -Z.
+import { MeshLambertMaterial } from 'three'
 import { commanderHatch, fittings, mantlet } from './cupola.js'
 import { runningGear } from './undercarriage.js'
 import { colors, quarter, group, paintSurface, loft, cut } from './forge.js'
@@ -153,6 +154,16 @@ function deck(f, root, side) {
 const well = (radius) =>
   Array.from({ length: 48 }, (_, i) => [radius * Math.cos((i * PI) / 24), radius * Math.sin((i * PI) / 24)])
 
+// Les plaques et pochoirs sont peints sur le blindage. Ils reçoivent
+// les ombres et la lumière ambiante, y compris sur le second véhicule.
+function painted(mark) {
+  const { map, transparent } = mark.material
+  mark.material.dispose()
+  mark.material = new MeshLambertMaterial({ map, transparent })
+  mark.receiveShadow = true
+  return mark
+}
+
 export function makeHull(root, f) {
   root.userData.armor = true
   const { box, nut, sign, bevel, part, round, cable } = f
@@ -299,8 +310,8 @@ export function makeHull(root, f) {
     c.font = 'bold 73px monospace'
     c.fillText('IC-004-BL', 107, 74)
   })
-  sign(root, serial, 0, 0.823, -3.498, 0.845, 0.154, -0.32, PI).name = 'Plaque de caisse'
-  sign(root, serial, 0, 1.08, 3.481, 0.845, 0.154).name = 'Plaque de caisse'
+  painted(sign(root, serial, 0, 0.823, -3.498, 0.845, 0.154, -0.32, PI)).name = 'Plaque de caisse'
+  painted(sign(root, serial, 0, 1.08, 3.481, 0.845, 0.154)).name = 'Plaque de caisse'
   return roll
 }
 
@@ -398,7 +409,7 @@ export function makeTurret(turret, f) {
       side * quarter,
       true,
     )
-    stencil.rotateX(-0.224)
+    painted(stencil).rotateX(-0.224)
     stencil.material.opacity = 0.78
     numbers.push(stencil.material)
     // Fabrication du toit visible depuis l'écoutille ouverte.

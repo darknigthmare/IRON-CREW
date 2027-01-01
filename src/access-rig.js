@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { colors, group } from './forge.js'
+import { strapSway, strapWebbing } from './strap-webbing.js'
 import { seats } from './seats.js'
 import { routes, crossingTime } from './access.js'
 import { walkingFeet } from './footwork.js'
@@ -11,7 +12,7 @@ const up = vec(0, 1, 0)
 
 // Les échelles fixes pivotent avec les puits. En bas, le dernier appui
 // disparaît contre la jupe et libère la largeur hors tout.
-export function stepRig(f, parent, role, x, y, z) {
+export function stepRig(f, parent, role, x, y, z, reach) {
   const k = Math.sign(x)
   const pivot = group(parent, x, y, z)
   pivot.name = 'Marchepied ' + role
@@ -19,8 +20,8 @@ export function stepRig(f, parent, role, x, y, z) {
     f.round(parent, colors.steel, x, y, z + sign * 0.177, 0.041, 0.067, 0.041, Math.PI / 2)
     f.nut(parent, colors.rim, x, y, z + sign * 0.223, 0.024, 0.021, 0.024, Math.PI / 2)
   }
-  for (let i = -3; i <= 3; i++) f.box(pivot, colors.rubber, k * 0.245, 0.098, i * 0.038, 0.083, 0.01, 0.012)
-  f.bevel(pivot, colors.yellow, k * 0.288, 0.079, 0, 0.012, 0.026, 0.26)
+  for (let i = -3; i <= 3; i++) f.box(pivot, colors.rubber, reach, 0.098, i * 0.038, 0.083, 0.01, 0.012)
+  f.bevel(pivot, colors.yellow, reach + k * 0.043, 0.079, 0, 0.012, 0.026, 0.26)
   return pivot
 }
 
@@ -48,12 +49,12 @@ export function cabinStrap(f, station, role) {
   f.round(head, colors.rim, 0, 0, 0, 0.033, 0.055, 0.033, 0, 0, Math.PI / 2)
   for (const sign of [-1, 1])
     f.nut(head, colors.steel, sign * 0.028, 0, 0, 0.017, 0.007, 0.017, 0, 0, Math.PI / 2)
-  const ribbon = group(station)
-  ribbon.name = 'Sangle ' + role
-  f.box(ribbon, colors.hide, 0, -0.5, 0, 0.038, 1, 0.009)
-  for (const sign of [-1, 1]) f.box(ribbon, colors.yellow, sign * 0.015, -0.5, 0.005, 0.002, 1, 0.002)
+  const ribbon = strapWebbing(station, role)
   const grip = group(station)
   grip.name = 'Poignée ' + role
+  grip.userData.contactPart = 'Poignée de sangle'
+  head.userData.contactPart = 'Renvoi de sangle'
+  f.round(grip, colors.steel, 0, 0.084, 0, 0.01, 0.048, 0.01, 0, 0, Math.PI / 2)
   for (const sign of [-1, 1]) {
     f.bevel(grip, colors.steel, sign * 0.039, 0.043, 0, 0.014, 0.108, 0.012, 0, 0, sign * 0.67)
     f.round(grip, colors.rim, sign * 0.074, 0, 0, 0.024, 0.011, 0.024, 0, 0, Math.PI / 2)
@@ -64,8 +65,6 @@ export function cabinStrap(f, station, role) {
   const target = group(station)
   target.rotation.z = (-k * Math.PI) / 2
   target.userData.closed = true
-  const delta = vec(),
-    down = vec(0, -1)
   const halt = group(station)
   halt.rotation.set(0.16, Math.PI, -Math.PI / 2)
   halt.userData.signal = true
@@ -73,21 +72,23 @@ export function cabinStrap(f, station, role) {
     const a = s.access
     const extent = sequence?.lid ?? (role === 'commander' ? s.hatch : (a?.lids?.[role] ?? 0))
     const weight = sequence?.tension ?? a?.grips?.[role] ?? 0
-    head.position.y = y + 0.219 + lift
+    // Lors du franchissement la poulie remonte contre le cadre. La
+    // poignée redescend à portée de main une fois le puits dégagé.
+    const park = sequence?.stow ?? 0
+    const lateral = k * (0.226 + (role === 'driver' ? -0.164 : 0.072) * park)
+    const forward = -0.279 - (role === 'commander' ? 0.035 : 0.146) * park
+    head.position.set(x + lateral, y + 0.219 + lift, z + forward)
     const pull = weight * (1 - extent)
+    const sway = sequence ? 0 : strapSway(s, role, weight)
     grip.position.set(
-      x + k * (0.226 - 0.038 * weight),
-      y + lift + 0.045 - 0.206 * pull,
-      z - 0.279 - 0.088 * weight,
+      x + lateral - k * 0.038 * weight,
+      y + lift + 0.045 - 0.206 * pull + 0.061 * park,
+      z + forward - 0.088 * weight + sway,
     )
     target.position.copy(grip.position)
     target.userData.weight = weight
-    grip.visible = head.visible = ribbon.visible = extent > 0.005 || weight > 0.005
-    ribbon.position.copy(head.position)
-    delta.copy(grip.position).sub(head.position)
-    delta.y += 0.084
-    ribbon.scale.y = Math.max(0.001, delta.length())
-    ribbon.quaternion.setFromUnitVectors(down, delta.normalize())
+    grip.visible = head.visible = extent > 0.005 || weight > 0.005
+    ribbon(head, grip, weight, sway)
     const signal = s.silentDrill
     const age = s.time - signal?.signalAt
     halt.position.set(x - 0.26, y + lift + 0.082, z - 0.261)

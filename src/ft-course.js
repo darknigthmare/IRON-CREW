@@ -1,5 +1,7 @@
+import { mobility } from './historical-mobility.js'
 // Exercice d'école fictif, distances en mètres. L'angle croît vers la droite.
-// Vitesses et réponse des commandes sont des choix de jouabilité.
+// Plafond du FT en m/s, arrondi au centième pour l’école. Marche arrière et réponse simulées.
+const ftLimit = Math.round((mobility['renault-ft'].road / 3.6) * 100) / 100
 export const gates = [
   { x: 0, z: -6 },
   { x: -4.6, z: -26 },
@@ -63,7 +65,7 @@ export function advanceCourse(s, input, dt) {
   if (throttle || steer) s.started = true
   if (s.started) s.time += dt
   const target =
-    driver && !input.brake ? throttle * (throttle < 0 ? 1.1 : 1.94) * (1 - 0.18 * Math.abs(steer)) : 0
+    driver && !input.brake ? throttle * (throttle < 0 ? 1.1 : ftLimit) * (1 - 0.18 * Math.abs(steer)) : 0
   const speed = approach(s.speed, target, dt * (input.brake || !driver ? 2.45 : target ? 0.68 : 1.32))
   if (!driver) s.turret = angle(s.turret + (steer * dt * Math.PI) / 7.5)
   const travel = speed * dt

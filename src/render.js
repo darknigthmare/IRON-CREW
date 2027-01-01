@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { photometry, metering } from './photometry.js'
+import { lightCycle, shedCover } from './sky-cycle.js'
 
 // Linear HDR until the final pass. Use the actual camera projection for
 // near-cockpit contact shadows, including the gunner's narrow field of view.
@@ -131,9 +132,9 @@ export function pipeline(renderer, scene, camera, { low, cinematic }) {
   reflect()
   return {
     render(s, role = 'outside', view = {}, dt = 1 / 60, scale = 1) {
-      const inShed =
-        Math.max(0, Math.min(1, (s.z - 800) / 10)) * Math.max(0, Math.min(1, (12 - Math.abs(s.x)) / 2))
-      const light = s.weather === 'dusk' ? 0.16 : s.weather === 'rain' ? 0.33 : 0.47
+      const inShed = shedCover(s.x, s.z)
+      const { day, overcast, dusk, night } = lightCycle(s)
+      const light = day * 0.36 + overcast * 0.29 + dusk * 0.13 + night * 0.055
       scene.environmentIntensity = T.MathUtils.lerp(light, 0.29, inShed)
       if (film) film.render(renderer, scene, camera, 1.04 + inShed * 0.075, s, role, view, dt, scale)
       else renderer.render(scene, camera)

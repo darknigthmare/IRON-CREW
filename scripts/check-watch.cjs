@@ -139,7 +139,9 @@ async function check() {
             0.5,
         ) < 0.03,
     )
-    assert.equal(await page.locator('#second').inputValue(), 'driver')
+    // L’épingle restaure maintenant le poste de conduite en vue principale.
+    assert.equal(await page.locator('#angle').inputValue(), 'driver')
+    assert.equal(await page.locator('#second').inputValue(), 'outside')
     assert.match(await page.locator('#review output').innerText(), /Guide perdu/)
     await shot('duo')
     console.log('Extrait épinglé, analyse et comparaison simultanée')
@@ -153,6 +155,15 @@ async function check() {
       (f) => Number(document.querySelector('#review output')?.dataset.frame) === f + 1,
       f0,
     )
+    if (process.env.IRON_REFERENCE) {
+      await page.locator('#fitCover').check()
+      await page.setInputFiles('#referenceFile', process.env.IRON_REFERENCE)
+      await page.waitForFunction(() => document.querySelector('#poseDistance').textContent.includes(' mm'))
+      assert.match(await page.locator('#referenceOpen').textContent(), /Retirer/)
+      console.log(await page.locator('#poseDistance').textContent())
+      await page.locator('#referenceOpen').click()
+      assert.equal(await page.locator('#poseDistance').textContent(), '')
+    }
     await shot('contacts')
     await page.selectOption('#fitSeat', 'gunner')
     await page.locator('#boardEyes').check()
