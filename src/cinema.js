@@ -8,7 +8,7 @@ export function cinema(session, replay, close, notify) {
   const hud = [...game.children].filter((el) => el !== scene.canvas)
   const controls = document.createElement('div')
   controls.id = 'cinema'
-  const opts = { outside: ['Extérieur'], ...roles }
+  const opts = { outside: ['Extérieur'], aerial: ['Vue aérienne'], ...roles }
   if (s.vehicle === 'belierA') delete opts.loader
   const from = recorder.start
   let time = replay ? from : s.time,
@@ -40,7 +40,7 @@ export function cinema(session, replay, close, notify) {
  <select id="angle" aria-label="Caméra">${Object.entries(opts)
    .map(([v, [n]]) => `<option value="${v}">${n}</option>`)
    .join('')}<optgroup label="Portraits">${Object.keys(opts)
-   .filter((role) => role !== 'outside')
+   .filter((role) => role !== 'outside' && role !== 'aerial')
    .map((role) => `<option value="portrait-${role}">${PROFILES[role].name} · ${opts[role][0]}</option>`)
    .join('')}</optgroup></select>
  <label>Zoom <input id="focal" type="range" min="28" max="90" value="49" aria-label="Angle de champ"></label>
@@ -56,6 +56,7 @@ export function cinema(session, replay, close, notify) {
     ev = $('#filmEv'),
     seek = $('#seek'),
     toggle = $('#togglePlay')
+  const aerial = () => pov.value === 'aerial'
   const portrait = () => pov.value.startsWith('portrait-')
   function setPlay(value) {
     playing = value
@@ -79,10 +80,16 @@ export function cinema(session, replay, close, notify) {
   const centre = () => {
     yaw = pitch = 0
   }
-  event(pov, 'change', centre)
+  event(pov, 'change', () => {
+    centre()
+    zoom = aerial() ? 92 : 9.8
+    tilt = aerial() ? 0.54 : 0.14
+    rotation = aerial() ? Math.PI : 0.78
+  })
   event(scene.canvas, 'dblclick', centre)
   event(scene.canvas, 'wheel', (e) => {
-    if (pov.value === 'outside') zoom = clamp(zoom + e.deltaY * 0.008, 4.4, 14)
+    if (aerial()) zoom = clamp(zoom + e.deltaY * 0.09, 32, 175)
+    else if (pov.value === 'outside') zoom = clamp(zoom + e.deltaY * 0.008, 4.4, 14)
     else lens.value = clamp(Number(lens.value) + e.deltaY * 0.05, 28, 90)
   })
   event(scene.canvas, 'pointerdown', (e) => {
@@ -93,9 +100,9 @@ export function cinema(session, replay, close, notify) {
     if (!drag) return
     const dx = e.clientX - drag[0],
       dy = e.clientY - drag[1]
-    if (pov.value === 'outside') {
+    if (pov.value === 'outside' || aerial()) {
       rotation -= dx * 0.006
-      tilt = clamp(tilt + dy * 0.005, -0.12, 1.25)
+      tilt = clamp(tilt + dy * 0.005, aerial() ? 0.12 : -0.12, aerial() ? 1.55 : 1.25)
     } else {
       const rate = Number(lens.value) * 0.00009
       if (portrait()) {
@@ -141,7 +148,7 @@ export function cinema(session, replay, close, notify) {
       fov: Number(lens.value),
       orbit: { rotation, tilt, zoom },
     }
-    const role = view.portrait ? pov.value.slice('portrait-'.length) : pov.value
+    const role = aerial() ? 'outside' : view.portrait ? pov.value.slice('portrait-'.length) : pov.value
     const drawn = scene.render(pose, role, view, playing ? dt : 0.016, null)
     if (save && drawn) {
       save = false
@@ -149,7 +156,7 @@ export function cinema(session, replay, close, notify) {
         if (!blob) return notify('La capture a échoué.')
         const a = document.createElement('a')
         a.href = URL.createObjectURL(blob)
-        a.download = 'IRON-CREW-' + Math.round(time * 1000) + '.png'
+        a.download = 'IRON-CREW-' + s.mapId + '-' + Math.round(time * 1000) + '.png'
         a.click()
         setTimeout(() => URL.revokeObjectURL(a.href), 10000)
       })

@@ -20,7 +20,7 @@ function changes(previous, state, except) {
 }
 
 export function encodeSnapshot(previous, state, occupants) {
-  if (!previous || previous.targets.length !== state.targets.length)
+  if (!previous || previous.mapId !== state.mapId || previous.targets.length !== state.targets.length)
     return { type: 'state', state, occupants }
   const packet = {
     type: 'patch',
@@ -46,4 +46,92 @@ export function decodeSnapshot(previous, packet) {
     for (const [i, diff] of packet.targets) next.targets[i] = { ...next.targets[i], ...diff }
   }
   return next
+}
+
+// Les horloges du navigateur et du serveur n'ont pas besoin d'être synchronisées.
+// Six images à 20 Hz couvrent 250 ms. Après une coupure plus longue, reprendre
+// sur une image sûre sans inventer des positions au-delà du dernier état reçu.
+const continuous = ['x', 'y', 'z', 'pitch', 'roll', 'hatch', 'elevation', 'speed', 'distance', 'steering']
+const wrapped = ['yaw', 'turret']
+
+function interpolate(a, b, time) {
+  if (time <= a.time) return a
+  if (time >= b.time) return b
+  const fraction = (time - a.time) / (b.time - a.time)
+  const pose = { ...a, time }
+  for (const k of continuous) pose[k] += (b[k] - a[k]) * fraction
+  for (const k of wrapped) {
+    const delta = b[k] - a[k]
+    pose[k] += Math.atan2(Math.sin(delta), Math.cos(delta)) * fraction
+  }
+  // Ne pas anticiper un tir ou rembobiner une intervention déjà terminée.
+  if (a.shots === b.shots) pose.recoil += (b.recoil - a.recoil) * fraction
+  if (a.loading && b.loading >= a.loading) pose.loading += (b.loading - a.loading) * fraction
+  if (a.repair && b.repair >= a.repair) pose.repair += (b.repair - a.repair) * fraction
+  if (a.targets !== b.targets) {
+    for (let i = 0; i < a.targets.length; i++) {
+      const t = a.targets[i],
+        next = b.targets[i]
+      if (t === next || !t.speed || !t.active || t.down || !next.active || next.down) continue
+      if (pose.targets === a.targets) pose.targets = a.targets.slice()
+      pose.targets[i] = {
+        ...t,
+        x: t.x + (next.x - t.x) * fraction,
+        y: t.y + (next.y - t.y) * fraction,
+        z: t.z + (next.z - t.z) * fraction,
+      }
+    }
+  }
+  return pose
+}
+
+export class SnapshotBuffer {
+  frames = []
+
+  push(state, now) {
+    const previous = this.frames.at(-1)
+    const gap = previous ? state.time - previous.time : 0
+    if (
+      gap <= 0 ||
+      gap > 0.25 ||
+      now - this.receivedAt > 250 ||
+      state.mapId !== previous.mapId ||
+      state.vehicle !== previous.vehicle ||
+      state.targets.length !== previous.targets.length ||
+      state.phase !== 'playing'
+    ) {
+      this.frames.length = 0
+      this.jitter = 0
+      this.renderedAt = undefined
+    } else {
+      const variation = Math.abs((now - this.receivedAt) / 1000 - gap)
+      this.jitter += (Math.min(0.1, variation) - this.jitter) * 0.2
+    }
+    this.receivedAt = now
+    this.frames.push(state)
+    if (this.frames.length > 6) this.frames.shift()
+  }
+
+  pose(now) {
+    const latest = this.frames.at(-1)
+    if (this.frames.length < 2) return latest
+    const age = Math.max(0, now - this.receivedAt) / 1000
+    const delay = Math.min(0.12, 0.05 + 2 * this.jitter)
+    const goal = latest.time + age - delay
+    const dt = (now - this.renderedAt) / 1000
+    let time = goal
+    if (this.renderedAt !== undefined && dt < 0.25) {
+      // Rattrapage progressif, sans retour arrière si deux paquets arrivent
+      // ensemble ou si l'horloge de la trame précède leur réception.
+      const shift = Math.max(0, dt)
+      time = Math.max(this.cursor + shift * 0.8, Math.min(this.cursor + shift * 1.2, goal))
+    }
+    this.renderedAt = now
+    this.cursor = Math.min(latest.time, Math.max(time, this.frames[0].time))
+    for (let i = 1; i < this.frames.length; i++) {
+      if (this.frames[i].time >= this.cursor)
+        return interpolate(this.frames[i - 1], this.frames[i], this.cursor)
+    }
+    return latest
+  }
 }

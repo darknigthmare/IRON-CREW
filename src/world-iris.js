@@ -1,11 +1,14 @@
 import * as THREE from 'three'
-import { height, route } from './terrain.js'
 import { contactPatch } from './world-shadow.js'
 
 // Two mechanics of Iris, signalled by their work vests. The same simulation
 // clock drives their walk on every client, including a late join.
-export function irisCrew(scene) {
-  const shadows = [contactPatch(scene, 0.87, 0.82, 0.59), contactPatch(scene, 0.87, 0.82, 0.59)]
+export function irisCrew(scene, terrain) {
+  const { height, route } = terrain
+  const shadows = [
+    contactPatch(scene, 0.87, 0.82, 0.59, terrain),
+    contactPatch(scene, 0.87, 0.82, 0.59, terrain),
+  ]
   const cloth = 0x555849,
     shoe = 0x2a2924,
     vest = 0xd77423

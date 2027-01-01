@@ -1,51 +1,116 @@
-// Géométrie commune à la simulation, au paysage et à la carte. Coordonnées en mètres.
-export const garage = { x: 0, z: 820 }
-export const route = [
-  { x: 0, z: 450, label: 'Belvédère' },
-  { x: 85, z: 80, label: 'La Carrière' },
-  { x: -55, z: -360, label: 'Convoi Iris' },
-  { x: 45, z: -820, label: 'Poste de secours' },
+// Référentiel métrique partagé par le serveur, la cabine, la carte et le paysage.
+// Les fonctions d'un terrain ne dépendent jamais du salon actif dans la page.
+const garage = { x: 0, z: 820 }
+const trainingGoal = { x: 0, z: 720, label: 'Pas de tir' }
+const trainingTargets = [-38, 12, 45].map((x, i) => ({ x, z: 640 - i * 22, stage: 0 }))
+
+const regions = [
+  {
+    id: 'orne',
+    name: 'Val d’Orne',
+    subtitle: 'Bocage et carrières',
+    sites: [
+      [0, 450, 'Belvédère'],
+      [85, 80, 'La Carrière'],
+      [-55, -360, 'Convoi Iris'],
+      [45, -820, 'Poste de secours'],
+    ],
+    fork: ['Chemin du moulin', -65],
+    features: [
+      ['mill', 'Moulin', 10, 10],
+      ['silo', 'Silos', 16, 10],
+    ],
+  },
+  {
+    id: 'cimes',
+    name: 'Cimes de Sagne',
+    subtitle: 'Cols et forêts de pins',
+    sites: [
+      [-112, 370, 'Col Blanc'],
+      [150, -20, 'La Mine'],
+      [-154, -423, 'Convoi des Pins'],
+      [62, -820, 'Refuge'],
+    ],
+    fork: ['Corniche ouest', -117],
+    features: [
+      ['lift', 'Téléphérique', 17, 10],
+      ['radar', 'Vigie', 12, 12],
+    ],
+  },
+  {
+    id: 'delta',
+    name: 'Delta des Forges',
+    subtitle: 'Digues et chenaux',
+    sites: [
+      [124, 395, 'Écluse'],
+      [-175, -40, 'Les Docks'],
+      [95, -405, 'Convoi du Phare'],
+      [-120, -820, 'Capitainerie'],
+    ],
+    fork: ['Digue est', 132],
+    features: [
+      ['crane', 'Portique', 17, 12],
+      ['beacon', 'Phare', 9, 9],
+    ],
+  },
 ]
-export const trainingGoal = { x: 0, z: 720, label: 'Pas de tir' }
-export const trainingTargets = [-38, 12, 45].map((x, i) => ({ x, z: 640 - i * 22, stage: 0 }))
-export const targets = [
-  { x: 55, z: -30, stage: 1 },
-  { x: 118, z: -66, stage: 1 },
-  { x: -93, z: -485, stage: 2 },
-  { x: -35, z: -455, stage: 2 },
-  { x: 3, z: -515, stage: 2 },
-]
+export const MAPS = regions.map(({ id, name, subtitle }) => ({ id, name, subtitle }))
 
 function smooth(t) {
   t = Math.max(0, Math.min(1, t))
   return t * t * (3 - 2 * t)
 }
-export function roadX(z) {
-  let x = 0
-  for (let i = 1; i < route.length; i++) {
-    const from = route[i - 1],
-      to = route[i]
-    x += (to.x - from.x) * smooth((from.z - z - 42) / (from.z - to.z - 84))
+function interpolate(z, points, before, after) {
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1],
+      b = points[i]
+    if (z >= b.z) return a.x + (b.x - a.x) * smooth((a.z - z - after) / (a.z - b.z - before - after))
   }
-  return x
-}
-export function onRoad(x, z) {
-  return Math.abs(x - roadX(z)) < 6.5 || (Math.abs(x) < 20 && z > 780 && z < 842)
-}
-export function height(x, z) {
-  const away = Math.abs(x - roadX(z))
-  const rough = smooth((away - 10) / 195)
-  const hills =
-    23 * Math.sin(x / 113) * Math.cos(z / 105) +
-    17 * Math.sin(z / 75 + x / 79) +
-    2.8 * Math.cos(x / 27 - z / 32)
-  const road = 7 * Math.sin(z / 168) + 2.3 * Math.cos(z / 68)
-  return road * smooth((740 - z) / 200) + hills * rough * (0.17 + 0.83 * smooth((away - 82) / 130))
+  return points.at(-1).x
 }
 
-// Bâtiments fictifs, axes parallèles au quadrillage de la carte.
-export const buildings = []
-for (const [cx, cz, n] of [
+// Maintenir un plateau devant chaque disque, même pour les étapes inversées
+// de l'éditeur et les disques mobiles. Le fond des chenaux reste infranchissable.
+function sculpt(id, route, roadX, branch) {
+  const elevations = [0, 24, 55, 33, 7].map((x, i) => ({ x, z: i ? route[i - 1].z : trainingGoal.z }))
+  return (x, z, centre = roadX(z), other = branch.xAt(z)) => {
+    const distance = Math.min(Math.abs(x - centre), Math.abs(x - other))
+    if (id === 'orne') {
+      const rough = smooth((distance - 10) / 195)
+      const hills =
+        23 * Math.sin(x / 113) * Math.cos(z / 105) +
+        17 * Math.sin(z / 75 + x / 79) +
+        2.8 * Math.cos(x / 27 - z / 32)
+      const road = 7 * Math.sin(z / 168) + 2.3 * Math.cos(z / 68)
+      return road * smooth((740 - z) / 200) + hills * rough * (0.17 + 0.83 * smooth((distance - 82) / 130))
+    }
+    let verge = distance,
+      flats = -Infinity
+    for (const p of route) {
+      const offset = Math.max(0, z - p.z - 28, p.z - z - 165)
+      const dx = x - p.x
+      verge = Math.min(verge, Math.sqrt(dx * dx + offset * offset))
+      if (id === 'delta') flats = Math.max(flats, Math.min(76 - Math.abs(dx), p.z + 45 - z, z - p.z + 185))
+    }
+    if (id === 'cimes') {
+      const ridge =
+        168 + 63 * Math.cos(z / 95 + x / 151) + 35 * Math.sin(x / 47 - z / 75) + 9 * Math.sin(x / 23 + z / 19)
+      return interpolate(z, elevations, 28, 158) + ridge * smooth((verge - 72) / 337)
+    }
+    const width = 34 + 10 * Math.sin(z / 62) + 7 * Math.cos(z / 41)
+    const banks = verge - Math.max(width, 75 * smooth((z - 472) / 65))
+    const marsh =
+      Math.sin(z / 22 + x / 13) * 3 + Math.cos(z / 17 - x / 30) * 4 + Math.sin(z / 46 + x / 49) * 7
+    const shore = smooth((Math.min(banks, -flats) - Math.max(0, marsh) + 9) / 22)
+    const tide = 2.2 * Math.sin(x / 102 + z / 115) + 1.4 * Math.cos(x / 65 - z / 77) + 1.3 * Math.sin(z / 45)
+    return (
+      0.6 * smooth((600 - z) / 70) * (1 + Math.sin(z / 63)) -
+      shore * (5.6 - tide * smooth((verge - 110) / 125))
+    )
+  }
+}
+
+const villages = [
   [-130, 682, 5],
   [160, 505, 6],
   [-87, 293, 3],
@@ -59,33 +124,150 @@ for (const [cx, cz, n] of [
   [603, 292, 6],
   [-460, -445, 5],
   [532, -420, 6],
-]) {
-  for (let i = 0; i < n; i++) {
-    buildings.push({
-      x: cx + ((i % 3) - 1) * 29,
-      z: cz + Math.floor(i / 3) * 35 + (i % 2) * 6,
-      w: 12 + (i % 4) * 2,
-      d: 9 + (i % 3) * 2,
-      h: i % 3 ? 5.7 : 3.8,
-    })
+]
+function settlements(id, route, roadX, branch, height) {
+  const buildings = []
+  const clusters =
+    id === 'orne'
+      ? villages
+      : [
+          [-56, 700, 3],
+          [55, 660, 3],
+          ...route.flatMap(({ x, z }, i) => [
+            [x - 63, z + 19, 1],
+            [x + 63, z - 76, 1],
+            [x - 63, z - 127, 1],
+            [x + (i % 2 ? 108 : -108), z - 85, 5],
+          ]),
+        ]
+  for (const [cx, cz, n] of clusters) {
+    for (let i = 0; i < n; i++) {
+      const x = cx + (n === 1 ? 0 : (i % 3) - 1) * (id === 'orne' ? 29 : 21),
+        z = cz + Math.floor(i / 3) * 35 + (i % 2) * 6
+      const w = 12 + (i % 4) * 2,
+        d = 9 + (i % 3) * 2,
+        h = i % 3 ? 5.7 : 3.8
+      if (id !== 'orne') {
+        if (height(x, z) < -1) continue
+        if (route.some((p) => Math.abs(p.x - x) < 55 + w / 2 && Math.abs(z - p.z + 67) < 108)) continue
+        if (Math.min(Math.abs(x - roadX(z)), Math.abs(x - branch.xAt(z))) < 32) continue
+        if (
+          [-1, 1].some((a) =>
+            [-1, 1].some((b) => Math.abs(height(x + (a * w) / 2, z + (b * d) / 2) - height(x, z)) > 1),
+          )
+        )
+          continue
+      }
+      buildings.push({ x, z, w, d, h })
+    }
+  }
+  return buildings
+}
+function createTerrain({ id, name, subtitle, sites, fork, features }) {
+  const route = sites.map(([x, z, label]) => ({ x, z, label }))
+  const roads = [{ x: 0, z: 649 }, ...route]
+  const roadX = (z) => interpolate(z, roads, 42, 42)
+  const start = route[0].z - 24,
+    end = route[1].z + 34
+  const branch = {
+    name: fork[0],
+    start,
+    end,
+    xAt(z) {
+      const t = (start - z) / (start - end)
+      return roadX(z) + (t <= 0 || t >= 1 ? 0 : fork[1] * Math.sin(Math.PI * t) ** 2)
+    },
+  }
+  const landmarks = features.map(([kind, label, w, d], i) => {
+    const z = i ? route[2].z + 9 : 573
+    return { kind, label, w, d, z, x: i ? route[2].x + 55 : roadX(z) + 48 }
+  })
+  if (id === 'cimes') landmarks.push({ kind: 'pylon', label: 'Station haute', x: 306, z: 534, w: 9, d: 9 })
+  const mid = (branch.start + branch.end) / 2
+  // Relevés personnels du terrain d'essai, deux monuments et la voie bis.
+  const survey = [
+    landmarks[0],
+    { kind: 'fork', x: branch.xAt(mid), z: mid, label: branch.name },
+    landmarks[1],
+  ]
+  const height = sculpt(id, route, roadX, branch)
+  const buildings = settlements(id, route, roadX, branch, height)
+  const targets = [
+    [1, -30, 110],
+    [1, 33, 146],
+    [2, -38, 125],
+    [2, 20, 95],
+    [2, 58, 155],
+  ].map(([stage, dx, dz]) => ({ stage, x: route[stage].x + dx, z: route[stage].z - dz }))
+  const obstacles = [
+    ...buildings,
+    ...landmarks,
+    { x: route[0].x - 18, z: route[0].z - 13, w: 4.3, d: 4.3 },
+    { x: route[2].x - 9.6, z: route[2].z + 1, w: 2.7, d: 6.5 },
+    { x: route[2].x + 10.1, z: route[2].z + 16, w: 2.7, d: 6.5 },
+    { x: route[3].x + 14.5, z: route[3].z + 12, w: 2.7, d: 6.5 },
+    ...[0, 1, 2].map((n) => ({ x: route[3].x - 17 - n * 11, z: route[3].z - 6, w: 8, d: 13 })),
+  ]
+  // Filtre spatial par bandes de 50 m pour la marche, les chenilles et
+  // les projectiles. Une grande empreinte conserve la recherche exhaustive.
+  const bands = Array.from({ length: 40 }, (_, i) =>
+    obstacles.filter((o) => Math.abs(o.z - (i * 50 - 975)) <= o.d / 2 + 30),
+  )
+  const waterLevel = id === 'delta' ? -2 : null
+  const water = (x, z) => waterLevel !== null && height(x, z) < waterLevel
+  function blocked(x, z, radius = 2) {
+    if (Math.max(Math.abs(x), Math.abs(z)) + radius > 998) return true
+    if (
+      z > 805 - radius &&
+      z < 834 + radius &&
+      (Math.abs(Math.abs(x) - 10) < radius + 0.2 || (Math.abs(x) < 10 && z > 834 - radius))
+    )
+      return true
+    if (
+      waterLevel !== null &&
+      (water(x, z) ||
+        (radius > 0 &&
+          (water(x + radius, z) || water(x - radius, z) || water(x, z + radius) || water(x, z - radius))))
+    )
+      return true
+    const nearby = radius <= 5 ? bands[Math.floor((z + 1000) / 50)] : obstacles
+    return nearby.some((b) => Math.abs(x - b.x) < b.w / 2 + radius && Math.abs(z - b.z) < b.d / 2 + radius)
+  }
+  function onRoad(x, z) {
+    return (
+      Math.abs(x - roadX(z)) < 6.5 ||
+      (z < start && z > end && Math.abs(x - branch.xAt(z)) < 6.5) ||
+      (Math.abs(x) < 20 && z > 780 && z < 842)
+    )
+  }
+  return {
+    id,
+    name,
+    subtitle,
+    garage,
+    trainingGoal,
+    trainingTargets,
+    route,
+    targets,
+    roadX,
+    branch,
+    onRoad,
+    height,
+    buildings,
+    landmarks,
+    survey,
+    blocked,
+    water,
+    waterLevel,
   }
 }
-// Emprise au sol des éléments fixes qui bordent les haltes.
-const obstacles = [
-  ...buildings,
-  { x: route[0].x - 18, z: route[0].z - 13, w: 4.3, d: 4.3 },
-  { x: route[2].x - 9.6, z: route[2].z + 1, w: 2.7, d: 6.5 },
-  { x: route[2].x + 10.1, z: route[2].z + 16, w: 2.7, d: 6.5 },
-  { x: route[3].x + 14.5, z: route[3].z + 12, w: 2.7, d: 6.5 },
-  ...[0, 1, 2].map((n) => ({ x: route[3].x - 17 - n * 11, z: route[3].z - 6, w: 8, d: 13 })),
-]
-export function blocked(x, z, radius = 2) {
-  if (Math.max(Math.abs(x), Math.abs(z)) + radius > 998) return true
-  if (
-    z > 805 - radius &&
-    z < 834 + radius &&
-    (Math.abs(Math.abs(x) - 10) < radius + 0.2 || (Math.abs(x) < 10 && z > 834 - radius))
-  )
-    return true
-  return obstacles.some((b) => Math.abs(x - b.x) < b.w / 2 + radius && Math.abs(z - b.z) < b.d / 2 + radius)
+const terrains = new Map(regions.map((region) => [region.id, createTerrain(region)]))
+export const isMapId = (id) => terrains.has(id)
+export function terrainFor(mapId = 'orne') {
+  if (!isMapId(mapId)) throw new RangeError('Carte invalide')
+  return terrains.get(mapId)
 }
+
+// Compatibilité avec les parties et les outils du Val d'Orne.
+export { garage, trainingGoal, trainingTargets }
+export const { route, targets, roadX, height, onRoad, blocked, buildings } = terrainFor()

@@ -113,7 +113,7 @@ function hazardTape() {
   })
 }
 
-export function hangar(scene, kit) {
+export function hangar(scene, kit, terrain) {
   const { box, wall, drum, light, plaque, textures } = kit
   const rand = rng(5999)
   const steel = 0x455353,
@@ -123,7 +123,7 @@ export function hangar(scene, kit) {
     number = bayNumber()
   const z0 = 819.5
   slab(plaque(0, 0.019, z0, 20, 29, floor(), 0, -Math.PI / 2, 0), textures)
-  const updateWorkshop = workshop(scene, kit, tape)
+  const updateWorkshop = workshop(scene, kit, tape, terrain)
   wall(0, 3.8, 834, 20.4, 7.6, 0.24, concrete)
   wall(0, 1.3, 833.86, 20, 2.6, 0.06, paint)
   box(0, 2.63, 833.83, 20, 0.14, 0.08, 0xe6b048)
@@ -139,6 +139,7 @@ export function hangar(scene, kit) {
     box(x, 6.54, z0, 0.48, 0.12, 29, steel)
     box(x, 4.86, z0, 0.48, 0.12, 29, steel)
     box(x * 0.5, 8.57, z0, 10.92, 0.17, 30, 0x535e5b, 0, 0, -s * 0.2)
+    if (terrain.id === 'cimes') wall(x * 0.5, 8.74, z0, 10.94, 0.19, 30.07, 0xf2f7ff, 0, 0, -s * 0.2)
     box(x - s * 0.27, 4.23, z0, 0.13, 0.09, 29, 0x913e28)
     box(x - s * 0.27, 4.4, z0, 0.13, 0.13, 29, steel)
     for (let i = 0; i <= 31; i++) {
@@ -225,7 +226,16 @@ export function hangar(scene, kit) {
   plaque(0, 5.71, 824.73, 3.12, 0.52, sign('C H A R G E   8 T', { border: false }), Math.PI)
   plaque(0, 6.76, 833.68, 6.94, 1.31, sign('ATELIER  •  04'), Math.PI)
   plaque(0, 7.4, 804.81, 6.3, 1.41, sign('HANGAR     04'), Math.PI)
-  plaque(0, 7.4, 805.19, 6.3, 1.41, sign('VERS LA PISTE   ↑'))
+  plaque(
+    0,
+    7.4,
+    805.19,
+    6.3,
+    1.41,
+    sign(terrain.name.toUpperCase() + '   ↑', {
+      bg: terrain.id === 'delta' ? '#305863' : terrain.id === 'cimes' ? '#77382a' : '#314534',
+    }),
+  )
   for (const z of [812.5, 826]) {
     const lamp = new THREE.PointLight(0xffebbd, 56, 14, 1.65)
     lamp.position.set(z > 820 ? -3.7 : 3.7, 6.27, z)

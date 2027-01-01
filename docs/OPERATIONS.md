@@ -1,8 +1,10 @@
-# Opérations du Val d’Orne
+# Opérations de l’académie
 
-Les trois missions se déroulent sur les 4 km² de l’académie, à bord de deux variantes fictives du Bélier. Chaque poste libre passe à l’IA. Le chef donne le départ avec **O** si le conducteur est automatisé. Le conducteur humain démarre avec **F**. À chaque halte, immobilisez le char à moins de 30 m du fanion. **M** ouvre la carte et le journal radio.
+Les trois missions se déroulent au choix dans le Val d’Orne, les Cimes de Sagne ou le Delta des Forges, à bord de deux variantes fictives du Bélier. Chaque poste libre passe à l’IA. Le chef donne le départ avec **O** si le conducteur est automatisé. Le conducteur humain démarre avec **F**. À chaque halte, immobilisez le char à moins de 30 m du fanion. **M** ouvre la carte et le journal radio.
 
 Au poste de chef, **L** bascule entre allure normale et réduite pour le conducteur IA. **X** suspend ou autorise le tir du tireur IA en conservant le suivi du disque. Consultez le [guide des équipiers IA](CREW_AI.md) pour essayer ces consignes et comprendre les relèves.
+
+Les noms du tableau correspondent au Val d’Orne. Les [autres secteurs](SECTEURS.md) conservent les mêmes règles et changent la géométrie des parcours. La touche **B**, la croix directionnelle bas ou le bouton de la carte changent la consigne de route pour la prochaine bifurcation. Cette commande revient au chef de char. Un autre joueur peut l’utiliser en l’absence de chef humain. Le conducteur humain reste libre de choisir la voie au volant.
 
 | Opération | Limite | Parcours et décisions |
 | --- | --- | --- |
@@ -23,22 +25,22 @@ Le hors-piste accélère l’usure des chenilles, surtout sous la pluie. Les cho
 
 ## Scénarios et réseau
 
-`src/missions.js` expose `OPERATIONS`, `getRoute(operation, custom)` et `validateCustom(custom)`. L’éditeur utilise une liste ordonnée d’un à quatre sites distincts, du Belvédère (0) au poste de secours (3). Les quatre exercices sont `fixed`, `moving`, `recon` et `defense`. Choisissez 2 à 4 disques par site et un délai de 8, 12, 18 ou 25 minutes. Le retour et la panne moteur à mi-parcours sont indépendants.
+`src/missions.js` expose `OPERATIONS`, `getRoute(operation, custom, mapId)` et `validateCustom(custom, mapId)`. L’éditeur utilise une liste ordonnée d’un à quatre sites distincts, d’indice 0 à 3 du sud au nord. Les quatre exercices sont `fixed`, `moving`, `recon` et `defense`. Choisissez 2 à 4 disques par site et un délai de 8, 12, 18 ou 25 minutes. Sur les trajets de plus de 5 280 m avec un délai de huit minutes, le briefing indique un ajustement automatique à neuf ou dix minutes. Le retour et la panne moteur à mi-parcours sont indépendants.
 
 ```js
 import { createSim, step } from './src/sim.js'
 const custom = { sites: [2, 0, 3, 1], task: 'defense', count: 4, minutes: 12, incident: true, returnHome: true }
-const s = createSim('mission', 'rain', { operation: 'custom', livery: 'sable', custom })
+const s = createSim('mission', 'rain', { operation: 'custom', mapId: 'delta', branch: true, custom })
 step(s, { driver: { actions: ['engine'], drive: 1 } }, 1 / 60)
 ```
 
-Sur WebSocket `/crew`, un message `join` avec `role` et sans code crée une salle. La réponse `joined` contient son code à cinq caractères. Les arrivants fournissent ce code et un poste libre. Le serveur fixe les règles, filtre les commandes et garde la radio privée par équipage. Une salle vide se met en pause quinze minutes au maximum. Un redémarrage efface les salles.
+Sur WebSocket `/crew`, un message `join` avec `role` et sans code crée une salle. La réponse `joined` contient son code à cinq caractères. Les arrivants fournissent ce code et un poste libre. L’hôte transmet `mapId` et `branch`. La réponse indique le secteur de la salle. Le serveur fixe les règles, filtre les commandes et garde la radio privée par équipage. Une salle vide se met en pause quinze minutes au maximum. Un redémarrage efface les salles.
 
 **Duel chronométré.** L’hôte demande `duel: true` et rejoint A. Un adversaire rejoint avec `team: 'B'`. Les deux équipages parcourent des copies identiques du terrain. Dès qu’un joueur par camp est présent, le décompte de cinq secondes commence. Le premier à terminer gagne. Deux arrivées simultanées ou deux échecs donnent une égalité. Si un seul camp se vide, l’IA prend le relais pendant trente secondes avant le forfait.
 
 ## Vérification
 
-- **Parcours et éditeur.** `node scripts/check-crew.mjs` a validé les trois opérations et 256 parcours sur chaque variante, sous la pluie et avec les réparations effectuées par les équipiers IA. Le [relevé de simulation](CREW_AI.md#vérification) détaille les durées.
-- **Réplication.** Le serveur simule à 60 Hz et transmet à 20 Hz. Avec `delta: true`, `decodeSnapshot(previous, packet)` applique les messages `patch` entre les états complets. Sur Écho jouée par l’IA, les 6 174 états décodés étaient identiques aux originaux. Les données JSON représentaient 3,28 Mo contre 22,98 Mo en état complet, soit 86 % de moins hors transport.
+- **Parcours et éditeur.** `node scripts/check-crew.mjs` a validé les trois opérations et 256 parcours sur chaque variante, sous la pluie et avec les réparations effectuées par les équipiers IA. L’option `--branch` vérifie les routes secondaires. Le [relevé de simulation](SECTEURS.md) détaille les durées.
+- **Réplication.** Le serveur simule à 60 Hz et transmet à 20 Hz. Avec `delta: true`, `decodeSnapshot(previous, packet)` applique les messages `patch` entre les états complets. Sur Écho jouée par l’IA, les 6 151 états décodés étaient identiques aux originaux. Les données JSON représentaient 3,27 Mo contre 23,17 Mo en état complet, soit 86 % de moins hors transport.
 - **Duel local à huit clients.** `node --test tests/duel-network.test.js` a validé un duel complet entre deux équipages de quatre clients WebSocket simultanés. Au Belvédère, A a validé 2 disques sur 2 en 29,23 s de simulation, B aucun. Le serveur a refusé un poste déjà occupé. Après le premier tir, l’IA a repris le chargement HE pendant la déconnexion du chargeur A. Celui-ci a rejoint sa place avant le dernier tir. Les huit clients ont reçu le même verdict et le même temps final.
 - **Portée.** Ce test utilise des commandes scriptées sur une machine locale. La latence Internet, la charge de plusieurs salles et les performances de huit navigateurs avec rendu 3D restent à mesurer.

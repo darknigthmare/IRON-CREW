@@ -1,5 +1,7 @@
 import * as THREE from 'three'
-import { height, roadX, route, trainingGoal } from './terrain.js'
+import { terrainFor } from './terrain.js'
+import { approachNotice, azimuth, bends, forkNotices, nearBranch } from './world-placement.js'
+import { landmarks } from './world-landmarks.js'
 import { landscape } from './world-land.js'
 import { paint, sign, grain } from './world-art.js'
 import { props, hamlets } from './world-props.js'
@@ -12,7 +14,7 @@ import { transport } from './world-logistics.js'
 import { tracks } from './world-traces.js'
 import { contactPatch, sunProjection } from './world-shadow.js'
 
-function range(scene) {
+function range(scene, { route, trainingGoal }) {
   const stand = new THREE.MeshLambertMaterial({ color: 0x443d32 })
   const map = paint(256, 256, (c, w, h) => {
     for (const [r, color] of [
@@ -73,16 +75,119 @@ function range(scene) {
   }
 }
 
-function routeMarkers(scene, { box, light, plaque }) {
-  // Reflectors and drainage edge stakes.
-  for (let z = -963; z < 940; z += 26) {
-    if (z > 788) continue
+function routeMarkers(scene, { box, light, plaque }, terrain) {
+  const { height, roadX, route, trainingGoal } = terrain
+  const alpine = terrain.id === 'cimes'
+  const color = alpine ? '#963820' : terrain.id === 'delta' ? '#125261' : '#26372e'
+  const { branch } = terrain
+  const alternate = { roadX: branch.xAt }
+  const forks = forkNotices(terrain)
+  for (const { x: forkX, y: forkY, z: approach, yaw: sway, split } of forks) {
+    const fork = paint(768, 320, (c, w, h) => {
+      c.fillStyle = color
+      c.fillRect(0, 0, w, h)
+      c.fillStyle = '#ffefc6'
+      c.fillRect(0, 0, w, 104)
+      c.fillStyle = color
+      c.font = 'bold 54px sans-serif'
+      c.fillText('PISTE PRINCIPALE', 200, 72, 540)
+      c.fillStyle = '#ffefc6'
+      c.fillText(branch.name.toUpperCase(), 200, 194, 540)
+      c.font = 'bold 42px sans-serif'
+      c.fillStyle = '#ffce62'
+      c.fillText('ITINÉRAIRE BIS', 200, 268)
+      c.translate(104, 0)
+      c.scale(split, 1)
+      c.strokeStyle = color
+      c.lineWidth = 15
+      c.beginPath()
+      c.moveTo(-26, 103)
+      c.lineTo(-26, 21)
+      c.moveTo(-60, 56)
+      c.lineTo(-26, 21)
+      c.lineTo(9, 56)
+      c.stroke()
+      c.strokeStyle = '#ffefc6'
+      c.beginPath()
+      c.moveTo(-26, 290)
+      c.lineTo(-26, 103)
+      c.moveTo(-26, 240)
+      c.lineTo(58, 165)
+      c.lineTo(58, 220)
+      c.moveTo(58, 165)
+      c.lineTo(0, 165)
+      c.stroke()
+      grain(c, w, h, 34)
+    })
+    for (const s of [-1, 1])
+      box(
+        forkX + s * 1.94 * Math.cos(sway),
+        forkY + 1.6,
+        approach - s * 1.94 * Math.sin(sway),
+        0.15,
+        3.8,
+        0.15,
+        0x535147,
+      )
+    box(forkX, forkY + 3.03, approach, 6.12, 2.54, 0.18, 0x434342, 0, sway)
+    plaque(forkX + 0.1 * Math.sin(sway), forkY + 3.03, approach + 0.1 * Math.cos(sway), 6, 2.5, fork, sway)
+  }
+  for (let z = branch.end + 12; z < branch.start; z += 23) {
+    for (const dir of [-1, 1]) {
+      const x = branch.xAt(z) + dir * 6.77
+      if (Math.abs(x - roadX(z)) < 8.5) continue
+      const y = height(x, z),
+        angle = azimuth(alternate, z)
+      box(x, y + 0.58, z, 0.16, 1.37, 0.16, 0x4d5650, 0, angle)
+      light(x, y + 1.11, z, 0.17, 0.23, 0.17, 0x6ad0ff, 0, angle)
+    }
+  }
+  // Les perches hautes restent lisibles au-dessus des congères.
+  for (let z = -963; z < 788; z += 26) {
+    const yaw = azimuth(terrain, z)
     for (const side of [-1, 1]) {
-      const x = roadX(z) + side * 6.66
+      const x = roadX(z) + side * 6.77
+      if (nearBranch(terrain, x, z)) continue
       const y = height(x, z)
-      box(x, y + 0.48, z, 0.18, 1.08, 0.16, 0xdedbc8)
-      box(x, y + 0.86, z, 0.19, 0.16, 0.17, 0x29302a)
-      light(x, y + 0.86, z, 0.12, 0.08, 0.2, 0xf5bd49)
+      const h = alpine ? 1.88 : 1
+      box(x, y + h * 0.46, z, 0.15, h * 1.12, 0.15, 0xdedbc8, 0, yaw)
+      box(x, y + h - 0.16, z, 0.16, 0.21, 0.16, alpine ? 0xae361b : 0x29302a, 0, yaw)
+      if (alpine) box(x, y + 0.91, z, 0.16, 0.41, 0.16, 0xae361b, 0, yaw)
+      light(x, y + h - 0.16, z, 0.115, 0.085, 0.17, 0xffc149, 0, yaw)
+    }
+  }
+  const chevrons = [-1, 1].map((side) =>
+    paint(256, 128, (c) => {
+      c.fillStyle = '#ffdc7f'
+      c.fillRect(0, 0, 256, 128)
+      c.translate(128, 64)
+      c.scale(side, 1)
+      c.strokeStyle = '#191d1b'
+      c.lineWidth = 28
+      for (const base of [-83, -9, 65]) {
+        c.beginPath()
+        c.moveTo(base - 23, -65)
+        c.lineTo(base + 16, 0)
+        c.lineTo(base - 23, 65)
+        c.stroke()
+      }
+    }),
+  )
+  for (const { x, z, yaw, direction } of bends(terrain, forks)) {
+    const y = height(x, z)
+    box(x, y + 0.89, z, 0.14, 2, 0.14, 0x535244, 0, yaw)
+    box(x, y + 1.66, z, 1.98, 0.96, 0.08, 0x373d31, 0, yaw)
+    for (const side of [-1, 1]) {
+      const map = chevrons[side * direction > 0 ? 1 : 0]
+      plaque(
+        x + 0.048 * side * Math.sin(yaw),
+        y + 1.66,
+        z + 0.048 * side * Math.cos(yaw),
+        1.92,
+        0.91,
+        map,
+        yaw + (side < 0 ? Math.PI : 0),
+      )
     }
   }
   // Pole line and spans stay outside the firing lanes.
@@ -91,7 +196,11 @@ function routeMarkers(scene, { box, light, plaque }) {
   for (let z = -932; z < 810; z += 42) {
     const x = roadX(z) - 12.3,
       y = height(x, z)
-    if ([...route, trainingGoal].some((p) => z > p.z - 180 && z < p.z + 40)) {
+    if (
+      nearBranch(terrain, x, z, 10) ||
+      terrain.blocked(x, z, 0.55) ||
+      [...route, trainingGoal].some((p) => z > p.z - 180 && z < p.z + 40)
+    ) {
       previous = null
       continue
     }
@@ -163,9 +272,9 @@ function routeMarkers(scene, { box, light, plaque }) {
   flag(10, 792, true)
   const stop = sign('HALTE', { bg: '#b12e14', fg: '#ffefca', font: 98 })
   for (const [index, p] of [...route, trainingGoal].entries()) {
-    const training = index === 4
-    const panel = sign(p.label.toUpperCase(), { bg: '#26372e', fg: '#fff4c8' })
-    const x = p.x + 8.7,
+    const training = index === route.length
+    const panel = sign(p.label.toUpperCase(), { bg: color, fg: '#fff4c8' })
+    const x = p.x + 9.24,
       z = p.z
     const y = height(x, z)
     for (const side of [-1, 1]) box(x + side * 1.7, y + 1.53, z, 0.13, 3.4, 0.14, 0x494943)
@@ -178,12 +287,13 @@ function routeMarkers(scene, { box, light, plaque }) {
       haltSigns.push(halt)
     }
     flag(x + 2.67, z)
-    if (!training) {
-      const zz = z + 58,
-        xx = roadX(zz) + 8.7,
-        yy = height(xx, zz)
+    const label = training ? 'RETOUR À LA BASE' : p.label.toUpperCase()
+    const notice = sign(label + '   •   60 m', { bg: color })
+    for (const step of training ? [-1] : [1, -1]) {
+      const { x: xx, y: yy, z: zz, yaw } = approachNotice(terrain, p, step)
       box(xx, yy + 1.15, zz, 0.19, 2.4, 0.18, 0x4c4940)
-      plaque(xx, yy + 2.37, zz + 0.1, 4.7, 1.05, sign(p.label.toUpperCase() + '   •   60 m'))
+      box(xx, yy + 2.37, zz, 4.76, 1.14, 0.12, 0x424e41, 0, yaw)
+      plaque(xx + 0.069 * Math.sin(yaw), yy + 2.37, zz + 0.069 * Math.cos(yaw), 4.7, 1.05, notice, yaw)
     }
   }
   return (s, indoors) => {
@@ -200,7 +310,8 @@ function routeMarkers(scene, { box, light, plaque }) {
   }
 }
 
-function stations(scene, kit) {
+function stations(scene, kit, terrain) {
+  const { height, route } = terrain
   const { box, detail, light, plaque, cover, pane } = kit
   const military = 0x5c6545,
     dark = 0x32362d
@@ -242,10 +353,10 @@ function stations(scene, kit) {
   for (const s of [-1, 1]) box(x + s * 0.43, y + 3.55, z + 2.42, 0.09, 7.31, 0.14, 0x6d5542)
 
   const convoy = route[2]
-  transport(scene, kit, convoy.x - 9.6, convoy.z + 1)
-  transport(scene, kit, convoy.x + 10.1, convoy.z + 16)
+  transport(scene, kit, convoy.x - 9.6, convoy.z + 1, terrain)
+  transport(scene, kit, convoy.x + 10.1, convoy.z + 16, terrain)
   const evac = route[3]
-  transport(scene, kit, evac.x + 14.5, evac.z + 12)
+  transport(scene, kit, evac.x + 14.5, evac.z + 12, terrain)
   for (let k = 0; k < 3; k++) {
     const x = evac.x - 17 - k * 11,
       z = evac.z - 6,
@@ -324,23 +435,26 @@ function stations(scene, kit) {
   }
 }
 
-export function createWorld(scene, { low = false } = {}) {
-  const maps = surfaces(low)
-  const grove = vegetation(scene, low)
-  const updateSky = landscape(scene, low, maps, grove.ao)
+export function createWorld(scene, { low = false, mapId = 'orne' } = {}) {
+  const terrain = terrainFor(mapId)
+  const maps = surfaces(low, terrain)
+  const grove = vegetation(scene, low, terrain)
+  const updateSky = landscape(scene, low, maps, grove.ao, terrain)
   const kit = props(scene, low, maps)
-  const updateHangar = hangar(scene, kit)
+  const updateHangar = hangar(scene, kit, terrain)
   kit.bake(true)
-  hamlets(kit)
-  const updateFlags = routeMarkers(scene, kit)
-  const updateStations = stations(scene, kit)
+  hamlets(kit, terrain)
+  const updateFlags = routeMarkers(scene, kit, terrain)
+  const updateStations = stations(scene, kit, terrain)
   kit.bake()
-  const updateTargets = range(scene)
-  const printTracks = tracks(scene, low)
-  const fallbackSun = low ? sunProjection(scene) : null
-  const shadow = contactPatch(scene, 5.3, 9.3, 0.91)
-  const updateCrew = irisCrew(scene)
-  const updateWeather = weather(scene, low)
+  const updateLandmarks = landmarks(scene, kit, terrain)
+  kit.bake(false, low ? 540 : 780)
+  const updateTargets = range(scene, terrain)
+  const printTracks = tracks(scene, low, terrain)
+  const fallbackSun = low ? sunProjection(scene, terrain) : null
+  const shadow = contactPatch(scene, 5.3, 9.3, 0.91, terrain)
+  const updateCrew = irisCrew(scene, terrain)
+  const updateWeather = weather(scene, low, terrain)
   // Cull the landscape when the floor and walls fully mask the doorway.
   // High windows are frosted. They still pass sunlight and show the sky.
   const gate = new THREE.Box3(new THREE.Vector3(-10.2, -0.1, 804.81), new THREE.Vector3(10.2, 9.58, 805.2))
@@ -348,23 +462,23 @@ export function createWorld(scene, { low = false } = {}) {
   const vp = new THREE.Matrix4()
   function sheltered(camera) {
     const { x, y, z } = camera.position
-    if (Math.abs(x) > 9.7 || y > 4.5 || z < 805.22 || z > 833.65) return false
     camera.updateMatrixWorld()
     vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     view.setFromProjectionMatrix(vp)
-    return !view.intersectsBox(gate)
+    return Math.abs(x) <= 9.7 && y <= 4.5 && z >= 805.22 && z <= 833.65 && !view.intersectsBox(gate)
   }
   return {
     update(s, camera, dt) {
       const indoors = sheltered(camera)
-      kit.cull(camera, indoors)
-      updateSky(camera, dt, s.weather, indoors)
+      kit.cull(camera, indoors, view)
+      updateSky(camera, dt, s.weather, indoors, s)
       updateWeather(s)
       updateHangar(camera, dt, s)
       grove.update(camera, dt, indoors)
       updateTargets(s, dt, indoors)
       updateFlags(s, indoors)
       updateStations(s)
+      updateLandmarks(s, camera, indoors)
       updateCrew(s)
       printTracks(s)
       shadow(s.x, s.z, s.yaw)

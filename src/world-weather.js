@@ -3,14 +3,16 @@ import { rng, paint } from './world-art.js'
 
 // A field of periodic streaks, anchored in world space while the vehicle moves.
 // Occlusion of both the shelter and the hull is tested in the vertex shader.
-function shower(scene, low) {
+function shower(scene, low, snow) {
   const rand = rng(75755)
-  const count = low ? 1700 : 4900
-  const drops = new Float32Array(count * 6)
-  for (let i = 0; i < drops.length; i += 6) {
-    drops[i] = drops[i + 3] = rand()
-    drops[i + 1] = drops[i + 4] = rand()
-    drops[i + 2] = drops[i + 5] = rand()
+  const count = snow ? (low ? 1350 : 3400) : low ? 1700 : 4900
+  const stride = snow ? 3 : 6
+  const drops = new Float32Array(count * stride)
+  for (let i = 0; i < drops.length; i += stride) {
+    for (let j = 0; j < 3; j++) {
+      drops[i + j] = rand()
+      if (!snow) drops[i + 3 + j] = drops[i + j]
+    }
   }
   const geo = new THREE.BufferGeometry()
   geo.setAttribute('position', new THREE.BufferAttribute(drops, 3))
@@ -21,6 +23,7 @@ function shower(scene, low) {
   }
   const mat = new THREE.ShaderMaterial({
     uniforms,
+    defines: { SNOW: Number(snow) },
     transparent: true,
     depthWrite: false,
     vertexShader: `
@@ -30,28 +33,45 @@ function shower(scene, low) {
       varying float strength;
       void main(){
         vec3 span = vec3(32.,12.,32.);
-        vec3 v = vec3(1.7,-9.-position.z*5.,.66);
+        #if SNOW
+          vec3 v = vec3(.83,-1.26-position.z*.94,.32);
+        #else
+          vec3 v = vec3(1.7,-9.-position.z*5.,.66);
+        #endif
         vec3 p = mod(position*span + v*uTime - cameraPosition,span)-span*.5+cameraPosition;
+        #if SNOW
+          float phase = uTime*1.52+position.x*38.;
+          p.xz+=vec2(.48*sin(phase),.38*cos(phase*.64));
+        #endif
         vec3 q = p-uTank;
         vec2 local = vec2(dot(q.xz,uHeading),dot(q.xz,vec2(-uHeading.y,uHeading.x)));
         bool dry = (abs(p.x)<10.3 && p.z>804.7 && p.z<834.3 && p.y<9.7)
           || (abs(local.x)<2.1 && abs(local.y)<3.8 && q.y<3.75);
         float d = distance(p,cameraPosition);
+        #if SNOW
+          gl_PointSize=clamp((11.+11.*position.z)/max(.4,d),1.,7.);
+          strength=dry?0.:smoothstep(.7,1.9,d)*(1.-smoothstep(9.,16.,d))*.82;
+        #else
         float endPoint = mod(float(gl_VertexID),2.);
         strength = dry ? 0. : smoothstep(.7,1.9,d)*(1.-smoothstep(10.,16.,d))*(.04+endPoint*.48);
         p += endPoint*v*.026;
+        #endif
         gl_Position = projectionMatrix*viewMatrix*vec4(p,1.);
       }
     `,
     fragmentShader: `
       varying float strength;
       void main(){
-        gl_FragColor = vec4(.66,.79,.92,strength);
+        #if SNOW
+          gl_FragColor=vec4(.86,.95,1.,strength*(1.-smoothstep(.14,.5,length(gl_PointCoord-.5))));
+        #else
+          gl_FragColor = vec4(.66,.79,.92,strength);
+        #endif
         #include <colorspace_fragment>
       }
     `,
   })
-  const stream = new THREE.LineSegments(geo, mat)
+  const stream = snow ? new THREE.Points(geo, mat) : new THREE.LineSegments(geo, mat)
   stream.frustumCulled = false
   scene.add(stream)
   return (s, active) => {
@@ -90,7 +110,7 @@ function headlights(scene) {
   }
 }
 
-export function weather(scene, low) {
+export function weather(scene, low, region) {
   let rain,
     lights,
     previous = 'clear'
@@ -107,7 +127,7 @@ export function weather(scene, low) {
   return (s) => {
     const current = s.weather || 'clear'
     if (previous !== current) {
-      if (current === 'rain') rain ??= shower(scene, low)
+      if (current === 'rain') rain ??= shower(scene, low, region.id === 'cimes')
       if (current === 'dusk') lights ??= headlights(scene)
       for (const [material, color] of vegetation) {
         material.color.copy(color).multiplyScalar(current === 'dusk' ? 0.16 : current === 'rain' ? 0.56 : 1)

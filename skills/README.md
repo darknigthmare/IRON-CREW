@@ -13,3 +13,10 @@ La liste est une spécification de dépendances potentielles, non une preuve d'i
 - [Techniques des autres projets](../docs/TECHNIQUES_RENDU.md) avec sources publiques épinglées et périmètre des adaptations.
 
 Ces guides n’ajoutent aucune dépendance au jeu. Les tests de maillage, de pose et de réplication sont locaux. Les scripts de l’atelier sont documentés dans [Équipage](../docs/EQUIPAGE.md).
+
+## Révisions consultées pour les cartes 0.6
+
+- [Level Design Master](https://github.com/darknigthmare/Skills-LevelDesignMaster/tree/027a64122f07f68fec7fc7a672990c8b4e0202de/.agents/skills/level-design-master) pour les distances, le freinage, les embranchements, les repères et le contrôle des variantes.
+- [NextGen Contextual Tech](https://github.com/darknigthmare/Skills-NextGenContextualTech/tree/a3d02bd331637ce381d37bbee59404560ca46e3a/nextgen-contextual-tech) pour les profils Web, mobile, multijoueur, monde ouvert et vue subjective. Le [bilan](../docs/SECTEURS.md) précise les techniques retenues, les vérifications et leurs limites.
+
+Les références sont des outils de production. Le jeu reste autonome et ne contacte aucun dépôt de skill.

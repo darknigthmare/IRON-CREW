@@ -1,3 +1,4 @@
+import { MAPS, isMapId } from './terrain.js'
 import { OPERATIONS, CUSTOM, validateCustom } from './missions.js'
 import { ROLES, createSim } from './sim.js'
 
@@ -9,6 +10,8 @@ export const freshLog = () => ({
   best: 0,
   distance: 0,
   tours: {},
+  sectors: {},
+  surveys: {},
   seats: {},
   history: [],
   badges: [],
@@ -21,9 +24,19 @@ export const badges = {
   sansFaute: ['Tir de précision', 'Réussir une opération sans manquer un seul disque.'],
   sauveteur: ['Secouriste', 'Évacuer l’équipage d’Iris.'],
   depannage: ['Mécanicien', 'Terminer une opération après une réparation.'],
-  pluie: ['Sous l’orage', 'Terminer une opération sous la pluie.'],
+  pluie: ['Intempéries', 'Terminer une opération sous la pluie ou la neige.'],
+  eclaireur: ['Éclaireur', 'Consigner les neuf relevés du terrain d’essai.'],
+  explorateur: ['Tout-terrain', 'Réussir une opération de campagne sur chacune des trois cartes.'],
+  atlas: ['Cartographe', 'Réussir les trois opérations de campagne sur chaque carte.'],
   polyvalent: ['Polyvalent', 'Se qualifier aux quatre postes.'],
   collectif: ['Esprit de corps', 'Réussir avec au moins un coéquipier en réseau.'],
+}
+// Tous les temps enregistrés avant la 0.6 proviennent du Val d'Orne.
+export function sectorLog(log, mapId) {
+  return {
+    tours:
+      log.sectors?.[mapId] ?? (mapId === 'orne' && !Object.keys(log.sectors || {}).length ? log.tours : {}),
+  }
 }
 export function record(log, run) {
   const { s, duty, runId, cooperated } = run
@@ -31,9 +44,11 @@ export function record(log, run) {
   const won = s.phase === 'won'
   const role = ROLES.reduce((a, b) => ((duty[b] || 0) > (duty[a] || 0) ? b : a), run.role)
   const id = s.operation || 'iris'
+  const mapId = s.mapId ?? 'orne'
   log.history.unshift({
     id: runId,
     op: id,
+    mapId,
     role,
     won,
     weather: s.weather,
@@ -45,6 +60,12 @@ export function record(log, run) {
   log.history.length = Math.min(24, log.history.length)
   log.distance += s.distance
   if (!won || id === 'custom' || s.duel) return []
+  log.sectors ??= {}
+  if (!Object.keys(log.sectors).length) log.sectors.orne = structuredClone(log.tours)
+  const sector = (log.sectors[mapId] ??= {})
+  const local = (sector[id] ??= { best: s.time, wins: 0 })
+  local.best = Math.min(local.best, s.time)
+  local.wins++
   log.wins++
   if (id === 'iris') log.best = Math.min(log.best || Infinity, s.time)
   const tour = (log.tours[id] ||= { best: s.time, wins: 0 })
@@ -58,6 +79,8 @@ export function record(log, run) {
     pluie: s.weather === 'rain',
     polyvalent: ROLES.every((r) => log.seats[r]),
     collectif: cooperated,
+    explorateur: MAPS.every(({ id }) => completed(sectorLog(log, id)) > 0),
+    atlas: MAPS.every(({ id }) => completed(sectorLog(log, id)) === OPERATIONS.length),
   }
   const earned = Object.keys(awards).filter((b) => awards[b] && !log.badges.includes(b))
   log.badges.push(...earned)
@@ -69,8 +92,10 @@ export function record(log, run) {
 export function readCheckpoint(value) {
   const s = value?.s
   if (!ROLES.includes(value?.role) || s?.mode !== 'mission' || s.phase !== 'playing') return
+  if (s.mapId !== undefined && !isMapId(s.mapId)) return
+  if (['branch', 'branchActive'].some((k) => s[k] !== undefined && typeof s[k] !== 'boolean')) return
   const op = s.operation || 'iris'
-  if (operationFor(op).id !== op || (op === 'custom' && !validateCustom(s.custom))) return
+  if (operationFor(op).id !== op || (op === 'custom' && !validateCustom(s.custom, s.mapId))) return
   if (s.livery && !Object.hasOwn(liveries, s.livery)) return
   if (
     (s.vehicle && !['belier', 'belierA'].includes(s.vehicle)) ||

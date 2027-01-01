@@ -91,7 +91,7 @@ export function weathering(tank) {
   return {
     update(s) {
       origin.value = s.y
-      rain.value = s.weather === 'rain' ? 1 : 0
+      rain.value = s.weather === 'rain' && s.mapId !== 'cimes' ? 1 : 0
       exposure.value = Math.min(1, s.distance / 1200)
     },
     dispose() {

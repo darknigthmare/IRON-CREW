@@ -1,9 +1,11 @@
+import { surveyKeys } from './survey.js'
 import { $, btn, dialog, duration, roles, safe } from './ui.js'
-import { route } from './terrain.js'
+import { terrainFor, isMapId, MAPS } from './terrain.js'
+import { sectorPicker, mapPanel } from './sector.js'
 import { drawMap } from './map.js'
 import { icon } from './art.js'
-import { OPERATIONS, getRoute, CUSTOM } from './missions.js'
-import { badges, liveries, operationFor, rankOf, completed, nextMission } from './career.js'
+import { OPERATIONS, getRoute, CUSTOM, customMinutes } from './missions.js'
+import { badges, liveries, operationFor, rankOf, completed, nextMission, sectorLog } from './career.js'
 import { ROLES } from './sim.js'
 
 export const disciplines = {
@@ -42,7 +44,10 @@ export function paintPicker(value) {
     )
     .join('')}</div>`
 }
-export function customEditor(draft) {
+export function customEditor(draft, mapId = 'orne', branch = false) {
+  const { name, route } = terrainFor(mapId)
+  const path = getRoute('custom', draft, mapId)
+  const minutes = customMinutes(draft, mapId, path)
   const check = (key, name) =>
     `<label class="row">${name}<input type="checkbox" data-rule="${key}" ${draft[key] ? 'checked' : ''}><i></i></label>`
   const list = (key, name, labels) =>
@@ -52,40 +57,46 @@ export function customEditor(draft) {
     return `<button type="button" aria-pressed="${n >= 0}" data-act="stop:${index}"><b>${n >= 0 ? '0' + (n + 1) : '+'}</b> ${site.label}</button>`
   })
   dialog(
-    'Val d’Orne · Atelier',
+    name + ' · Atelier',
     'Éditeur de mission',
     `<div class="split">
  <div class="brief"><h3>Itinéraire</h3><small>Sélectionnez les haltes dans l’ordre du trajet. Touchez une halte pour la retirer.</small><div class="seats stops">${stops.join('')}</div>
  ${list('task', 'Exercice', disciplines)}${list('count', 'Disques par halte', { 2: '2', 3: '3', 4: '4' })}
  ${list('minutes', 'Durée limite', { 8: '8 min', 12: '12 min', 18: '18 min', 25: '25 min' })}
  ${check('incident', 'Simuler une panne moteur')}${check('returnHome', 'Retour à la base')}
- <p>${tasks[draft.task]}</p><small>${draft.sites.length} halte(s) · ${draft.sites.length * draft.count} disques · sauvegarde locale</small></div>
- <canvas class="map" width="510" height="640"></canvas></div>
+ <p>${tasks[draft.task]}</p><small>${draft.sites.length} halte(s) · ${draft.sites.length * draft.count} disques · sauvegarde locale</small>
+ ${minutes > draft.minutes ? `<p>Le délai passe à ${minutes} min pour couvrir la longueur du trajet.</p>` : ''}</div>
+ ${mapPanel({ mapId, branch, mode: 'mission', stops: path })}</div>
  <div class="actions wrap">${btn('back', 'Annuler', 'back', 'flat')}${btn('defaultRules', 'Réinitialiser', '', 'flat')}${btn('applyRules', 'Valider le parcours', 'check', 'primary')}</div>`,
     true,
   )
-  drawMap($('.map'), 'mission', null, getRoute('custom', draft))
+  drawMap($('.map'), 'mission', null, path, mapId, branch)
 }
-export function career(log, name, tab = 'campaign') {
-  const next = nextMission(log)
+export function career(log, name, tab = 'campaign', mapId = 'orne') {
+  const local = sectorLog(log, mapId)
+  const total = MAPS.reduce((n, m) => n + completed(sectorLog(log, m.id)), 0)
+  const next = nextMission(local)
   const options = { campaign: 'Campagne', awards: 'Distinctions', journal: 'Journal' }
   const tabs = Object.entries(options)
     .map(([k, v]) => btn('tab:' + k, v, '', tab === k ? 'on' : ''))
     .join('')
-  const campaign = `<div class="split career"><div><h3>Campagne du Val d’Orne</h3>${OPERATIONS.map(
+  const campaign = `${sectorPicker(mapId, log)}<div class="split career"><div><h3>${terrainFor(mapId).name} · Campagne</h3>${OPERATIONS.map(
     (op, i) => {
-      const rec = log.tours[op.id]
+      const rec = local.tours[op.id]
       return `<button class="operation" data-act="chapter:${op.id}"><span>0${i + 1}</span><div>${op.title}<small>${rec ? rec.wins + ' succès · record ' + duration(rec.best) : op.minutes + ' min · ' + ['Sauvetage', 'Reconnaissance', 'Défense'][i]}</small></div>${icon(rec ? 'check' : 'next')}</button>`
     },
   ).join(
     '',
   )}</div><div><h3>Qualifications</h3>${ROLES.map((r) => `<div class="row qual">${icon(r)}${roles[r][0]}<b>${log.seats[r] || '—'}</b></div>`).join('')}
+ <h3>Relevés de terrain · ${surveyKeys(log, mapId).length}/3</h3><small>${terrainFor(mapId)
+   .survey.map((p) => (surveyKeys(log, mapId).includes(p.kind) ? '✓ ' : '○ ') + p.label)
+   .join(' · ')}</small>
  <p>Le poste occupé le plus longtemps lors d’une victoire reçoit la qualification. Les exercices sur mesure figurent uniquement dans le journal.</p></div></div>`
   const journal =
     log.history
       .map(
         (h) =>
-          `<div class="row event"><span>${operationFor(h.op).title} <small>${roles[h.role]?.[0]} · ${h.hits}/${h.shots} tirs réussis · ${Math.round(h.distance)} m</small></span><b>${h.won ? 'Succès' : 'Échec'} · ${duration(h.duration)}</b></div>`,
+          `<div class="row event"><span>${operationFor(h.op).title} <small>${terrainFor(isMapId(h.mapId) ? h.mapId : 'orne').name} · ${roles[h.role]?.[0]} · ${h.hits}/${h.shots} tirs réussis · ${Math.round(h.distance)} m</small></span><b>${h.won ? 'Succès' : 'Échec'} · ${duration(h.duration)}</b></div>`,
       )
       .join('') || '<p>Terminez une mission pour ouvrir votre journal de bord.</p>'
   const honors = Object.entries(badges)
@@ -95,7 +106,7 @@ export function career(log, name, tab = 'campaign') {
     )
     .join('')
   dialog(
-    'Carrière · ' + rankOf(log) + ' · ' + completed(log) + '/3 missions',
+    'Carrière · ' + rankOf(log) + ' · ' + total + '/9 missions',
     safe(name || 'Pilote'),
     `<div class="summary">${log.wins} succès &nbsp; / &nbsp; ${(log.distance / 1000).toFixed(1)} km &nbsp; / &nbsp; ${log.badges.length} distinctions</div>
  <div class="switch">${tabs}</div>${tab === 'campaign' ? campaign : tab === 'awards' ? honors : journal}

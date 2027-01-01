@@ -1,10 +1,9 @@
 import * as THREE from 'three'
 import { paint } from './world-art.js'
-import { height } from './terrain.js'
 
 // Contact darkening also anchors vehicles when hardware shadows are disabled.
 let occlusion
-export function contactPatch(scene, w, d, opacity) {
+export function contactPatch(scene, w, d, opacity, { height }) {
   occlusion ??= paint(128, 128, (ctx, width, h) => {
     ctx.filter = 'blur(8px)'
     ctx.fillStyle = '#100c08'
@@ -47,10 +46,10 @@ export function contactPatch(scene, w, d, opacity) {
 
 // On devices without a shadow map, project a soft proxy for the hull, turret
 // and barrel using the same azimuth as the sun and the actual gun heading.
-export function sunProjection(scene) {
-  const hull = contactPatch(scene, 6.12, 10.18, 0.34)
-  const turret = contactPatch(scene, 4.32, 5.83, 0.32)
-  const barrel = contactPatch(scene, 0.56, 6.85, 0.29)
+export function sunProjection(scene, terrain) {
+  const hull = contactPatch(scene, 6.12, 10.18, 0.34, terrain)
+  const turret = contactPatch(scene, 4.32, 5.83, 0.32, terrain)
+  const barrel = contactPatch(scene, 0.56, 6.85, 0.29, terrain)
   return (s) => {
     if (s.weather === 'rain' || s.weather === 'dusk' || (s.z > 805 && s.z < 834 && Math.abs(s.x) < 10)) {
       hull.hide()

@@ -214,8 +214,9 @@ export class AudioRig {
     follow(this.exhaust.level, s.engine ? 0.32 + speed * 0.19 : 0, now, 0.2)
     follow(this.tracks.level, speed * (0.22 + 0.1 * open), now)
     follow(this.tracks.hz, 220 + 590 * speed, now)
-    follow(this.wind.level, (0.009 + 0.085 * open) * (gust + speed), now)
-    follow(this.rain.level, s.weather === 'rain' ? 0.025 + open * 0.052 : 0, now)
+    const snow = s.mapId === 'cimes' && s.weather === 'rain'
+    follow(this.wind.level, (0.009 + 0.085 * open) * (gust + speed) * (snow ? 1.65 : 1), now)
+    follow(this.rain.level, s.weather === 'rain' && !snow ? 0.025 + open * 0.052 : 0, now)
     follow(this.air.level, (0.045 + 0.13 * open) * gust, now)
     follow(this.pump.level, servo * 0.32, now, 0.07)
     follow(this.pump.hz, 480 + servo * 280, now)

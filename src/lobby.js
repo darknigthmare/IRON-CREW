@@ -22,7 +22,9 @@ export function lookupSeats(code, receive) {
 export function boarding(setup) {
   const lobby = setup.join ? setup.lobby : null
   const vehicle = setup.join ? lobby?.vehicle || 'belier' : setup.vehicle
+  const mapId = (setup.join ? lobby?.mapId : setup.mapId) ?? 'orne'
+  const branch = (setup.join ? lobby?.branch : setup.branch) === true
   const occupied = lobby?.occupied[setup.team] || []
   const free = rolesFor(vehicle).filter((r) => !occupied.includes(r))
-  return { vehicle, occupied, free }
+  return { vehicle, occupied, free, mapId, branch }
 }

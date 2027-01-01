@@ -67,6 +67,40 @@ export function watchHatch(s, inputs) {
   }
 }
 
+// Conserver la voie engagée jusqu'à la jonction suivante, même si le chef
+// change son choix en cours de route. Un pilote peut s'engager de lui-même.
+function within(branch, z) {
+  return branch && z <= branch.start && z >= branch.end
+}
+
+export function routeX(s, terrain, z) {
+  const { branch } = terrain
+  const secondary = within(branch, s.z) ? s.branchActive : s.branch
+  return secondary && within(branch, z) ? branch.xAt(z) : terrain.roadX(z)
+}
+
+export function followRoad(s, terrain, previousZ, input) {
+  const { branch, roadX } = terrain
+  if (!within(branch, s.z)) {
+    s.branchActive = false
+    return
+  }
+  if (!within(branch, previousZ)) s.branchActive = s.branch
+  if (input) {
+    const difference = Math.abs(s.x - roadX(s.z)) - Math.abs(s.x - branch.xAt(s.z))
+    // Deux mètres d'hystérésis évitent une alternance au point de jonction.
+    if (Math.abs(difference) > 2) s.branchActive = difference > 0
+  }
+}
+
+export function switchRoad(s, terrain, say) {
+  const { branch } = terrain
+  if (!branch) return
+  s.branch = !s.branch
+  const road = s.branch ? branch.name : 'route principale'
+  say(s, 'commander', 'Prochaine bifurcation, suivez l’itinéraire « ' + road + ' ».')
+}
+
 // Le navigateur prévient le pilote qui s'éloigne durablement de la halte.
 // Ignorer les corrections à faible vitesse et les demi-tours brefs.
 export function guideDriver(s, inputs, say) {

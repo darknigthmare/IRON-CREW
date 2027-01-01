@@ -41,3 +41,7 @@ https://creativecommons.org/publicdomain/zero/1.0/
 
 Les portraits sont rendus depuis les maillages du jeu. Périmètre des
 modifications et références des fichiers dans docs/EQUIPAGE.md.
+
+0.6 — src/textures/orne.webp, cimes.webp, delta.webp
+Vues du moteur d’IRON CREW en mode Cinéma, prises dans les décors de cette version.
+Les trois vues emploient les matériaux de terrain et de bâtiment crédités ici.

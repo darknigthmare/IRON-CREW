@@ -1,3 +1,5 @@
+import { Survey } from './survey.js'
+import { isMapId } from './terrain.js'
 import { hasEmbeddedModels } from './model-data.js'
 import { boarding, lookupSeats } from './lobby.js'
 import { exercise } from './workshop.js'
@@ -49,6 +51,7 @@ const prefs = {
   touch,
   ...read('options'),
 }
+if (!isMapId(prefs.mapId)) prefs.mapId = 'orne'
 const stats = { ...freshLog(), ...read('stats') }
 if (stats.best && !stats.tours.iris) stats.tours.iris = { best: stats.best, wins: stats.wins }
 let draft, returnFromFilm, film
@@ -91,13 +94,17 @@ function closeFilm() {
 }
 function refreshBriefing() {
   const top = $('.panel')?.scrollTop || 0
+  const expanded = $('.atlas.expanded')
   setBriefing()
+  if (expanded) action('foldMap')
   $('.panel').scrollTop = top
 }
 function edit() {
   const top = screen === 'custom' ? $('.panel').scrollTop : 0
+  const expanded = $('.atlas.expanded')
   screen = 'custom'
-  customEditor(draft)
+  customEditor(draft, setup.mapId, setup.branch)
+  if (expanded) action('foldMap')
   $('.panel').scrollTop = top
 }
 const audio = new AudioRig(prefs)
@@ -153,7 +160,7 @@ function setBriefing() {
   const { free } = boarding(setup)
   if (!free.includes(setup.role)) setup.role = free.includes('gunner') ? 'gunner' : free[0] || null
   screen = 'briefing'
-  briefing(setup, prefs.touch, checkpoint())
+  briefing(setup, prefs.touch, checkpoint(), stats)
 }
 function togglePause(map = false) {
   if (!session) return
@@ -162,12 +169,12 @@ function togglePause(map = false) {
   pause(session, map)
 }
 let sceneBuilder
-function refreshScene() {
-  if (scene && scene.quality !== prefs.quality) {
+function refreshScene(mapId = session?.s.mapId ?? boarding(setup).mapId) {
+  if (scene && (scene.quality !== prefs.quality || scene.mapId !== mapId)) {
     scene.dispose()
     scene = null
   }
-  scene ??= sceneBuilder($('#scene'), prefs)
+  scene ??= sceneBuilder($('#scene'), prefs, mapId)
 }
 function resume() {
   refreshScene()
@@ -227,6 +234,18 @@ async function deploy(outside = false, saved = null) {
     sceneBuilder = createScene
     refreshScene()
     session = new Play(scene, prefs, audio, { notify, finish, disconnected, togglePause, configure })
+    session.survey = new Survey(stats, (label, count) => {
+      const stored = persist('stats', stats)
+      notify(
+        'Relevé · ' +
+          label +
+          ' · ' +
+          count +
+          '/9' +
+          (count === 9 ? ' · Éclaireur' : '') +
+          (stored ? '' : ' · Mémoire temporaire'),
+      )
+    })
     await session.start(setup, outside, saved)
     if (screen !== 'loading') return
     $('#cover').hidden = true
@@ -285,7 +304,7 @@ function action(value) {
     case 'career':
     case 'tab':
       screen = 'career'
-      career(stats, read('name'), arg)
+      career(stats, read('name'), arg, prefs.mapId)
       break
     case 'exercise':
       if (session && !session.code && exercise(session.s, session.walker, arg)) {
@@ -313,6 +332,9 @@ function action(value) {
       setup = {
         ...setup,
         lobby: null,
+        mapId: session.s.mapId,
+        branch: session.s.branch,
+        mode: session.s.mode,
         vehicle: session.s.vehicle,
         duel: !!session.s.duel,
         team: 'A',
@@ -326,6 +348,39 @@ function action(value) {
       }
       leave()
       setBriefing()
+      break
+    case 'foldMap': {
+      const shown = $('.atlas').classList.toggle('expanded')
+      const button = $('[data-act=foldMap]')
+      button.setAttribute('aria-expanded', String(shown))
+      button.textContent = shown ? 'Masquer' : 'Voir la carte'
+      break
+    }
+    case 'sector': {
+      if (!isMapId(arg)) return
+      if (screen === 'career') {
+        configure('mapId', arg)
+        career(stats, read('name'), 'campaign', arg)
+      } else if ((screen === 'briefing' || screen === 'custom') && !setup.join) {
+        configure('mapId', arg)
+        setup.mapId = arg
+        if (screen === 'briefing') refreshBriefing()
+        else edit()
+      }
+      document.querySelector('[data-act="sector:' + arg + '"]')?.focus({ preventScroll: true })
+      break
+    }
+    case 'branch':
+      if (screen === 'briefing' || screen === 'custom') {
+        if (setup.join) break
+        setup.branch = !setup.branch
+        if (screen === 'briefing') refreshBriefing()
+        else edit()
+        document.querySelector('[data-act=branch]')?.focus({ preventScroll: true })
+      } else if (session && !session.outside) {
+        resume()
+        session.command('B')
+      }
       break
     case 'vehicle': {
       if (!['belier', 'belierA'].includes(arg)) return
@@ -369,7 +424,7 @@ function action(value) {
       edit()
       break
     case 'applyRules':
-      setup.custom = validateCustom(draft)
+      setup.custom = validateCustom(draft, setup.mapId)
       if (!setup.custom) return notify('Parcours invalide.')
       setup.operation = 'custom'
       if (!persist('exercise', setup.custom))
@@ -377,6 +432,8 @@ function action(value) {
       setBriefing()
       break
     case 'chapter':
+      if (screen === 'report' && session) configure('mapId', session.s.mapId)
+    // fall through
     case 'aim':
     case 'solo':
     case 'crew':
@@ -393,6 +450,8 @@ function action(value) {
         break
       }
       setup = {
+        mapId: prefs.mapId,
+        branch: false,
         weather: operationFor(arg).weather,
         operation: operationFor(arg).id,
         livery: prefs.livery,
@@ -441,6 +500,8 @@ function action(value) {
         if (!saved) return notify('Sauvegarde introuvable.')
         setup = {
           ...setup,
+          mapId: saved.s.mapId,
+          branch: saved.s.branch,
           vehicle: saved.s.vehicle,
           operation: saved.s.operation,
           custom: saved.s.custom || setup.custom,
@@ -520,7 +581,11 @@ document.addEventListener('input', ({ target: t }) => {
     refreshBriefing()
     previewGroup()
   }
-  if (t.id === 'weather') setup.weather = t.value
+  if (t.id === 'weather') {
+    setup.weather = t.value
+    refreshBriefing()
+    $('#weather').focus({ preventScroll: true })
+  }
   if (t.id === 'code') {
     setup.code = t.value.toUpperCase().trim()
     if (setup.lobby) {
@@ -633,7 +698,7 @@ function gamepad() {
       } else if (session.role === 'commander' && (key === 'A' || key === 'D')) {
         // Les deux boutons d'épaule sélectionnent les ordres du chef.
         session.command(key === 'A' ? 'L' : 'X')
-      } else session.command(key)
+      } else session.command(key === 'T' && session.s.mode === 'mission' ? 'B' : key)
     }
     return
   }

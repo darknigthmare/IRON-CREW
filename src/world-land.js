@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { height, roadX } from './terrain.js'
+import { distantTerrain, alpineSky, estuarySky } from './world-horizon.js'
+import { estuary } from './world-waters.js'
 import { noiseMap, paint, grain, rng } from './world-art.js'
 
 function roadTexture() {
@@ -37,12 +38,20 @@ function roadTexture() {
   )
 }
 
-function terrain(scene, noise, low, weather, maps, ao, time) {
+function terrain(scene, noise, low, weather, maps, ao, time, direction, region) {
+  const { id, height, roadX, branch, waterLevel } = region
+  const alpine = id === 'cimes',
+    delta = id === 'delta'
   const road = roadTexture()
   if (low) road.anisotropy = 1
   const soil = low
     ? new THREE.MeshLambertMaterial()
     : new THREE.MeshStandardMaterial({ roughness: 0.89, metalness: 0 })
+  soil.customProgramCacheKey = () => 'terrain-' + id
+  soil.defines = { ...soil.defines, SNOW: Number(alpine), MARSH: Number(delta), BUMP: Number(!low) }
+  soil.addEventListener('dispose', () => {
+    for (const texture of [ao, road, maps.soil, maps.grass, maps.soilN, maps.grassN]) texture?.dispose()
+  })
   soil.onBeforeCompile = (shader) => {
     shader.uniforms.groundNoise = { value: noise }
     shader.uniforms.groundTime = time
@@ -50,19 +59,20 @@ function terrain(scene, noise, low, weather, maps, ao, time) {
     for (const key of ['soil', 'grass', 'soilN', 'grassN'])
       shader.uniforms['tex_' + key] = { value: maps[key] }
     shader.uniforms.uWeather = weather
+    shader.uniforms.waterLevel = { value: waterLevel ?? 0 }
     shader.uniforms.roadMap = { value: road }
     shader.vertexShader =
-      'varying vec3 vGround;\n' +
+      'varying vec4 vGround; varying vec2 vSlope;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\n vGround = vec3(position.x, position.z, uv.x);',
+        '#include <begin_vertex>\n vGround = vec4(position.xz, uv); vSlope = vec2(position.y, normal.y);',
       )
     shader.fragmentShader =
       `
-      varying vec3 vGround;
+      varying vec4 vGround; varying vec2 vSlope;
       uniform sampler2D groundNoise,terrainShade;
       uniform sampler2D tex_soil,tex_grass,tex_soilN,tex_grassN;
-      uniform float groundTime;
+      uniform float groundTime, waterLevel;
       uniform float uWeather;
       uniform sampler2D roadMap;
     ` +
@@ -82,7 +92,9 @@ function terrain(scene, noise, low, weather, maps, ao, time) {
       vec3 meadow = texture2D(tex_grass,gUV).rgb;
       vec3 pasture = meadow*mix(vec3(.58,1.2,.72),vec3(1.33,1.71,.89),crop);
       pasture *= .58 + tuft.r*.46 + fine.r*.24 + field.b*.28 + sin((p.x+.12*p.y)*2.)*.04;
-      float offset = vGround.z + .19*(tuft.a-.5) + .43*(field.a-.5);
+      // Two independent signed offsets keep the verge intact between forks.
+      float lane = abs(vGround.z) < abs(vGround.w) ? vGround.z : vGround.w;
+      float offset = lane + .19*(tuft.a-.5) + .43*(field.a-.5);
       float verge = abs(offset)+.73*(fine.r-.5)+.78*(tuft.a-.5);
       float edge = smoothstep(4.93,6.45,verge);
       vec3 stones = texture2D(tex_soil,dUV).rgb;
@@ -90,10 +102,30 @@ function terrain(scene, noise, low, weather, maps, ao, time) {
       vec3 earth = stones * (wear*2.22+vec3(.38,.41,.58));
       earth *= .65 + tuft.g*.26 + field.r*.41;
       float puddles=0.;
+      #if SNOW
+        float ice = clamp(.31+fine.b*.2+tuft.g*.54, .23, .95);
+        vec3 snow = mix(vec3(.33,.426,.524),vec3(.85,.902,.98),ice);
+        float deposit=smoothstep(.72, .962, vSlope.y + .15*(tuft.b-.5) + .14*(fine.r-.5));
+        vec3 rock=stones*vec3(.52,.67,.91);
+        pasture=mix(rock,snow,deposit);
+        float packed = smoothstep(.1,.45,wear.r + .27*(tuft.a-.45)+.17*(fine.r-.48));
+        earth = mix(rock*1.35,snow*.82,.28+.62*packed);
+        puddles = (1.-edge)*(.11+.45*(1.-packed));
+        if(uWeather==1.) earth=mix(earth,snow,.24);
+      #elif MARSH
+        float wet = 1.-smoothstep(.15,2.1, vSlope.x-waterLevel+.28*(tuft.b-.5));
+        vec3 silt = stones*vec3(.62,.68,.75);
+        vec3 reed = meadow*mix(vec3(.39,.73,.68),vec3(1.13,1.14,.66),tuft.g);
+        pasture=mix(reed,silt,clamp(wet*1.45+.32*fine.r,0.,1.));
+        earth=mix(earth*vec3(.59,.65,.76),silt,.44);
+        puddles = max(wet*.8, (1.-edge)*.6*smoothstep(.44,.8,tuft.b));
+      #endif
       if (uWeather == 1.) {
-        puddles = smoothstep(.51,.68,tuft.b*.55+field.b*.45+fine.g*.035)*(1.-edge);
+       #if !SNOW
+        puddles = max(puddles,smoothstep(.51,.68,tuft.b*.55+field.b*.45+fine.g*.035)*(1.-edge));
         earth = mix(earth*.48,vec3(.32,.35,.37),puddles*.54);
         pasture *= .72;
+        #endif
       }
       float ditch = smoothstep(4.65,5.67,verge)*(1.-edge);
       float contact = texture2D(terrainShade,vec2(p.x,-p.y)/2048.+.5).r;
@@ -104,12 +136,14 @@ function terrain(scene, noise, low, weather, maps, ao, time) {
         .replace(
           '#include <normal_fragment_maps>',
           `
+        #if BUMP
         vec3 tangentN = mix(texture2D(tex_soilN,dUV).xyz,texture2D(tex_grassN,gUV).xyz,edge)*2.-1.;
         tangentN.xy *= mix(.62,.27,edge)*(1.-puddles);
-        if(uWeather==1.){
+        if(uWeather==1. && SNOW==0){
           tangentN.xy += .045*puddles*(texture2D(groundNoise,p*.15+vec2(.031,.01)*groundTime).xy-.5);
         }
         normal = normalize(normal + mat3(viewMatrix)*vec3(tangentN.x,0.,tangentN.y));
+        #endif
       `,
         )
         .replace(
@@ -152,31 +186,53 @@ function terrain(scene, noise, low, weather, maps, ao, time) {
   }
   const span = (i) => offsets[Math.abs(i - cells / 2)] * Math.sign(i - cells / 2)
   const mesh = new THREE.Mesh(grid, soil)
+  mesh.name = 'Terrain ' + id
+  const water = delta ? estuary(scene, grid, waterLevel, noise, direction, time, weather) : null
   mesh.frustumCulled = false
   mesh.receiveShadow = !low
   mesh.renderOrder = 20
   scene.add(mesh)
-  let gx, gz
+  let gx,
+    gz,
+    flooded = false
   return (camera, indoors) => {
     mesh.visible = !indoors
+    water?.(!indoors && flooded)
     if (indoors) return
     const cx = Math.round(camera.position.x / 12) * 12,
       cz = Math.round(camera.position.z / 12) * 12
     if (gx === cx && gz === cz) return
     gx = cx
     gz = cz
+    flooded = false
     for (let i = 0; i <= cells; i++) {
       const z = cz + span(i),
-        center = roadX(z)
+        center = roadX(z),
+        alternate = branch && z <= branch.start && z >= branch.end ? branch.xAt(z) : center
       for (let j = 0; j <= cells; j++) {
         const k = i * (cells + 1) + j,
           x = cx + span(j)
-        position.setXYZ(k, x, height(x, z), z)
-        const dx = (height(x - 2, z) - height(x + 2, z)) * 0.25
-        const dz = (height(x, z - 2) - height(x, z + 2)) * 0.25
-        const m = 1 / Math.hypot(dx, 1, dz)
+        const y = height(x, z, center, alternate)
+        if (delta && y < waterLevel) flooded = true
+        position.setXYZ(k, x, y, z)
+        uv.setXY(k, x - center, x - alternate)
+      }
+    }
+    water?.(flooded)
+    // Each height is evaluated once. Derive centred differences from the
+    // adjacent vertices, accounting for the changing cell size at each ring.
+    const stride = cells + 1
+    for (let i = 0; i <= cells; i++) {
+      for (let j = 0; j <= cells; j++) {
+        const k = i * stride + j
+        const l = j ? k - 1 : k,
+          r = j < cells ? k + 1 : k
+        const a = i ? k - stride : k,
+          b = i < cells ? k + stride : k
+        const dx = (position.getY(l) - position.getY(r)) / (position.getX(r) - position.getX(l))
+        const dz = (position.getY(a) - position.getY(b)) / (position.getZ(b) - position.getZ(a))
+        const m = 1 / Math.sqrt(dx * dx + dz * dz + 1)
         normal.setXYZ(k, dx * m, m, dz * m)
-        uv.setXY(k, x - center, 0)
       }
     }
     position.needsUpdate = normal.needsUpdate = uv.needsUpdate = true
@@ -184,7 +240,8 @@ function terrain(scene, noise, low, weather, maps, ao, time) {
 }
 
 // Camera-relative cloud dome and layered, distant hills.
-function skyDome(scene, noise, lightDirection, horizon, low) {
+function skyDome(scene, noise, lightDirection, horizon, low, id) {
+  const background = distantTerrain(id)
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(1, 32, 20),
     new THREE.ShaderMaterial({
@@ -193,6 +250,7 @@ function skyDome(scene, noise, lightDirection, horizon, low) {
       depthWrite: false,
       uniforms: {
         uNoise: { value: noise },
+        uHorizon: { value: background },
         uSun: { value: lightDirection },
         uFog: { value: horizon },
         uTime: { value: 0 },
@@ -206,7 +264,7 @@ function skyDome(scene, noise, lightDirection, horizon, low) {
       }
     `,
       fragmentShader: `
-      uniform sampler2D uNoise;
+      uniform sampler2D uNoise, uHorizon;
       uniform vec3 uSun, uFog;
       uniform float uTime, uWeather;
       varying vec3 vSky;
@@ -259,6 +317,12 @@ function skyDome(scene, noise, lightDirection, horizon, low) {
           col += vec3(1.,.51,.22)*smoothstep(.9994,.99977,west);
         }
         float a = atan(d.z,d.x);
+        ${
+          id === 'cimes'
+            ? alpineSky
+            : id === 'delta'
+              ? estuarySky
+              : `
         float range = .092+sin(a*8.)*.025+sin(a*41.)*.006+sin(a*83.)*.003;
         range += texture2D(uNoise,vec2(a*.85,.6)).r*.007;
         float ridge = texture2D(uNoise,d.xz*.52+vec2(h*.38)).g;
@@ -267,6 +331,8 @@ function skyDome(scene, noise, lightDirection, horizon, low) {
         range = .052+sin(a*15.)*.017+sin(a*6.)*.012+sin(a*132.)*.002;
         range += texture2D(uNoise,vec2(a*1.75,.2)).r*.01;
         col = mix(col,mix(uFog,vec3(.106,.13,.12),.51+.16*ridge),1.-smoothstep(range-.002,range,h));
+        `
+        }
         col = mix(uFog,col,smoothstep(-.012,.045,d.y));
         gl_FragColor = vec4(col,1.);
         #include <tonemapping_fragment>
@@ -275,46 +341,71 @@ function skyDome(scene, noise, lightDirection, horizon, low) {
     `,
     }),
   )
+  sky.material.addEventListener('dispose', () => {
+    noise.dispose()
+    background?.dispose()
+  })
   sky.renderOrder = 100
   scene.add(sky)
   return sky
 }
 
-export function landscape(scene, low, maps, ao) {
+export function landscape(scene, low, maps, ao, region) {
+  const alpine = region.id === 'cimes',
+    delta = region.id === 'delta'
   const noise = noiseMap()
-  const direction = new THREE.Vector3(-0.72, 0.59, -0.76).normalize()
+  const direction = new THREE.Vector3(-0.72, alpine ? 0.74 : delta ? 0.46 : 0.59, -0.76).normalize()
   const sun = new THREE.DirectionalLight(0xffdfaa, 2.45)
   sun.castShadow = true
-  Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 190 })
-  sun.shadow.camera.updateProjectionMatrix()
+  const shadow = sun.shadow.camera
   sun.shadow.mapSize.set(1536, 1536)
   sun.shadow.bias = -0.00012
   sun.shadow.normalBias = 0.018
   const ambient = new THREE.HemisphereLight(0xd6e7ff, 0xa69987, 1.65)
   scene.add(sun, sun.target, ambient)
   scene.fog = new THREE.FogExp2(0xe4ddca, low ? 0.0067 : 0.0037)
-  const sky = skyDome(scene, noise, direction, scene.fog.color, low)
+  const sky = skyDome(scene, noise, direction, scene.fog.color, low, region.id)
   const weather = sky.material.uniforms.uWeather
-  const ground = terrain(scene, noise, low, weather, maps, ao, sky.material.uniforms.uTime)
-  let current = 'clear'
-  return (camera, dt, condition = 'clear', indoors = false) => {
+  const ground = terrain(scene, noise, low, weather, maps, ao, sky.material.uniforms.uTime, direction, region)
+  let current
+  return (camera, dt, condition = 'clear', indoors = false, vehicle = camera.position) => {
     if (current !== condition) {
       current = condition
       const rain = current === 'rain',
         dusk = current === 'dusk'
       weather.value = rain ? 1 : dusk ? 2 : 0
-      sun.color.setHex(rain ? 0xd4e7fc : dusk ? 0xff9858 : 0xffdfaa)
-      sun.intensity = rain ? 0.61 : dusk ? 0.42 : 2.45
-      ambient.color.setHex(rain ? 0xbbd1e8 : dusk ? 0x9ab4eb : 0xd6e7ff)
+      sun.color.setHex(rain ? 0xd4e7fc : dusk ? 0xff9858 : alpine ? 0xfff1d8 : delta ? 0xffdaa1 : 0xffdfaa)
+      sun.intensity = rain ? 0.61 : dusk ? 0.42 : alpine ? 1.87 : 2.45
+      ambient.color.setHex(
+        rain ? 0xbbd1e8 : dusk ? 0x9ab4eb : alpine ? 0xb9d7fe : delta ? 0xbfdbdc : 0xd6e7ff,
+      )
       ambient.intensity = rain ? 1.52 : dusk ? 0.69 : 1.65
-      scene.fog.color.setHex(rain ? 0x8c9ba5 : dusk ? 0x846b74 : 0xe4ddca)
-      scene.fog.density = rain ? 0.0078 : low ? 0.0067 : 0.0037
+      scene.fog.color.setHex(
+        rain ? 0x8c9ba5 : dusk ? 0x846b74 : alpine ? 0xc3d6e8 : delta ? 0xc6cab9 : 0xe4ddca,
+      )
+      scene.fog.density = rain ? (alpine ? 0.009 : 0.0078) : low ? 0.0067 : delta ? 0.0048 : 0.0037
     }
     ground(camera, indoors)
     sky.position.copy(camera.position)
     sky.scale.setScalar(camera.far * 0.95)
     sky.material.uniforms.uTime.value += dt
-    sun.target.position.copy(camera.position)
-    sun.position.copy(camera.position).addScaledVector(direction, 91)
+    // A wide orbit can put the subject outside the cockpit's shadow map.
+    // Keep the original texel density at the stations, widening only for
+    // remote views and extending the light's depth range for grazing angles.
+    const aerial = camera.position.distanceToSquared(vehicle) > 25 ** 2
+    const radius = aerial ? 75 : 36
+    if (shadow.right !== radius) {
+      Object.assign(shadow, {
+        left: -radius,
+        right: radius,
+        top: radius,
+        bottom: -radius,
+        near: 1,
+        far: aerial ? 430 : 190,
+      })
+      shadow.updateProjectionMatrix()
+    }
+    sun.target.position.copy(aerial ? vehicle : camera.position)
+    sun.position.copy(sun.target.position).addScaledVector(direction, aerial ? 215 : 91)
   }
 }

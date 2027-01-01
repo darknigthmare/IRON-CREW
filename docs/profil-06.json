@@ -1,0 +1,463 @@
+{
+  "protocol": "scripts/crew/profile.cjs",
+  "config": {
+    "scene": "Orne, Iris solo, initial sortie, gunner",
+    "hardware": "Debian 13, 4 logical CPUs AMD EPYC 9V74, Chromium 156.0.8078.79, ANGLE SwiftShader",
+    "resolution": [
+      720,
+      405
+    ],
+    "settings": {
+      "quality": "balanced, help disabled, muted, no camera shake",
+      "vsync": "Chromium headless defaults",
+      "frame_cap": "no app cap, one pending frame via fenceSync"
+    },
+    "build_mode": "Vite portable, no server",
+    "camera_path": "gunner without user input; AI driver starts after 1.2 s, fixed simulation step",
+    "seed": 444,
+    "clock": "performance.now at WebGL2 fenceSync",
+    "measurement_scope": "submitted frame intervals, not GPU clock nor on-screen presentation"
+  },
+  "budgets": {
+    "min_runs": 3,
+    "min_frames": 12,
+    "gates": [
+      {
+        "metric": "frame_ms.median",
+        "max_regression_pct": 15
+      },
+      {
+        "metric": "frame_ms.p95",
+        "max_regression_pct": 20
+      },
+      {
+        "metric": "draw_calls.median",
+        "max_regression_pct": 10
+      }
+    ]
+  },
+  "versions": {
+    "0.5.0": [
+      {
+        "start_ms": 17336,
+        "heap_mib": 44,
+        "warmup_intervals": 3,
+        "frames": [
+          {
+            "frame_ms": 1423.5,
+            "draw_calls": 98
+          },
+          {
+            "frame_ms": 1670.4,
+            "draw_calls": 95
+          },
+          {
+            "frame_ms": 1010.4,
+            "draw_calls": 93
+          },
+          {
+            "frame_ms": 935.9,
+            "draw_calls": 91
+          },
+          {
+            "frame_ms": 905.9,
+            "draw_calls": 87
+          },
+          {
+            "frame_ms": 807.2,
+            "draw_calls": 83
+          },
+          {
+            "frame_ms": 898.5,
+            "draw_calls": 84
+          },
+          {
+            "frame_ms": 1094.3,
+            "draw_calls": 80
+          },
+          {
+            "frame_ms": 1370.7,
+            "draw_calls": 90
+          },
+          {
+            "frame_ms": 1101.4,
+            "draw_calls": 92
+          },
+          {
+            "frame_ms": 1038.6,
+            "draw_calls": 90
+          },
+          {
+            "frame_ms": 761.6,
+            "draw_calls": 91
+          }
+        ]
+      },
+      {
+        "start_ms": 741,
+        "heap_mib": 45,
+        "warmup_intervals": 3,
+        "frames": [
+          {
+            "frame_ms": 854.2,
+            "draw_calls": 84
+          },
+          {
+            "frame_ms": 826.3,
+            "draw_calls": 85
+          },
+          {
+            "frame_ms": 1609.2,
+            "draw_calls": 88
+          },
+          {
+            "frame_ms": 1869.3,
+            "draw_calls": 96
+          },
+          {
+            "frame_ms": 1789.4,
+            "draw_calls": 95
+          },
+          {
+            "frame_ms": 2026.5,
+            "draw_calls": 95
+          },
+          {
+            "frame_ms": 1592.5,
+            "draw_calls": 93
+          },
+          {
+            "frame_ms": 866.9,
+            "draw_calls": 89
+          },
+          {
+            "frame_ms": 628.7,
+            "draw_calls": 89
+          },
+          {
+            "frame_ms": 708.3,
+            "draw_calls": 83
+          },
+          {
+            "frame_ms": 608.9,
+            "draw_calls": 84
+          },
+          {
+            "frame_ms": 694.3,
+            "draw_calls": 84
+          }
+        ]
+      },
+      {
+        "start_ms": 497,
+        "heap_mib": 46,
+        "warmup_intervals": 3,
+        "frames": [
+          {
+            "frame_ms": 808.3,
+            "draw_calls": 91
+          },
+          {
+            "frame_ms": 775.1,
+            "draw_calls": 87
+          },
+          {
+            "frame_ms": 506.9,
+            "draw_calls": 83
+          },
+          {
+            "frame_ms": 521.8,
+            "draw_calls": 86
+          },
+          {
+            "frame_ms": 565.1,
+            "draw_calls": 84
+          },
+          {
+            "frame_ms": 511.5,
+            "draw_calls": 85
+          },
+          {
+            "frame_ms": 511.6,
+            "draw_calls": 87
+          },
+          {
+            "frame_ms": 648.0,
+            "draw_calls": 88
+          },
+          {
+            "frame_ms": 884.4,
+            "draw_calls": 96
+          },
+          {
+            "frame_ms": 1200.3,
+            "draw_calls": 89
+          },
+          {
+            "frame_ms": 1370.6,
+            "draw_calls": 98
+          },
+          {
+            "frame_ms": 1317.6,
+            "draw_calls": 98
+          }
+        ]
+      }
+    ],
+    "0.6.0": [
+      {
+        "start_ms": 18014,
+        "heap_mib": 52,
+        "warmup_intervals": 3,
+        "frames": [
+          {
+            "frame_ms": 1402.9,
+            "draw_calls": 99
+          },
+          {
+            "frame_ms": 1164.5,
+            "draw_calls": 99
+          },
+          {
+            "frame_ms": 897.4,
+            "draw_calls": 105
+          },
+          {
+            "frame_ms": 1053.0,
+            "draw_calls": 104
+          },
+          {
+            "frame_ms": 826.3,
+            "draw_calls": 101
+          },
+          {
+            "frame_ms": 765.1,
+            "draw_calls": 98
+          },
+          {
+            "frame_ms": 880.7,
+            "draw_calls": 98
+          },
+          {
+            "frame_ms": 951.6,
+            "draw_calls": 90
+          },
+          {
+            "frame_ms": 662.8,
+            "draw_calls": 92
+          },
+          {
+            "frame_ms": 812.8,
+            "draw_calls": 89
+          },
+          {
+            "frame_ms": 944.2,
+            "draw_calls": 79
+          },
+          {
+            "frame_ms": 581.1,
+            "draw_calls": 79
+          }
+        ]
+      },
+      {
+        "start_ms": 466,
+        "heap_mib": 57,
+        "warmup_intervals": 3,
+        "frames": [
+          {
+            "frame_ms": 575.3,
+            "draw_calls": 93
+          },
+          {
+            "frame_ms": 578.2,
+            "draw_calls": 87
+          },
+          {
+            "frame_ms": 498.3,
+            "draw_calls": 85
+          },
+          {
+            "frame_ms": 674.3,
+            "draw_calls": 91
+          },
+          {
+            "frame_ms": 741.5,
+            "draw_calls": 91
+          },
+          {
+            "frame_ms": 860.3,
+            "draw_calls": 95
+          },
+          {
+            "frame_ms": 590.0,
+            "draw_calls": 97
+          },
+          {
+            "frame_ms": 561.2,
+            "draw_calls": 96
+          },
+          {
+            "frame_ms": 1111.9,
+            "draw_calls": 99
+          },
+          {
+            "frame_ms": 592.4,
+            "draw_calls": 98
+          },
+          {
+            "frame_ms": 545.6,
+            "draw_calls": 101
+          },
+          {
+            "frame_ms": 415.4,
+            "draw_calls": 104
+          }
+        ]
+      },
+      {
+        "start_ms": 347,
+        "heap_mib": 45,
+        "warmup_intervals": 3,
+        "frames": [
+          {
+            "frame_ms": 667.5,
+            "draw_calls": 87
+          },
+          {
+            "frame_ms": 653.0,
+            "draw_calls": 87
+          },
+          {
+            "frame_ms": 1208.0,
+            "draw_calls": 91
+          },
+          {
+            "frame_ms": 1314.5,
+            "draw_calls": 95
+          },
+          {
+            "frame_ms": 631.3,
+            "draw_calls": 95
+          },
+          {
+            "frame_ms": 676.3,
+            "draw_calls": 98
+          },
+          {
+            "frame_ms": 1268.8,
+            "draw_calls": 98
+          },
+          {
+            "frame_ms": 1837.8,
+            "draw_calls": 105
+          },
+          {
+            "frame_ms": 1967.4,
+            "draw_calls": 98
+          },
+          {
+            "frame_ms": 958.4,
+            "draw_calls": 99
+          },
+          {
+            "frame_ms": 666.1,
+            "draw_calls": 92
+          },
+          {
+            "frame_ms": 767.6,
+            "draw_calls": 92
+          }
+        ]
+      }
+    ]
+  },
+  "evaluation": {
+    "status": "pass",
+    "evidence_limitations": [],
+    "gates": [
+      {
+        "metric": "frame_ms.median",
+        "thresholds": {
+          "max_regression_pct": 15
+        },
+        "status": "pass",
+        "numeric_status": "pass",
+        "before_runs": [
+          1024.4999999990687,
+          860.5500000007451,
+          711.5499999998137
+        ],
+        "after_runs": [
+          889.0500000007451,
+          584.1000000005588,
+          863.0
+        ],
+        "median_before": 860.5500000007451,
+        "median_after": 863.0,
+        "worst_after": 889.0500000007451,
+        "regression_percent": 0.284701644210426,
+        "checks": {
+          "max_regression_pct": "pass"
+        }
+      },
+      {
+        "metric": "frame_ms.p95",
+        "thresholds": {
+          "max_regression_pct": 20
+        },
+        "status": "pass",
+        "numeric_status": "pass",
+        "before_runs": [
+          1670.4000000003725,
+          2026.5,
+          1370.5999999996275
+        ],
+        "after_runs": [
+          1402.9000000003725,
+          1111.9000000003725,
+          1967.4000000003725
+        ],
+        "median_before": 1670.4000000003725,
+        "median_after": 1402.9000000003725,
+        "worst_after": 1967.4000000003725,
+        "regression_percent": -16.01412835248685,
+        "checks": {
+          "max_regression_pct": "pass"
+        }
+      },
+      {
+        "metric": "draw_calls.median",
+        "thresholds": {
+          "max_regression_pct": 10
+        },
+        "status": "pass",
+        "numeric_status": "pass",
+        "before_runs": [
+          90.5,
+          88.5,
+          87.5
+        ],
+        "after_runs": [
+          98.0,
+          95.5,
+          95.0
+        ],
+        "median_before": 88.5,
+        "median_after": 95.5,
+        "worst_after": 98.0,
+        "regression_percent": 7.909604519774012,
+        "checks": {
+          "max_regression_pct": "pass"
+        }
+      }
+    ],
+    "before_run_count": 3,
+    "after_run_count": 3,
+    "before_revision": "0.5.0",
+    "after_revision": "0.6.0",
+    "provenance_verified": false,
+    "runtime_verified": false,
+    "note": "Numerical gates only. Absolute thresholds use worst after run; regression uses medians of run statistics. Independently validate provenance, repeatability, visual/gameplay and compatibility."
+  }
+}

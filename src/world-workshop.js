@@ -172,7 +172,62 @@ function dustBeams(scene) {
   return shaftsMesh
 }
 
-export function workshop(scene, { detail, drum, light, box, plaque, textures }, tape) {
+// Le tableau d'atelier reprend la courbe réelle et les haltes du secteur.
+// Les symboles sont fixes, même en salle partagée ou pendant une reprise.
+function routeBoard({ name, roadX, route, branch, garage, landmarks }) {
+  return paint(1024, 640, (c, w, h) => {
+    c.fillStyle = '#192e2a'
+    c.fillRect(0, 0, w, h)
+    c.strokeStyle = '#395148'
+    c.lineWidth = 1
+    for (let i = 0; i < 12; i++) {
+      c.beginPath()
+      c.moveTo(32 + i * 43, 114)
+      c.lineTo(32 + i * 43, 589)
+      c.moveTo(32, 114 + i * 43)
+      c.lineTo(505, 114 + i * 43)
+      c.stroke()
+    }
+    function text(t, x, y, size, color, limit = 440) {
+      c.fillStyle = color
+      c.font = 'bold ' + size + 'px sans-serif'
+      c.fillText(t, x, y, limit)
+    }
+    text('SECTEUR   /   ' + name.toUpperCase(), 35, 68, 46, '#ffecbc', 948)
+    const X = (x) => 263 + x * 0.61,
+      Y = (z) => 352 + 0.26 * z
+    function line(from, to, xAt, color) {
+      c.strokeStyle = color
+      c.lineWidth = 8
+      c.beginPath()
+      for (let z = from; z >= to; z -= 2) c.lineTo(X(xAt(z)), Y(z))
+      c.stroke()
+    }
+    line(branch.start, branch.end, branch.xAt, '#efa342')
+    line(garage.z, route.at(-1).z, roadX, '#ecede0')
+    for (const [i, p] of [garage, ...route].entries()) {
+      c.beginPath()
+      c.arc(X(p.x), Y(p.z), 21, 0, Math.PI * 2)
+      c.fillStyle = '#cf7138'
+      c.fill()
+      text(i, X(p.x) - 9, Y(p.z) + 10, 31, '#ffefcc')
+      text('0' + i, 550, 157 + 65 * i, 30, '#efaa5a')
+      text(i ? p.label : 'Départ atelier', 615, 157 + 65 * i, 38, '#f1e5c4', 378)
+    }
+    for (const p of landmarks) {
+      c.fillStyle = '#75c9cb'
+      c.fillRect(X(p.x) - 6, Y(p.z) - 6, 12, 12)
+    }
+    text('ITINÉRAIRE BIS', 550, 524, 27, '#efaa5a')
+    text(branch.name, 550, 577, 40, '#f1e5c4')
+    text('N ↑', 53, 153, 29, '#c7ccb5')
+    grain(c, w, h, 18)
+  })
+}
+
+export function workshop(scene, { detail, drum, light, box, plaque, textures }, tape, terrain) {
+  box(-9.56, 2.52, 821.83, 0.16, 2.34, 3.8, 0x927951)
+  plaque(-9.47, 2.52, 821.83, 3.62, 2.23, routeBoard(terrain), Math.PI / 2)
   const rand = rng(203)
   const lines = wires(scene, textures.low)
   const lightBeams = dustBeams(scene)

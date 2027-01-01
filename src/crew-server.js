@@ -5,6 +5,7 @@ import { validateCustom, OPERATIONS, LIVERIES } from './missions.js'
 import { encodeSnapshot, FULL_INTERVAL } from './net.js'
 import { createDuel, tickDuel } from './duel.js'
 import { syncCrew } from './crew-ai.js'
+import { isMapId } from './terrain.js'
 
 const send = (ws, payload) => {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload))
@@ -20,7 +21,7 @@ const actions = {
   commander: ['hatch', 'mark', 'slow', 'resume', 'holdFire', 'freeFire'],
 }
 const automaticGunner = ['fire', 'ap', 'he']
-const shared = ['order', 'repair', 'reset']
+const shared = ['order', 'branch', 'repair', 'reset']
 
 // The simulation only sees occupied seats. A dropped connection hands its
 // controls back to the AI at the next tick, without resetting vehicle state.
@@ -51,18 +52,21 @@ export function attachCrew(server, path = '/crew') {
             code = makeCode()
           } while (matches.has(code))
           const mode = msg.mode === 'training' ? 'training' : 'mission'
+          const { mapId = 'orne', branch = false } = msg
+          if (!isMapId(mapId)) return error('Carte invalide.')
+          if (typeof branch !== 'boolean') return error('Itinéraire invalide.')
           const operation = msg.operation ?? 'iris'
           const livery = msg.livery ?? 'olive'
-          const custom = operation === 'custom' ? validateCustom(msg.custom) : null
+          const custom = operation === 'custom' ? validateCustom(msg.custom, mapId) : null
           if (!OPERATIONS.some((item) => item.id === operation) && !custom) return error('Mission invalide.')
           if (!LIVERIES.includes(livery)) return error('Livrée invalide.')
           const vehicle = msg.vehicle === undefined ? 'belier' : msg.vehicle
           if (!rolesFor(vehicle).length) return error('Véhicule invalide.')
           if (!rolesFor(vehicle).includes(msg.role))
             return error('Ce véhicule ne possède pas de poste de chargeur.')
-          const state = createSim(mode, msg.weather, { operation, livery, custom, vehicle })
+          const state = createSim(mode, msg.weather, { operation, livery, custom, vehicle, mapId, branch })
           const duel = msg.duel ? createDuel(state) : null
-          match = { code, duel, A: { state, crew: new Map() } }
+          match = { code, duel, initialBranch: branch, A: { state, crew: new Map() } }
           if (duel) match.B = { state: duel.states.B, crew: new Map() }
           matches.set(code, match)
         }
@@ -89,12 +93,14 @@ export function attachCrew(server, path = '/crew') {
       client.role = msg.role
       client.input = { actions: [] }
       room.crew.set(client.role, client)
-      const { mode, weather, operation, livery, custom, vehicle } = room.state
+      const { mode, weather, operation, livery, custom, vehicle, mapId, branch } = room.state
       send(ws, {
         type: 'joined',
         role: client.role,
         code: match.code,
         mode,
+        mapId,
+        branch,
         weather,
         operation,
         vehicle,
@@ -123,10 +129,14 @@ export function attachCrew(server, path = '/crew') {
         if (!lobby) return error('Équipage introuvable. Vérifiez le code.')
         // A lookup neither claims a seat nor restarts a suspended room.
         // Only disclose the exercise and the list of occupied roles.
-        const { vehicle, operation, mode, custom } = lobby.A.state
+        const { vehicle, operation, mode, custom, mapId } = lobby.A.state
         const occupied = { A: [...lobby.A.crew.keys()] }
         if (lobby.B) occupied.B = [...lobby.B.crew.keys()]
-        return send(ws, { type: 'seats', vehicle, operation, mode, custom, occupied })
+        // En duel, montrer le parcours initial commun sans révéler les ordres
+        // de l'équipe adverse. L'absence de carte conserve le format historique.
+        const branch = lobby.duel ? lobby.initialBranch : lobby.A.state.branch
+        const map = { ...(mapId !== 'orne' && { mapId }), ...(branch && { branch }) }
+        return send(ws, { type: 'seats', vehicle, operation, mode, custom, occupied, ...map })
       }
       if (msg.type === 'join' && !client.role) {
         room = undefined
@@ -206,13 +216,18 @@ export function attachCrew(server, path = '/crew') {
       if (player.delta) delta = true
     }
     const full = JSON.stringify({ type: 'state', state: room.state, occupants })
-    let patch = null
+    let patch = null,
+      unchanged = false
     if (delta) {
       // One immutable reference per room. Do not retain the mutable simulation
       // itself, which updates the same systems and targets every frame.
       const current = JSON.parse(full).state
       if (room.reference && !force && room.frames < FULL_INTERVAL - 1) {
-        patch = JSON.stringify(encodeSnapshot(room.reference, current, occupants))
+        // En attente d'un adversaire, l'horloge du char est figée. Garder les
+        // mises à jour radio et du décompte, sans envoyer de paquets vides.
+        const diff = encodeSnapshot(room.reference, current, occupants)
+        unchanged = !diff.targets && !Object.keys(diff.state).length
+        if (!unchanged) patch = JSON.stringify(diff)
         room.frames++
       } else room.frames = 0
       room.reference = current
@@ -224,6 +239,7 @@ export function attachCrew(server, path = '/crew') {
         player.resync = true
         continue
       }
+      if (unchanged && player.delta && !player.resync) continue
       ws.send(player.delta && !player.resync && patch ? patch : full)
       player.resync = false
     }

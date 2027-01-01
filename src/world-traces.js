@@ -1,8 +1,7 @@
 import * as THREE from 'three'
-import { height } from './terrain.js'
 import { paint, rng } from './world-art.js'
 
-function tread() {
+function tread(frozen) {
   const rand = rng(2728)
   const map = paint(
     128,
@@ -10,18 +9,18 @@ function tread() {
     (c, w, h) => {
       const g = c.createLinearGradient(0, 0, w, 0)
       g.addColorStop(0, '#2c170900')
-      g.addColorStop(0.13, '#28130983')
-      g.addColorStop(0.5, '#3019085e')
-      g.addColorStop(0.87, '#28130983')
+      g.addColorStop(0.13, frozen ? '#4a596fab' : '#28130983')
+      g.addColorStop(0.5, frozen ? '#46567291' : '#3019085e')
+      g.addColorStop(0.87, frozen ? '#4a596fab' : '#28130983')
       g.addColorStop(1, '#2c170900')
       c.fillStyle = g
       c.fillRect(0, 0, w, h)
       for (let i = 0; i < 4; i++) {
         const y = i * 32
-        c.fillStyle = '#160f08ae'
+        c.fillStyle = frozen ? '#283543ac' : '#160f08ae'
         c.fillRect(9, y + 8, w - 18, 8)
         for (const x of [19, 69]) c.fillRect(x, y + 5, 39, 19)
-        c.fillStyle = '#ccaf8024'
+        c.fillStyle = frozen ? '#d3e2eca4' : '#ccaf8024'
         c.fillRect(11, y + 25, w - 22, 5)
       }
       for (let i = 0; i < 550; i++) {
@@ -36,7 +35,8 @@ function tread() {
 
 // Bounded ring of strips draped on the terrain. Each side accumulates its
 // own travel, so a turn compresses the inner prints and extends the outer ones.
-export function tracks(scene, low) {
+export function tracks(scene, low, { height, id, water }) {
+  const frozen = id === 'cimes'
   const limit = low ? 200 : 508
   const geo = new THREE.BufferGeometry()
   const pos = new THREE.Float32BufferAttribute(new Float32Array(limit * 12), 3)
@@ -56,7 +56,7 @@ export function tracks(scene, low) {
   geo.setDrawRange(0, 0)
   const time = { value: 0 }
   const mat = new THREE.MeshBasicMaterial({
-    map: tread(),
+    map: tread(frozen),
     transparent: true,
     side: THREE.DoubleSide,
     forceSinglePass: true,
@@ -65,6 +65,7 @@ export function tracks(scene, low) {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -2,
   })
+  mat.customProgramCacheKey = () => 'tracks-' + id
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNow = time
     shader.vertexShader =
@@ -72,7 +73,7 @@ export function tracks(scene, low) {
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-      pressure=1.-smoothstep(24.,38.,uNow-born);`,
+      pressure=1.-smoothstep(${frozen ? '35.,58.' : id === 'delta' ? '14.,25.' : '24.,38.'},uNow-born);`,
       )
     shader.fragmentShader =
       'varying float pressure;\n' +
@@ -113,7 +114,7 @@ export function tracks(scene, low) {
       geo.setDrawRange(0, 0)
     }
     time.value = s.time
-    if (Math.abs(s.x) < 10.3 && s.z >= 804.8 && s.z < 834.3) {
+    if ((Math.abs(s.x) < 10.3 && s.z >= 804.8 && s.z < 834.3) || water(s.x, s.z)) {
       last = null
       return
     }

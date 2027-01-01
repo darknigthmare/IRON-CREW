@@ -146,7 +146,7 @@ function nextStop(s) {
   say(s, 'radio', opening + ' Prochaine halte ' + heading + ' • ' + s.goal.label + '.')
 }
 
-// Le choix du chef à la Carrière conserve la dégradation des chenilles.
+// Le choix du chef à la deuxième halte conserve la dégradation des chenilles.
 // Une intervention ultérieure à l’arrêt peut rattraper ce choix.
 export function breakdown(s, fault, choice = false) {
   s.incident = true
@@ -318,7 +318,7 @@ export function updateMission(s, inputs, dt) {
   const confirm = mark || (!inputs.commander && s.atStop > 2.5)
   const { task, fault, count } = s.goal
   if (task === 'signal') {
-    if (!wasThere) say(s, 'radio', 'Belvédère atteint. Chef de char, confirmez la liaison avec Iris.')
+    if (!wasThere) say(s, 'radio', s.goal.label + '. Chef de char, confirmez la liaison avec Iris.')
     if (confirm) nextStop(s)
     return
   }

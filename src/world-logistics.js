@@ -1,10 +1,10 @@
-import { height } from './terrain.js'
 import { sign } from './world-art.js'
 import { contactPatch } from './world-shadow.js'
 
 // Six-wheel field transport. Parts are placed into the same spatial batches as
 // the hangar, so three trucks share geometry, material and distance culling.
-export function transport(scene, kit, x, z) {
+export function transport(scene, kit, x, z, terrain) {
+  const { height } = terrain
   const { box, detail, cover, drum, pane, light, plaque } = kit
   const y = height(x, z)
   const dark = 0x34362f,
@@ -16,7 +16,7 @@ export function transport(scene, kit, x, z) {
     belt = 0x554d35,
     tire = 0x282925
   const horizontal = Math.PI / 2
-  contactPatch(scene, 4.2, 8.5, 0.87)(x, z)
+  contactPatch(scene, 4.2, 8.5, 0.87, terrain)(x, z)
   box(x, y + 0.91, z, 1.92, 0.37, 6.45, dark)
   // Load bed and hooped canvas with tie-downs.
   box(x, y + 1.24, z - 0.97, 2.68, 0.22, 4.61, trim)

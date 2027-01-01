@@ -1,6 +1,6 @@
 // Simulation partagée entre le joueur solo et le serveur. Mètres, secondes,
 // angles en radians. Les valeurs sont des règles de jeu fictives.
-import { garage, height, blocked, onRoad, roadX, trainingGoal, trainingTargets } from './terrain.js'
+import { isMapId, terrainFor } from './terrain.js'
 
 import {
   OPERATIONS,
@@ -10,10 +10,22 @@ import {
   makeTargets,
   animateTargets,
   validateCustom,
+  customMinutes,
 } from './missions.js'
 import { say, updateMission, objective, breakdown } from './mission-flow.js'
 import { rolesFor } from './crew-roles.js'
-import { crewOrders, guideDriver, pace, prepareRound, syncCrew, tracking, watchHatch } from './crew-ai.js'
+import {
+  crewOrders,
+  followRoad,
+  guideDriver,
+  pace,
+  prepareRound,
+  routeX,
+  switchRoad,
+  syncCrew,
+  tracking,
+  watchHatch,
+} from './crew-ai.js'
 export { hint } from './mission-flow.js'
 export { ROLES, rolesFor } from './crew-roles.js'
 
@@ -28,6 +40,7 @@ const approach = (a, b, step) => a + clamp(b - a, -step, step)
 const has = (input, key) => input?.actions?.includes(key)
 const isFree = (s) => s.mode === 'training'
 const parked = (s) => Math.abs(s.speed) < 0.5
+const steeringRate = (speed) => 0.95 - Math.abs(speed) * 0.031
 
 export function intercom(s, role, message) {
   if (!rolesFor(s.vehicle).includes(role) || typeof message !== 'string' || s.phase !== 'playing') return
@@ -36,26 +49,33 @@ export function intercom(s, role, message) {
 }
 
 export function createSim(mode = 'mission', weather = 'clear', options = {}) {
+  const { mapId = 'orne', branch = false } = options
+  if (!isMapId(mapId)) throw new RangeError('Carte invalide.')
+  if (typeof branch !== 'boolean') throw new RangeError('Itinéraire invalide.')
+  const { garage, height, trainingGoal, trainingTargets } = terrainFor(mapId)
   const free = mode === 'training'
   const operation = free ? 'iris' : (options.operation ?? 'iris')
   const spec = OPERATIONS.find((item) => item.id === operation)
-  const custom = operation === 'custom' ? validateCustom(options.custom ?? DEFAULT_CUSTOM) : null
+  const custom = operation === 'custom' ? validateCustom(options.custom ?? DEFAULT_CUSTOM, mapId) : null
   if (!spec && !custom) throw new RangeError('Mission invalide.')
   const vehicle = options.vehicle === undefined ? 'belier' : options.vehicle
   if (!rolesFor(vehicle).length) throw new RangeError('Véhicule invalide.')
   const livery = options.livery ?? 'olive'
   if (!LIVERIES.includes(livery)) throw new RangeError('Livrée invalide.')
-  const stops = free ? [trainingGoal] : getRoute(operation, custom)
-  const course = free ? trainingTargets : makeTargets(operation, stops)
+  const stops = free ? [{ ...trainingGoal }] : getRoute(operation, custom, mapId)
+  const course = free ? trainingTargets : makeTargets(operation, stops, mapId)
   const s = {
     mode,
+    mapId,
+    branch,
+    branchActive: false,
     operation,
     vehicle,
     ...(vehicle === 'belierA' ? { nextRound: 'AP' } : {}),
     livery,
     custom,
     route: stops,
-    deadline: free ? 0 : (custom ?? spec).minutes * 60,
+    deadline: free ? 0 : 60 * (custom ? customMinutes(custom, mapId, stops) : spec.minutes),
     systems: { engine: 1, tracks: 1, radio: 1 },
     fault: null,
     repairs: 0,
@@ -122,7 +142,9 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
       ? 'Académie en ligne. Cibles réarmables, munitions illimitées.'
       : operation === 'iris'
         ? (vehicle === 'belierA' ? 'Bélier 04 A' : 'Bélier 04') +
-          ', ici Iris. Équipage isolé. Rejoignez le Belvédère, plein nord.'
+          ', ici Iris. Équipage isolé. Première halte au nord, ' +
+          s.goal.label +
+          '.'
         : (spec?.title ?? 'Exercice libre') + ' • première halte au nord, ' + s.goal.label + '.',
   )
   syncCrew(s, {})
@@ -131,7 +153,7 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
 
 // Une relève peut avoir lieu derrière un bâtiment. L'IA vérifie le couloir
 // devant les chenilles avant de lancer une recherche sur la grille locale.
-function obstacleAhead(s) {
+function obstacleAhead(s, blocked) {
   const speed = Math.max(0, s.speed)
   const horizon = 4 + speed * 0.3 + speed ** 2 / (s.weather === 'rain' ? 7.5 : 10.4)
   const dx = Math.sin(s.yaw)
@@ -142,9 +164,10 @@ function obstacleAhead(s) {
   return false
 }
 
-function detour(s) {
+function detour(s, terrain) {
+  const { blocked } = terrain
   const z = s.z + clamp(s.goal.z - s.z, -62, 62)
-  const target = { x: roadX(z), z }
+  const target = { x: routeX(s, terrain, z), z }
   const queue = [{ x: s.x, z: s.z, i: 0, j: 0 }]
   const seen = new Set([0])
   let best = queue[0]
@@ -179,7 +202,7 @@ function detour(s) {
   return path
 }
 
-function driveAI(s) {
+function driveAI(s, terrain) {
   if (s.obstructed && distance(s, s.goal) < 6) s.obstructed = false
   if (s.hold || (s.arrived && !s.obstructed) || s.incident || s.time < 1.2) return { brake: !parked(s) }
   if (!s.engine) {
@@ -188,8 +211,8 @@ function driveAI(s) {
   }
   if (!s.detour?.length && s.time >= (s.checkRoad ?? 0)) {
     s.checkRoad = s.time + 0.2
-    if (obstacleAhead(s)) {
-      s.detour = detour(s)
+    if (obstacleAhead(s, terrain.blocked)) {
+      s.detour = detour(s, terrain)
       if (s.detour.length) {
         say(s, 'driver', 'Passage encombré. Je contourne.')
         s.brake = !parked(s)
@@ -204,15 +227,25 @@ function driveAI(s) {
     return { drive: drive * clamp(1 - Math.abs(turn) * 2, 0, 1), steer: clamp(turn * 3, -1, 1) }
   }
   const d = distance(s, s.goal)
-  const look = Math.min(Math.abs(s.z - s.goal.z), 14 + Math.abs(s.speed) * 0.75)
-  const z = s.z + Math.sign(s.goal.z - s.z) * look
-  const x = z === s.goal.z ? s.goal.x : roadX(z)
+  // Suivi par point de poursuite. Réduire l'avance en Z dans les lacets
+  // pour conserver la même distance de visée sur les deux itinéraires.
+  const speed = Math.abs(s.speed)
+  const look = 8 + speed * 0.3
+  const advance = clamp(s.goal.z - s.z, -look, look)
+  const across = routeX(s, terrain, s.z + advance) - routeX(s, terrain, s.z)
+  const z = s.z + (advance * look) / Math.max(look, Math.hypot(advance, across))
+  const x = z === s.goal.z ? s.goal.x : routeX(s, terrain, z)
   const turn = angle(Math.atan2(x - s.x, s.z - z) - s.yaw)
+  const radius = Math.max(4, Math.hypot(x - s.x, z - s.z))
+  const gain = clamp((2 * speed) / (radius * steeringRate(speed)), 1.7, 5)
   const drive = d < 6 ? 0 : Math.min(pace(s), Math.sqrt(Math.max(0, d - 5) * 7)) / 17
-  return { drive: drive * clamp(1 - Math.abs(turn), 0, 1), steer: clamp(turn * 3, -1, 1) }
+  return { drive: drive * clamp(1 - Math.abs(turn), 0, 1), steer: clamp(turn * gain, -1, 1) }
 }
 
 function moveHull(s, input, dt) {
+  const terrain = terrainFor(s.mapId)
+  const { onRoad, blocked, height } = terrain
+  const previousZ = s.z
   if (input) {
     s.detour = null
     s.checkRoad = 0
@@ -221,7 +254,7 @@ function moveHull(s, input, dt) {
     s.engine = !s.engine
     say(s, 'driver', s.engine ? 'Moteur en marche.' : 'Moteur coupé.')
   }
-  const ai = input ? null : driveAI(s)
+  const ai = input ? null : driveAI(s, terrain)
   const { drive = 0, steer = 0 } = input || ai
   s.brake = has(input, 'brake') || !!ai?.brake || (s.brake && !parked(s))
   const road = onRoad(s.x, s.z)
@@ -230,11 +263,12 @@ function moveHull(s, input, dt) {
   const powerRatio = Math.min(1, s.systems.engine + 0.1) * traction
   const targetSpeed = power ? drive * powerRatio * (drive < 0 ? 6 : road ? 17 : 10) : 0
   const braking = !targetSpeed || s.speed * targetSpeed < 0 || Math.abs(targetSpeed) < Math.abs(s.speed)
-  const grip = s.weather === 'rain' ? (road ? 0.87 : 0.73) : 1
+  // En montagne les précipitations sont des chutes de neige.
+  const grip = s.weather !== 'rain' ? 1 : s.mapId === 'cimes' ? (road ? 0.79 : 0.64) : road ? 0.87 : 0.73
   const acceleration = grip * (s.brake ? 10 : braking ? 5.2 : road ? 3.9 : 2.6)
   s.speed = approach(s.speed, targetSpeed, acceleration * dt)
   s.steering = approach(s.steering, power ? steer : 0, dt * 5)
-  s.yaw = angle(s.yaw + s.steering * traction * (0.95 - Math.abs(s.speed) * 0.031) * dt)
+  s.yaw = angle(s.yaw + s.steering * traction * steeringRate(s.speed) * dt)
   const sin = Math.sin(s.yaw),
     cos = Math.cos(s.yaw)
   const x = s.x + sin * s.speed * dt,
@@ -252,10 +286,11 @@ function moveHull(s, input, dt) {
     else if (Math.abs(s.speed) > 2) say(s, 'driver', 'Obstacle. Il faut dégager les chenilles.')
     s.speed = 0
     if (!input && (!s.routeRetry || s.time >= s.routeRetry)) {
-      s.detour = detour(s)
+      s.detour = detour(s, terrain)
       s.routeRetry = s.time + 2
     }
   }
+  followRoad(s, terrain, previousZ, input)
   s.y = height(s.x, s.z)
   // Two pairs of contact points approximate track suspension and side slope.
   const sample = (a, b) => height(s.x + a, s.z + b) - height(s.x - a, s.z - b)
@@ -351,6 +386,7 @@ function fire(s, automatic = false) {
   }
   // Hits on the fictional range are intentionally forgiving. AP rewards
   // a direct hit while HE offers a wider proximity trigger.
+  const { height, blocked } = terrainFor(s.mapId)
   const ray = shotDirection(s)
   const point = (d) => ({ x: s.x + ray.x * d, y: s.y + 2.23 + ray.y * d, z: s.z + ray.z * d })
   let range = 650,
@@ -437,13 +473,13 @@ export function step(s, inputs, dt) {
 
   if (has(inputs.commander, 'hatch')) s.hatchOpen = !s.hatchOpen
   s.hatch = approach(s.hatch, s.hatchOpen ? 1 : 0, dt * 1.35)
-  const order = inputs.commander
-    ? has(inputs.commander, 'order')
-    : Object.values(inputs).some((input) => has(input, 'order'))
-  if (order) {
+  const command = (key) =>
+    inputs.commander ? has(inputs.commander, key) : Object.values(inputs).some((input) => has(input, key))
+  if (command('order')) {
     s.hold = !s.hold
     say(s, 'commander', s.hold ? 'Conducteur, halte.' : 'Conducteur, en route pour ' + s.goal.label + '.')
   }
+  if (!isFree(s) && command('branch')) switchRoad(s, terrainFor(s.mapId), say)
   moveHull(s, inputs.driver, dt)
   guideDriver(s, inputs, say)
   if (!automatic) loader(s, inputs.loader, dt)

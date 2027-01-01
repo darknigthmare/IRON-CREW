@@ -5,13 +5,13 @@ import { nearby, inspection } from './workshop.js'
 import { weathering } from './weathering.js'
 import { Recorder } from './recorder.js'
 import { pipeline } from './render.js'
-import { Resolution } from './resolution.js'
-import { decodeSnapshot } from './net.js'
+import { Resolution, FrameTimes } from './resolution.js'
+import { decodeSnapshot, SnapshotBuffer } from './net.js'
 import * as T from 'three'
 import { createTank } from './tank.js'
 import { createWorld } from './world.js'
 import { createSim, step, ROLES, rolesFor, TURN_RATE, LIFT_RATE } from './sim.js'
-import { blocked, height } from './terrain.js'
+import { terrainFor } from './terrain.js'
 import { $, roles, guide, touchControls, safe } from './ui.js'
 
 const clamp = (x, max = 1) => Math.max(-max, Math.min(max, x))
@@ -84,7 +84,8 @@ function effects(scene) {
   }
 }
 
-export function createScene(canvas, prefs) {
+export function createScene(canvas, prefs, mapId = 'orne') {
+  const { height } = terrainFor(mapId)
   const gl = canvas.getContext('webgl2', {
     alpha: false,
     antialias: false,
@@ -101,11 +102,13 @@ export function createScene(canvas, prefs) {
   renderer.shadowMap.type = T.PCFShadowMap
   const camera = new T.PerspectiveCamera(73, 1, 0.022, 2400)
   const scene = new T.Scene()
-  const world = createWorld(scene, { low })
+  const world = createWorld(scene, { low, mapId })
   const tank = createTank(scene, { low })
   const patina = weathering(tank)
   const post = pipeline(renderer, scene, camera, { low, cinematic })
   const adaptive = new Resolution()
+  const cadence = new FrameTimes()
+  renderer.info.autoReset = false
   const fx = effects(scene)
   const displays = {}
   tank.root.traverse((object) => {
@@ -130,6 +133,7 @@ export function createScene(canvas, prefs) {
   }
   const restore = () => {
     post.restore()
+    cadence.resume()
     lost = false
     resize()
   }
@@ -153,6 +157,22 @@ export function createScene(canvas, prefs) {
     canvas,
     panelAction,
     quality: prefs.quality,
+    cadence,
+    diagnostics() {
+      const timing = cadence.summary()
+      const { render, memory } = renderer.info
+      return {
+        timing,
+        software: !!soft,
+        pipeline: post.name,
+        width: canvas.width,
+        height: canvas.height,
+        calls: render.calls,
+        triangles: render.triangles,
+        textures: memory.textures,
+      }
+    },
+    mapId,
     dispose() {
       window.removeEventListener('resize', resize)
       canvas.removeEventListener('webglcontextlost', interrupt)
@@ -198,7 +218,18 @@ export function createScene(canvas, prefs) {
         const dist = zoom * Math.cos(tilt)
         const x = s.x + dist * Math.sin(heading),
           z = s.z - dist * Math.cos(heading)
-        const y = Math.max(height(x, z) + 0.37, s.y + 1.6 + zoom * Math.sin(tilt))
+        let y = Math.max(height(x, z) + 0.37, s.y + 1.6 + zoom * Math.sin(tilt))
+        if (zoom > 25) {
+          // Laisser passer le regard au-dessus du versant intermédiaire.
+          // L'altitude locale ménage aussi un dégagement au-dessus des cimes.
+          const aim = s.y + 1.53
+          y = Math.max(y, height(x, z) + 19)
+          for (let i = 1; i < 16; i++) {
+            const t = i / 16
+            const ground = height(s.x + (x - s.x) * t, s.z + (z - s.z) * t)
+            y = Math.max(y, aim + (ground + 1 - aim) / t)
+          }
+        }
         camera.position.set(x, y, z)
         const lead = 0.72 * Math.abs(Math.sin(rotation + s.turret))
         camera.lookAt(
@@ -211,7 +242,9 @@ export function createScene(canvas, prefs) {
       tank.update(s, role, view, dt, camera)
       world.update(s, camera, dt)
       fx(s)
+      renderer.info.reset()
       post.render(s, role, view, dt, prefs.adaptive ? adaptive.scale : 1)
+      if (!view.orbit) cadence.submit(performance.now())
       if (canvas.dataset.pipeline !== post.name) {
         canvas.dataset.pipeline = post.name
         canvas.dataset.shadows = String(renderer.shadowMap.enabled)
@@ -277,7 +310,22 @@ export class Play {
     this.introUntil = this.s.time + 9
   }
 
-  connect({ code, role, mode, join, name, weather, operation, livery, vehicle, custom, duel, team }) {
+  connect({
+    code,
+    role,
+    mode,
+    join,
+    name,
+    weather,
+    operation,
+    livery,
+    vehicle,
+    custom,
+    duel,
+    team,
+    mapId,
+    branch,
+  }) {
     return new Promise((resolve, reject) => {
       const socket = (this.socket = new WebSocket(crewUrl()))
       const timeout = setTimeout(() => reject(Error('Le serveur ne répond pas.')), 10000)
@@ -285,6 +333,8 @@ export class Play {
         this.send({
           type: 'join',
           delta: true,
+          mapId: join ? undefined : mapId,
+          branch: join ? undefined : branch,
           duel: join ? undefined : duel,
           team: join ? team : 'A',
           code: join ? code : '',
@@ -306,11 +356,13 @@ export class Play {
         if (msg.type === 'joined') {
           this.code = msg.code
           this.seat(msg.role)
+          this.snapshots = new SnapshotBuffer()
         }
         if (msg.type === 'state' || msg.type === 'patch') {
-          this.previous = this.connected ? this.s : null
-          this.receivedAt = performance.now()
-          this.s = decodeSnapshot(this.s, msg)
+          const next = decodeSnapshot(this.s, msg)
+          if (next === this.s) return
+          this.s = next
+          this.snapshots.push(next, performance.now())
           if (Object.keys(msg.occupants).length > 1) this.cooperated = true
           if (this.connected) this.recorder.add(this.s)
           this.crew = msg.occupants
@@ -376,7 +428,7 @@ export class Play {
     for (const side of [1, -1]) {
       const x = s.x + side * Math.cos(s.yaw) * 3.1,
         z = s.z + side * Math.sin(s.yaw) * 3.1
-      if (blocked(x, z, 0.35)) continue
+      if (terrainFor(this.s.mapId).blocked(x, z, 0.35)) continue
       this.walker = { x, z, stride: 0, eyes: PROFILES[this.role].eyes }
       this.center()
       this.view.optic = false
@@ -405,6 +457,7 @@ export class Play {
   }
   resume() {
     this.paused = false
+    this.scene.cadence?.resume()
     this.scene.resize()
     this.scene.canvas.focus({ preventScroll: true })
     this.last = performance.now()
@@ -452,6 +505,12 @@ export class Play {
     }
     if (this.s.vehicle === 'belierA' && this.role === 'gunner' && ['A', 'D'].includes(key)) {
       this.actions.push(key === 'A' ? 'ap' : 'he')
+      return
+    }
+    if (key === 'B' && this.s.mode === 'mission') {
+      if (this.role !== 'commander' && this.crew?.commander)
+        return this.notify('Le chef de char choisit l’itinéraire.')
+      this.actions.push('branch')
       return
     }
     const act = availableActions[this.role][key] || { R: 'repair', O: 'order', T: 'reset' }[key]
@@ -598,7 +657,7 @@ export class Play {
         b = z - s.z
       const u = a * Math.cos(s.yaw) + b * Math.sin(s.yaw),
         d = b * Math.cos(s.yaw) - a * Math.sin(s.yaw)
-      return !blocked(x, z, 0.35) && (Math.abs(u) > 2 || Math.abs(d) > 3.7)
+      return !terrainFor(this.s.mapId).blocked(x, z, 0.35) && (Math.abs(u) > 2 || Math.abs(d) > 3.7)
     }
     if (clear(w.x + dx, w.z)) w.x += dx
     if (clear(w.x, w.z + dz)) w.z += dz
@@ -633,6 +692,7 @@ export class Play {
       this.duty[this.role] = (this.duty[this.role] || 0) + dt
     if (s.phase !== 'playing') return this.finish()
     const role = this.outside ? 'outside' : this.role
+    this.survey?.update(s, this.walker)
     this.audio.update(s, role, dt, this.walker, this.view.yaw)
     this.refreshUI()
   }
@@ -641,20 +701,12 @@ export class Play {
     if (this.paused || this.ended) return
     const dt = Math.max(0.001, Math.min(0.25, (now - this.lastRender) / 1000))
     this.lastRender = now
-    this.view.shake = this.prefs.shake ? this.s.recoil : 0
+    // Lissage réservé à l'affichage. Les contrôles et la sauvegarde restent
+    // calés sur le dernier état validé par le serveur.
+    const pose = this.snapshots?.pose(now) ?? this.s
+    this.view.shake = this.prefs.shake ? pose.recoil : 0
     this.view.stable = !this.prefs.shake
     this.view.vacant = this.outside ? this.role : null
-    // Interpolate the most recent pair of 20 Hz snapshots for display only.
-    let pose = this.s
-    if (this.previous && now - this.receivedAt < 50) {
-      const progress = Math.max(0, (now - this.receivedAt) / 50)
-      pose = { ...this.s }
-      for (const field of ['x', 'y', 'z', 'yaw', 'pitch', 'roll', 'hatch', 'turret', 'elevation']) {
-        const from = this.previous[field],
-          delta = pose[field] - from
-        pose[field] = from + (field === 'yaw' || field === 'turret' ? angle(delta) : delta) * progress
-      }
-    }
     this.scene.render(pose, this.outside ? 'outside' : this.role, this.view, dt, this.walker)
     this.animation = requestAnimationFrame(this.frame)
   }

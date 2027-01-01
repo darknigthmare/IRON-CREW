@@ -1,4 +1,6 @@
 const { chromium } = require('playwright')
+const { writeFileSync, mkdirSync } = require('node:fs')
+const { join } = require('node:path')
 // Profil SwiftShader contrôlé du poste tireur. Voir docs/EQUIPAGE.md.
 ;(async () => {
   const b = await chromium.launch({
@@ -56,6 +58,20 @@ const { chromium } = require('playwright')
         document.querySelector('[data-act=deploy]').click()
       })
       await page.waitForFunction(() => window.metrics.length >= 16, null, { timeout: 120000, polling: 200 })
+      // Quinze intervalles réels, dont trois de chauffe. Seule la page
+      // existante soumet des images. Ne pas créer de seconde boucle WebGL.
+      if (process.env.IRON_PROFILE_DIR) {
+        const dir = process.env.IRON_PROFILE_DIR
+        mkdirSync(dir, { recursive: true })
+        const csv = await page.evaluate(() => {
+          const seq = window.metrics.slice(0, 16)
+          return seq
+            .slice(1)
+            .map((m, k) => [m.t - seq[k].t, m.calls].join(','))
+            .join('\n')
+        })
+        writeFileSync(join(dir, 'gunner-' + (i + 1) + '.csv'), 'frame_ms,draw_calls\n' + csv + '\n')
+      }
       console.log(
         JSON.stringify(
           await page.evaluate(() => {

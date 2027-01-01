@@ -1,10 +1,13 @@
+import { surveyKeys } from './survey.js'
+import { terrainFor } from './terrain.js'
+import { mapCanvas, mapPanel, forkControl } from './sector.js'
 import { ordersFor } from './crew-roles.js'
 import { PROFILES } from './crew-profiles.js'
 import { CREW_TASKS } from './crew-ai.js'
 import { boarding } from './lobby.js'
 import { stations, inspection } from './workshop.js'
-import { getRoute } from './missions.js'
-import { badges, operationFor, nextMission } from './career.js'
+import { getRoute, customMinutes, missionBrief } from './missions.js'
+import { badges, operationFor, nextMission, sectorLog } from './career.js'
 import { missionPicker, paintPicker, tasks, service } from './academy.js'
 import { icon, wordmark, tankIcon } from './art.js'
 import { ROLES, rolesFor, hint } from './sim.js'
@@ -83,7 +86,7 @@ export function home(prefs) {
       <div class="strap"><i class="slash"></i>Simulateur de blindés</div>
       <nav aria-label="Menu principal">${items.map(([a, label]) => btn(a, label + icon('next'), a, 'choice')).join('')}</nav>
     </div>
-    <div class="edition"><i class="slash"></i> v0.5.0 <span></span> Prototype</div>
+    <div class="edition"><i class="slash"></i> v0.6.0 <span></span> Prototype</div>
     <button class="spec" data-act="spec">${tankIcon}<span><small>VBC-04${prefs.vehicle === 'belierA' ? ' A' : ''}</small>Bélier</span>${icon('plus')}</button>`
   $('#menu').hidden = false
   $('#cover').hidden = false
@@ -171,14 +174,15 @@ function selectSeats(selected, crew, vehicle, s) {
   })
   return `<div class="seats ${vehicle === 'belierA' ? 'automatic' : ''}">${members.join('')}</div>`
 }
-export function briefing(setup, touch, saved) {
+export function briefing(setup, touch, saved, stats = {}) {
   const { role, net, join, name, code, weather, livery, duel, team, lobby } = setup
   const { mode, operation, custom } = lobby || setup
-  const { vehicle, occupied } = boarding(setup)
+  const { vehicle, occupied, mapId, branch } = boarding(setup)
+  const stops = getRoute(operation, custom, mapId)
   const crew = Object.fromEntries(occupied.map((seat) => [seat, 'Pris']))
   const mission = operationFor(operation)
   const manual = operation === 'custom'
-  const minutes = manual ? custom.minutes : mission.minutes
+  const minutes = manual ? customMinutes(custom, mapId, stops) : mission.minutes
   const free = mode === 'training'
   const title = join ? 'Rejoindre un équipage' : free ? 'Terrain d’essai' : mission.title
   dialog(
@@ -205,25 +209,25 @@ export function briefing(setup, touch, saved) {
         <p>${
           join
             ? lobby
-              ? `Bélier 04${vehicle === 'belierA' ? ' A' : ''} · ${free ? 'Terrain d’essai' : mission.title}`
+              ? `Bélier 04${vehicle === 'belierA' ? ' A' : ''} · ${terrainFor(mapId).name} · ${free ? 'Terrain d’essai' : mission.title}`
               : 'Entrez le code du groupe pour voir le véhicule et les places disponibles.'
             : free
-              ? 'Explorez les 4 km² de l’académie. Au nord du garage, trois cibles réarmables vous attendent. Munitions illimitées.'
+              ? 'Trois cibles réarmables au nord du garage. Munitions illimitées. Pour le carnet de terrain, restez trois secondes à moins de 25 m de chaque repère, à pied ou à l’arrêt.'
               : manual
                 ? tasks[custom.task] +
                   ' ' +
                   custom.sites.length * custom.count +
                   ' disques · ' +
-                  custom.minutes +
+                  minutes +
                   ' min.'
-                : mission.brief
+                : missionBrief(operation, mapId, weather)
         }</p>
         ${
           !join
             ? `<div class="conditions">${net ? `<select aria-label="Mode" id="mode"><option value="mission">Coopération</option><option value="duel" ${duel ? 'selected' : ''}>Duel chronométré</option><option value="training" ${free ? 'selected' : ''}>Académie</option></select>` : 'Conditions'}
         <select id="weather" aria-label="Conditions">${Object.entries({
           clear: 'Temps clair',
-          rain: 'Pluie',
+          rain: mapId === 'cimes' ? 'Neige' : 'Pluie',
           dusk: 'Crépuscule',
         })
           .map(([v, n]) => `<option value="${v}" ${v === weather ? 'selected' : ''}>${n}</option>`)
@@ -236,15 +240,15 @@ export function briefing(setup, touch, saved) {
         <p class="roleDesc">${!role ? 'Équipage complet. Vérifiez les places ou changez d’équipe.' : vehicle === 'belierA' && role === 'gunner' ? 'Visez les disques à la lunette. A et D sélectionnent AP ou HE pour le prochain cycle automatique.' : roles[role][1]}</p>${touch || !role ? '' : keyRow(free && ['loader', 'gunner'].includes(role) ? [['O', 'Départ'], ...keys[role]] : keys[role])}
         <small>L’IA occupe chaque poste libre. ${touch ? 'Choisissez un poste dans le menu de pause.' : 'Changez de place avec les touches ' + (vehicle === 'belierA' ? '1, 2 et 4.' : '1 à 4.')}</small>
       </div>
-      <canvas class="map" width="510" height="640"></canvas>
+      ${mapPanel({ mapId, branch, mode, join, stops })}
     </div>
-    ${saved && !net && !free ? btn('restore', 'Reprendre ' + operationFor(saved.s.operation).title + ' · ' + duration(saved.s.time) + ' · ' + roles[saved.role][0], 'solo', 'saved') : ''}
+    ${saved && !net && !free ? btn('restore', 'Reprendre ' + operationFor(saved.s.operation).title + ' · ' + terrainFor(saved.s.mapId).name + ' · ' + duration(saved.s.time) + ' · ' + roles[saved.role][0], 'solo', 'saved') : ''}
     <div class="actions">${btn('back', 'Retour', 'back', 'flat')}${btn('deploy', net ? (join ? (role ? 'Rejoindre' : 'Actualiser') : 'Créer et embarquer') : 'Embarquer', 'next', 'primary')}</div>`,
     true,
   )
   if (net) $('#playerName').value = name
   if (join) $('#code').value = code
-  drawMap($('.map'), mode, null, getRoute(operation, custom))
+  drawMap($('.map'), mode, null, stops, mapId, branch, surveyKeys(stats, mapId))
 }
 
 export function duration(seconds) {
@@ -252,12 +256,24 @@ export function duration(seconds) {
     .map((n) => String(n).padStart(2, '0'))
     .join(' : ')
 }
+function diagnostics(scene) {
+  const d = scene?.diagnostics?.()
+  if (!d) return ''
+  const { timing: t } = d
+  const ms = (v) => v.toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' ms'
+  return `<details class="diagnostics"><summary>Performances · ${d.pipeline}</summary>
+    <p>${d.width} × ${d.height} px${d.software ? ' · rendu logiciel' : ''}<br>
+    ${d.calls} appels de dessin · ${d.triangles.toLocaleString('fr-FR')} triangles · ${d.textures} textures</p>
+    ${t ? `<small>Sur ${t.n} intervalles entre rendus WebGL, médiane de ${ms(t.median)} et 95ᵉ percentile de ${ms(t.p95)}.</small>` : ''}</details>`
+}
+
 export function pause(session, map = false) {
   const { s, role, outside, crew, code } = session
   const screenRole = outside ? 'outside' : role
   const training = s.mode === 'training'
+  const visits = surveyKeys(session.survey?.log ?? {}, s.mapId)
   const title = map ? 'Carte de bord' : code ? 'Équipage' : 'Pause'
-  const tag = training ? 'Académie' : operationFor(s.operation).title
+  const tag = terrainFor(s.mapId).name + ' · ' + (training ? 'Académie' : operationFor(s.operation).title)
   dialog(
     tag + ' · ' + duration(s.time) + (training ? '' : ' / ' + duration(s.deadline)),
     title,
@@ -268,6 +284,19 @@ export function pause(session, map = false) {
         <h3>${safe(s.goal?.label || tag)}</h3>
         <p>${safe(s.objective)}. ${outside ? 'Approchez du véhicule pour embarquer.' : hint(s, role)}</p>
         ${s.duel ? `<h3>Duel · Char ${s.duel.team}</h3><p>Adversaire · ${s.duel.rival.players} à bord · ${s.duel.rival.hits} cibles · ${Math.round(s.duel.rival.distance)} m</p>` : ''}
+        ${map && !training ? forkControl(s.mapId, s.route, s.branch, outside || (role !== 'commander' && !!crew?.commander)) : ''}
+        ${
+          training && map
+            ? `<h3>Relevés · ${visits.length}/3</h3><small>Restez 3 s à moins de 25 m de chaque repère à pied ou à l’arrêt.</small>${terrainFor(
+                s.mapId,
+              )
+                .survey.map((p) => {
+                  const { x, z } = session.walker ?? s
+                  return `<div class="row">${p.label}<b>${visits.includes(p.kind) ? 'Relevé' : Math.round(Math.hypot(x - p.x, z - p.z)) + ' m'}</b></div>`
+                })
+                .join('')}`
+            : ''
+        }
         ${service(s)}
         ${!map && training && !code ? paintPicker(s.livery) : ''}
         ${
@@ -292,23 +321,32 @@ export function pause(session, map = false) {
                 .map((m) => `<p><b>${roles[m.role]?.[0] || 'Radio'}</b> ${safe(m.text)}</p>`)
                 .join('')}</div>`
             : `${selectSeats(role, crew, s.vehicle, s)}${keyRow(keys[screenRole])}
-          ${keyRow([['M', 'Carte'], ['H', 'Aide'], ['E', outside ? 'Entrer' : 'Sortir à l’arrêt'], ['R', 'Réparer'], [s.vehicle === 'belierA' ? '1, 2, 4' : '1–4', 'Postes'], ['C', 'Recentrer'], ...(training ? [['T', 'Réarmer']] : [])])}
+          ${keyRow([['M', 'Carte'], ['H', 'Aide'], ['E', outside ? 'Entrer' : 'Sortir à l’arrêt'], ['R', 'Réparer'], [s.vehicle === 'belierA' ? '1, 2, 4' : '1–4', 'Postes'], ['C', 'Recentrer'], ...(training ? [['T', 'Réarmer']] : [['B', 'Itinéraire']])])}
           <small>Faites glisser la vue pour regarder ou viser. Touchez les instruments pour les actionner.</small>`
         }
+        ${!map ? diagnostics(session.scene) : ''}
       </div>
-      <canvas class="map" width="510" height="640"></canvas>
+      ${mapCanvas}
     </div>
     ${code ? `<form id="radio"><input aria-label="Interphone" placeholder="Message à l’équipage" maxlength="100" required autocomplete="off"><button>Envoyer</button></form>` : ''}
     <div class="actions wrap">${btn('leave', 'Quitter', '', 'flat')}${!code && !training ? btn('save', 'Sauvegarder', '', 'flat') : ''}${!code ? btn('photo', 'Photo', 'photo', 'flat') + (session.recorder.length > 2 ? btn('replay', 'Replay', 'replay', 'flat') : '') : ''}${btn('settings', 'Options', 'settings', 'flat')}${btn(map ? 'pause' : 'map', map ? 'Équipage' : 'Carte', map ? 'crew' : 'map', 'flat')}${btn('resume', 'Reprendre', 'solo', 'primary')}</div>`,
     true,
   )
-  drawMap($('.map'), s.mode, s)
+  drawMap(
+    $('.map'),
+    s.mode,
+    session.walker ? { ...s, x: session.walker.x, z: session.walker.z, yaw: session.view.yaw } : s,
+    s.route,
+    s.mapId,
+    s.branch,
+    visits,
+  )
 }
 export function report({ s, code, recorder }, log, awards = []) {
-  const next = nextMission(log)
+  const next = nextMission(sectorLog(log, s.mapId))
   const nextButton = !code && s.phase === 'won' && next && s.operation !== 'custom'
   dialog(
-    operationFor(s.operation).title + ' · Débriefing',
+    terrainFor(s.mapId).name + ' · ' + operationFor(s.operation).title,
     s.duel
       ? s.duel.winner === 'draw'
         ? 'Match nul'
@@ -327,7 +365,7 @@ export function report({ s, code, recorder }, log, awards = []) {
     <div class="row">Tirs effectués <b>${s.shots}</b></div>
     <div class="row">Réparations <b>${s.repairs || 0}</b></div>
     ${awards.map((id) => `<p class="earned">${icon('medal')} ${badges[id][0]}</p>`).join('')}
-    ${!next && s.phase === 'won' && s.operation !== 'custom' ? '<h3>Campagne terminée</h3>' : ''}
+    ${!next && s.phase === 'won' && s.operation !== 'custom' ? '<h3>Campagne du secteur terminée</h3>' : ''}
     <div class="actions wrap">${btn('leave', 'Menu', 'back', 'flat')}${recorder.length > 2 ? btn('replay', 'Replay', 'replay', 'flat') : ''}${btn('again', 'Rejouer', 'solo', nextButton ? 'flat' : 'primary')}${nextButton ? btn('chapter:' + next.id, next.title, 'next', 'primary') : ''}</div>`,
     false,
     false,
@@ -350,6 +388,8 @@ export function guide(session) {
     controls.splice(-2)
     controls.push(...ordersFor(s, session.crew))
   }
+  if (!outside && s.mode === 'mission' && (role === 'commander' || !session.crew?.commander))
+    controls.push(['B', 'Itinéraire'])
   if (s.drill) controls.pop()
   if (s.incident) controls.unshift(['R', 'Réparer'])
   if (!outside && s.mode === 'training' && s.targets.every((t) => t.down)) controls.unshift(['T', 'Réarmer'])

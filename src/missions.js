@@ -1,6 +1,6 @@
 // Les positions et les règles proviennent exclusivement du simulateur.
 // L'éditeur transmet un itinéraire par indices, jamais du code ou des coordonnées.
-import { height, route, targets, trainingGoal } from './terrain.js'
+import { terrainFor, isMapId } from './terrain.js'
 
 export const OPERATIONS = [
   {
@@ -46,8 +46,56 @@ export const DEFAULT_CUSTOM = {
 export const LIVERIES = ['olive', 'sable', 'ardoise']
 export const DEFENSE_SECONDS = 75
 
-export function validateCustom(config) {
-  if (!config || typeof config !== 'object' || Array.isArray(config)) return null
+export function missionBrief(operation, mapId = 'orne', weather) {
+  const mission = OPERATIONS.find((item) => item.id === operation) ?? CUSTOM
+  if (operation === 'echo' && weather && weather !== 'rain')
+    return mission.brief.replace(' sous la pluie', '')
+  if (operation === 'echo' && mapId === 'cimes') return mission.brief.replace('la pluie', 'la neige')
+  const brief = weather && weather !== 'dusk' ? mission.brief.replace(' au crépuscule', '') : mission.brief
+  if (mapId === 'orne' || !['iris', 'bastion'].includes(operation)) return brief
+  const [first, second, third, fourth] = terrainFor(mapId).route.map((site) => '« ' + site.label + ' »')
+  if (operation === 'iris')
+    return `Confirmez la liaison à la halte ${first}, validez les disques à ${second} puis ramenez l’équipage de ${third} à ${fourth}.`
+  return `Protégez le convoi${!weather || weather === 'dusk' ? ' au crépuscule' : ''}. À ${second} puis à ${third}, validez deux vagues de cibles en 75 secondes. Décidez du sort des chenilles et évacuez l’équipe vers ${fourth}.`
+}
+
+// Longueur en plan calculée depuis le garage, par pas de cinq mètres au plus.
+// Les haltes sont communes aux deux routes, y compris au retour vers le sud.
+export function routeMetres(stops, mapId = 'orne', alternate = undefined) {
+  const { garage, roadX, branch } = terrainFor(mapId)
+  let distance = 0
+  let from = garage.z
+  for (const { z } of stops) {
+    const n = Math.max(1, Math.ceil(Math.abs(z - from) / 5))
+    const step = (z - from) / n
+    let main = 0,
+      alternative = 0
+    let previous = roadX(from),
+      other = previous
+    for (let i = 1; i <= n; i++) {
+      const sample = from + step * i
+      const x = roadX(sample)
+      const via = branch && sample >= branch.end && sample <= branch.start ? branch.xAt(sample) : x
+      main += Math.hypot(step, x - previous)
+      alternative += Math.hypot(step, via - other)
+      previous = x
+      other = via
+    }
+    distance += alternate === undefined ? Math.max(main, alternative) : alternate ? alternative : main
+    from = z
+  }
+  return distance
+}
+
+// Le détour se décide en jeu. Le délai est fixé avant le départ d'après
+// la plus longue liaison à chaque étape, à 11 m/s de moyenne sur le parcours.
+export function customMinutes(custom, mapId = 'orne', stops = getRoute('custom', custom, mapId)) {
+  return Math.max(custom.minutes, Math.ceil(routeMetres(stops, mapId) / (60 * 11)))
+}
+
+export function validateCustom(config, mapId = 'orne') {
+  if (!config || typeof config !== 'object' || Array.isArray(config) || !isMapId(mapId)) return null
+  const { route } = terrainFor(mapId)
   const { sites, task, count, minutes, incident, returnHome } = config
   if (
     !Array.isArray(sites) ||
@@ -65,10 +113,10 @@ export function validateCustom(config) {
   return { sites: [...sites], task, count, minutes, incident, returnHome }
 }
 
-const stop = (index, task, count = 0, fault = null) => ({ ...route[index], task, count, fault })
-const base = () => ({ ...trainingGoal, label: 'Retour à la base', task: 'return', count: 0 })
-
-export function getRoute(operation = 'iris', custom = DEFAULT_CUSTOM) {
+export function getRoute(operation = 'iris', custom = DEFAULT_CUSTOM, mapId = 'orne') {
+  const { route, trainingGoal } = terrainFor(mapId)
+  const stop = (index, task, count = 0, fault = null) => ({ ...route[index], task, count, fault })
+  const base = () => ({ ...trainingGoal, label: 'Retour à la base', task: 'return', count: 0 })
   if (operation === 'echo')
     return [
       stop(0, 'recon'),
@@ -81,7 +129,7 @@ export function getRoute(operation = 'iris', custom = DEFAULT_CUSTOM) {
   if (operation === 'bastion')
     return [stop(0, 'moving', 2), stop(1, 'defense', 4, 'tracks'), stop(2, 'defense', 5), stop(3, 'evac')]
   if (operation === 'custom') {
-    const c = validateCustom(custom)
+    const c = validateCustom(custom, mapId)
     if (!c) return []
     const service = Math.floor(c.sites.length / 2)
     const stops = c.sites.map((site, i) =>
@@ -95,8 +143,8 @@ export function getRoute(operation = 'iris', custom = DEFAULT_CUSTOM) {
 
 // Le parcours de tir est implanté dans les couloirs dégagés au nord de
 // chaque halte. Les vagues réutilisent la piste, sans disques superposés.
-export function makeTargets(operation, stops) {
-  if (operation === 'iris') return targets.map((t) => ({ ...t, active: true }))
+export function makeTargets(operation, stops, mapId = 'orne') {
+  if (operation === 'iris') return terrainFor(mapId).targets.map((t) => ({ ...t, active: true }))
   return stops.flatMap(({ x, z, count, task }, stage) => {
     const split = task === 'defense' ? Math.ceil(count / 2) : count
     return Array.from({ length: count }, (_, i) => {
@@ -118,6 +166,7 @@ export function makeTargets(operation, stops) {
 }
 
 export function animateTargets(s) {
+  const { height } = terrainFor(s.mapId)
   for (const [i, t] of s.targets.entries()) {
     if (!t.active || !t.speed || t.down) continue
     t.x = t.origin + 8 * Math.sin(s.time * t.speed + i * 1.65)
