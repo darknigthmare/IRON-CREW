@@ -1,3 +1,5 @@
+import { vehicleRecord } from './fleet.js'
+import { convoyLabel, escorted } from './convoy.js'
 import { surveyKeys } from './survey.js'
 import { terrainFor } from './terrain.js'
 import { mapCanvas, mapPanel, forkControl } from './sector.js'
@@ -37,6 +39,7 @@ export const roles = {
 const keys = {
   driver: [
     ['F', 'Moteur'],
+    ['V', 'Caméra arrière'],
     ['ZQSD', 'Conduire'],
     ['Espace', 'Frein'],
   ],
@@ -86,7 +89,7 @@ export function home(prefs) {
       <div class="strap"><i class="slash"></i>Simulateur de blindés</div>
       <nav aria-label="Menu principal">${items.map(([a, label]) => btn(a, label + icon('next'), a, 'choice')).join('')}</nav>
     </div>
-    <div class="edition"><i class="slash"></i> v0.7.0 <span></span> Prototype</div>
+    <div class="edition"><i class="slash"></i> v0.8.0 <span></span> Prototype</div>
     <button class="spec" data-act="spec">${tankIcon}<span><small>VBC-04${prefs.vehicle === 'belierA' ? ' A' : ''}</small>Bélier</span>${icon('plus')}</button>`
   $('#menu').hidden = false
   $('#cover').hidden = false
@@ -113,8 +116,12 @@ export function settings(p) {
     <label class="row">Indicatif<input type="text" id="profileName" placeholder="Pilote" maxlength="20"></label>
     <label class="row">Volume général<input type="range" min="0" max="1" step=".05" value="${p.mute ? 0 : p.volume}" data-pref="volume"></label>
     ${check('captions', 'Sous-titres radio')}
+    ${check('radioPriority', 'Atténuer les bruits pendant la radio')}
+    ${check('mono', 'Son mono')}
     ${window.speechSynthesis ? check('voice', 'Lecture vocale de la radio') : ''}
     <label class="row">Aide aux commandes<select data-pref="help">${['Non', 'À l’entrée', 'Toujours'].map((m, i) => `<option value="${i}" ${p.help === i ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+    ${check('persistentWear', 'Conserver l’usure en campagne solo')}
+    <small>La sortie suivante reprend l’état du véhicule. Révision à pied depuis Carrière → Parc.</small>
     ${check('shake', 'Vibrations de la caméra')}
     ${check('touch', 'Commandes tactiles')}
     ${check('controller', 'Manette standard')}
@@ -146,12 +153,12 @@ export function spec(stats, livery, vehicle) {
     <p>Véhicule blindé fictif de l’académie. ${automated ? 'Trois membres d’équipage. Le tireur sélectionne la prochaine munition et le convoyeur la charge.' : 'Quatre membres d’équipage, chargement manuel et tourelle indépendante.'}</p>
     <div class="row">Châssis <b>7,0 × 3,6 m</b></div>
     <div class="row">Munitions d’exercice <b>AP · HE</b></div>
-    <div class="row">Missions réussies <b>${stats.wins}</b></div>
+    <div class="row">Missions solo réussies sur cette variante <b>${vehicleRecord(stats, vehicle).wins}</b></div>
     <div class="row">Record Iris <b>${stats.best ? duration(stats.best) : '—'}</b></div>
     <div class="actions">${btn('garage', 'Explorer le garage', 'garage', 'primary')}</div>`,
   )
 }
-const portraits = {
+export const portraits = {
   driver: new URL('./crew/driver.webp', import.meta.url).href,
   gunner: new URL('./crew/gunner.webp', import.meta.url).href,
   loader: new URL('./crew/loader.webp', import.meta.url).href,
@@ -276,17 +283,18 @@ export function pause(session, map = false) {
   const terrain = terrainFor(s.mapId)
   const next = nextBranch(s, terrain)
   const canChoose = !outside && (role === 'commander' || !crew?.commander)
-  const title = map ? 'Carte de bord' : code ? 'Équipage' : 'Pause'
+  const title = s.workshop ? 'Atelier du parc' : map ? 'Carte de bord' : code ? 'Équipage' : 'Pause'
   const tag = terrainFor(s.mapId).name + ' · ' + (training ? 'Académie' : operationFor(s.operation).title)
   dialog(
     tag + ' · ' + duration(s.time) + (training ? '' : ' / ' + duration(s.deadline)),
     title,
     `
-    ${code ? `<div class="groupCode">Code du groupe <b>${code}</b> ${btn('copy', 'Copier')}<small>Partie en cours</small></div>` : ''}
+    ${code ? `<div class="groupCode">Code du groupe <b>${code}</b> ${btn('copy', 'Copier')}<small id="crewLink" aria-live="polite">${safe(session.linkLabel)}</small></div>` : ''}
     <div class="split ${map ? 'chart' : ''}">
       <div class="brief">
         <h3>${safe(s.goal?.label || tag)}</h3>
-        <p>${safe(s.objective)}. ${outside ? 'Approchez du véhicule pour embarquer.' : hint(s, role)}</p>
+        <p>${s.workshop ? '' : safe(s.objective) + '. '}${outside ? inspection(s, session.walker) : hint(s, role)}</p>
+        ${escorted(s) ? `<h3>Convoi Aurore · ${s.deliveries}/2 livraisons</h3><div class="row">${convoyLabel(s)}<b>${s.breaks} rupture(s)</b></div><small>Restez à moins de 125 m du camion. À bord, le conducteur le surveille avec V.</small>` : ''}
         ${s.duel ? `<h3>Duel · Char ${s.duel.team}</h3><p>Adversaire · ${s.duel.rival.players} à bord · ${s.duel.rival.hits} cibles · ${Math.round(s.duel.rival.distance)} m</p>` : ''}
         ${
           map && !training
@@ -320,9 +328,10 @@ export function pause(session, map = false) {
             : ''
         }
         ${service(s)}
-        ${!map && training && !code ? paintPicker(s.livery) : ''}
+        ${s.workshop ? '<h3>Entretien à pied</h3><p>Approchez du composant et appuyez sur R. Moteur à l’arrière, chenilles sur les flancs et radio à l’avant. Chaque révision est enregistrée séparément.</p>' + btn('park', 'Retour au parc', 'garage', 'flat') : ''}
+        ${!map && training && !code && !s.workshop ? paintPicker(s.livery) : ''}
         ${
-          outside && !map && training && !code
+          outside && !map && training && !code && !s.workshop
             ? `<h3>Atelier mécanique</h3>${
                 s.drill
                   ? btn('cancelDrill', 'Interrompre le contrôle', '', 'flat')
@@ -342,7 +351,14 @@ export function pause(session, map = false) {
                 .slice(-6)
                 .map((m) => `<p><b>${roles[m.role]?.[0] || 'Radio'}</b> ${safe(m.text)}</p>`)
                 .join('')}</div>`
-            : `${selectSeats(role, crew, s.vehicle, s)}${keyRow(keys[screenRole])}
+            : s.workshop
+              ? keyRow([
+                  ['ZQSD', 'Marcher'],
+                  ['R', 'Réviser'],
+                  ['C', 'Recentrer'],
+                  ['H', 'Aide'],
+                ])
+              : `${selectSeats(role, crew, s.vehicle, s)}${keyRow(keys[screenRole])}
           ${keyRow([['M', 'Carte'], ['H', 'Aide'], ['E', outside ? 'Entrer' : 'Sortir à l’arrêt'], ['R', 'Réparer'], [s.vehicle === 'belierA' ? '1, 2, 4' : '1–4', 'Postes'], ['C', 'Recentrer'], ...(training ? [['T', 'Réarmer']] : [['B', 'Itinéraire']])])}
           <small>Faites glisser la vue pour regarder ou viser. Touchez les instruments pour les actionner.</small>`
         }
@@ -384,12 +400,14 @@ export function report({ s, code, recorder }, log, awards = []) {
     <div class="row">Durée <b>${duration(s.time)}</b></div>
     <div class="row">Distance parcourue <b>${Math.round(s.distance)} m</b></div>
     <div class="row">Cibles atteintes <b>${s.hits} / ${s.targets.length}</b></div>
+    ${escorted(s) ? `<div class="row">Livraisons d’Aurore <b>${s.deliveries} / 2</b></div><div class="row">Ruptures de contact <b>${s.breaks}</b></div>` : ''}
     <div class="row">Tirs effectués <b>${s.shots}</b></div>
     ${s.resupplied ? `<div class="row">Munitions reçues à l’atelier <b>${s.resupplied}</b></div>` : ''}
     ${s.operation === 'traversee' && s.decision ? `<div class="row">Zone affaissée <b>${s.decision === 'detour' ? 'Contournée' : 'Chenilles touchées'}</b></div>` : ''}
     <div class="row">Réparations <b>${s.repairs || 0}</b></div>
     ${awards.map((id) => `<p class="earned">${icon('medal')} ${badges[id][0]}</p>`).join('')}
     ${!next && s.phase === 'won' && s.operation !== 'custom' ? '<h3>Campagne du secteur terminée</h3>' : ''}
+    ${!code && s.operation !== 'custom' ? service(s) + btn('maintain:' + s.vehicle, 'Réviser au garage', 'garage', 'flat') : ''}
     <div class="actions wrap">${btn('leave', 'Menu', 'back', 'flat')}${recorder.length > 2 ? btn('replay', 'Replay', 'replay', 'flat') : ''}${btn('again', 'Rejouer', 'solo', nextButton ? 'flat' : 'primary')}${nextButton ? btn('chapter:' + next.id, next.title, 'next', 'primary') : ''}</div>`,
     false,
     false,
@@ -414,8 +432,8 @@ export function guide(session) {
   }
   if (!outside && (s.mode === 'mission' || s.visit) && (role === 'commander' || !session.crew?.commander))
     controls.push(['B', 'Itinéraire'])
-  if (s.drill) controls.pop()
-  if (s.incident) controls.unshift(['R', 'Réparer'])
+  if (s.drill || s.workshop) controls.pop()
+  if (s.incident || s.workshop) controls.unshift(['R', s.workshop ? 'Réviser' : 'Réparer'])
   if (!outside && s.mode === 'training' && s.targets.every((t) => t.down)) controls.unshift(['T', 'Réarmer'])
   return `<div>${code ? `<b>Groupe ${code}</b> · ` : ''}${instruction}</div>${keyRow([...controls, ['M', 'Carte'], ['Échap', 'Menu'], ['H', 'Masquer']])}`
 }
@@ -424,7 +442,9 @@ export function touchControls({ role, outside, s, crew = {} }) {
   const buttons = {
     driver: [
       ['F', 'Moteur'],
+      ['V', 'Caméra arrière'],
       ['Space', 'Frein'],
+      ['V', 'Caméra'],
     ],
     commander: [['F', 'Trappe'], ['V', 'Zoom'], ['O', 'Ordre'], ['Space', 'Radio'], ...ordersFor(s, crew)],
     gunner: [
@@ -440,9 +460,9 @@ export function touchControls({ role, outside, s, crew = {} }) {
   }[screenRole]
   if (!outside && role !== 'commander' && role !== 'driver' && s.hold) buttons.push(['O', 'Départ'])
   if (!outside && role === 'gunner' && s.vehicle === 'belierA') buttons.push(['A', 'AP'], ['D', 'HE'])
-  if (s.incident || outside) buttons.push(['R', 'Réparer'])
+  if (s.incident || outside) buttons.push(['R', s.workshop ? 'Réviser' : 'Réparer'])
   if (!outside && s.mode === 'training' && s.targets.every((t) => t.down)) buttons.push(['T', 'Réarmer'])
   return `<div class="touch-top">${tool('map', 'Carte', 'map')}${tool('pause', 'Pause', 'pause')}</div>
     ${outside || role === 'driver' ? '<div id="stick"><i></i></div>' : ''}
-    <div class="touch-bottom">${(s.drill ? buttons : [...buttons, ['E', outside ? 'Entrer' : 'Sortir']]).map(([key, title]) => btn('tap:' + key, title)).join('')}</div>`
+    <div class="touch-bottom">${(s.drill || s.workshop ? buttons : [...buttons, ['E', outside ? 'Entrer' : 'Sortir']]).map(([key, title]) => btn('tap:' + key, title)).join('')}</div>`
 }

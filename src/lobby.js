@@ -10,13 +10,18 @@ export function crewUrl() {
 // vacancy when the player boards, even if the group has changed since.
 export function lookupSeats(code, receive) {
   const socket = new WebSocket(crewUrl())
-  const timer = setTimeout(() => socket.close(), 5000)
-  socket.onclose = () => clearTimeout(timer)
-  socket.onopen = () => socket.send(JSON.stringify({ type: 'seats', code }))
-  socket.onmessage = ({ data }) => {
+  const finish = (result) => {
+    clearTimeout(timer)
+    socket.onclose = socket.onmessage = socket.onopen = null
     socket.close()
-    receive(JSON.parse(data))
+    receive(result)
   }
+  const unavailable = () =>
+    finish({ type: 'error', message: 'Impossible de consulter les postes. Vérifiez la connexion.' })
+  const timer = setTimeout(unavailable, 5000)
+  socket.onclose = unavailable
+  socket.onopen = () => socket.send(JSON.stringify({ type: 'seats', code }))
+  socket.onmessage = ({ data }) => finish(JSON.parse(data))
 }
 
 export function boarding(setup) {

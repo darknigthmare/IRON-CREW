@@ -36,6 +36,12 @@ function exercise(mapId, vehicle, operation, hz, custom) {
   assert.equal(s.hits, s.targets.length, name)
   assert.equal(s.shots, s.hits, name)
   assert.equal(s.repairs, operation === 'traversee' && branch ? 0 : 1, name)
+  if (operation === 'escorte') {
+    assert.equal(s.deliveries, 2, name)
+    assert.equal(s.breaks, 0, name)
+    assert.equal(s.truckLanes, branch ? 7 : 0, name)
+    assert.ok(s.truckGap < 56 && s.truckSpeed < 0.6, name)
+  }
   if (operation === 'endurance') {
     assert.equal(s.resupplied, 8, name)
     assert.equal(s.hits, 24, name)

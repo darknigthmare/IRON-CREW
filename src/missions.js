@@ -42,6 +42,13 @@ export const OPERATIONS = [
     weather: 'rain',
     brief: 'Rejoignez le poste avancé, ravitaillez le char et rentrez à la base après les exercices de nuit.',
   },
+  {
+    id: 'escorte',
+    title: 'Convoi Aurore',
+    minutes: 24,
+    weather: 'dusk',
+    brief: 'Guidez Aurore au dépôt, sans perdre le camion de liaison.',
+  },
 ]
 export const CUSTOM = {
   id: 'custom',
@@ -63,6 +70,10 @@ export const DEFENSE_SECONDS = 75
 
 export function missionBrief(operation, mapId = 'orne', weather) {
   const mission = OPERATIONS.find((item) => item.id === operation) ?? CUSTOM
+  if (operation === 'escorte') {
+    const { route } = terrainFor(mapId)
+    return `Ouvrez la route jusqu’à « ${route[5].label} ». Gardez le camion à moins de 125 m et attendez-le à chaque halte. Deux livraisons à confirmer par radio. Le conducteur peut contrôler l’arrière avec V.`
+  }
   if (operation === 'traversee' || operation === 'endurance') {
     const { route, branches } = terrainFor(mapId)
     if (operation === 'traversee')
@@ -84,7 +95,7 @@ export function missionBrief(operation, mapId = 'orne', weather) {
 // Les deux routes ont le même point de départ. Le tracé bis est confondu
 // avec la route principale dans les zones où les voies se rejoignent.
 const distances = new WeakMap()
-function mileage(t, z, bis) {
+export function mileage(t, z, bis) {
   let index = distances.get(t)
   const { minZ, maxZ } = t.bounds
   if (!index) {
@@ -161,6 +172,15 @@ export function getRoute(operation = 'iris', custom = DEFAULT_CUSTOM, mapId = 'o
   const { route, trainingGoal } = terrainFor(mapId)
   const stop = (index, task, count = 0, fault = null) => ({ ...route[index], task, count, fault })
   const base = () => ({ ...trainingGoal, label: 'Retour à la base', task: 'return', count: 0 })
+  if (operation === 'escorte')
+    return [
+      stop(0, 'recon'),
+      stop(1, 'moving', 3),
+      stop(2, 'delivery'),
+      stop(3, 'fixed', 2, 'tracks'),
+      stop(4, 'defense', 4),
+      stop(5, 'delivery'),
+    ]
   if (operation === 'traversee')
     return [
       stop(1, 'recon'),

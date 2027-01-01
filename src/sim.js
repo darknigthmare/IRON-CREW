@@ -1,5 +1,7 @@
 // Simulation partagée entre le joueur solo et le serveur. Mètres, secondes,
 // angles en radians. Les valeurs sont des règles de jeu fictives.
+import { halfGauge } from './suspension.js'
+import { advanceConvoy, truckContact, convoyState } from './convoy.js'
 import { requestStop } from './free-drive.js'
 import { isMapId, terrainFor } from './terrain.js'
 
@@ -102,6 +104,9 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
     roll: 0,
     speed: 0,
     distance: 0,
+    trackLeft: 0,
+    trackRight: 0,
+    ...(operation === 'escorte' ? convoyState(terrainFor(mapId)) : {}),
     engine: false,
     hold: free,
     slow: false,
@@ -276,12 +281,13 @@ function moveHull(s, input, dt, terrain) {
   const acceleration = clamp(effort + clamp(gravity, -3, 3), 0.7, 10)
   s.speed = approach(s.speed, targetSpeed, acceleration * dt)
   s.steering = approach(s.steering, power ? steer : 0, dt * 5)
-  s.yaw = angle(s.yaw + s.steering * traction * steeringRate(s.speed) * dt)
+  const deltaYaw = s.steering * traction * steeringRate(s.speed) * dt
+  s.yaw = angle(s.yaw + deltaYaw)
   const sin = Math.sin(s.yaw),
     cos = Math.cos(s.yaw)
   const x = s.x + sin * s.speed * dt,
     z = s.z - cos * s.speed * dt
-  if (!blocked(x, z, 2.1)) {
+  if (!blocked(x, z, 2.1) && !truckContact(s, terrain, x, z, 3.6)) {
     s.x = x
     s.z = z
     const meters = Math.abs(s.speed * dt)
@@ -300,6 +306,8 @@ function moveHull(s, input, dt, terrain) {
       s.routeRetry = s.time + 2
     }
   }
+  s.trackLeft += s.speed * dt + halfGauge * deltaYaw
+  s.trackRight += s.speed * dt - halfGauge * deltaYaw
   followRoad(s, terrain, previousZ, input)
   s.y = height(s.x, s.z)
   // Two pairs of contact points approximate track suspension and side slope.
@@ -493,6 +501,7 @@ export function step(s, inputs, dt) {
   if (isFree(s)) requestStop(s, inputs, terrain, say)
   if (command('branch')) switchRoad(s, terrain, say)
   moveHull(s, inputs.driver, dt, terrain)
+  if (s.operation === 'escorte') advanceConvoy(s, terrain, dt, say)
   guideDriver(s, inputs, say, terrain)
   if (!automatic) loader(s, inputs.loader, dt)
   if (s.operation !== 'iris') animateTargets(s)

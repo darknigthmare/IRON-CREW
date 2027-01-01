@@ -1,7 +1,9 @@
+import { truckContact } from './convoy.js'
 import { isVisit } from './free-drive.js'
 import { ordersFor } from './crew-roles.js'
 import { PROFILES } from './crew-profiles.js'
 import { crewUrl } from './lobby.js'
+import { CrewLink } from './crew-link.js'
 import { nearby, inspection } from './workshop.js'
 import { weathering } from './weathering.js'
 import { Recorder } from './recorder.js'
@@ -102,6 +104,7 @@ export function createScene(canvas, prefs, mapId = 'orne') {
   renderer.shadowMap.enabled = !low
   renderer.shadowMap.type = T.PCFShadowMap
   const camera = new T.PerspectiveCamera(73, 1, 0.022, 2400)
+  const rearRotation = new T.Quaternion().setFromEuler(new T.Euler(-0.085, Math.PI, 0, 'YXZ'))
   const scene = new T.Scene()
   const world = createWorld(scene, { low, mapId })
   const tank = createTank(scene, { low })
@@ -202,7 +205,8 @@ export function createScene(canvas, prefs, mapId = 'orne') {
         gl.deleteSync(fence)
         fence = null
       }
-      camera.fov = view.fov || (view.optic ? 21 : role === 'outside' ? 59 : 73)
+      const rear = role === 'driver' && view.optic
+      camera.fov = view.fov || (rear ? 62 : view.optic ? 21 : role === 'outside' ? 59 : 73)
       if (camera.aspect < 1) camera.fov = Math.min(106, camera.fov / Math.sqrt(camera.aspect))
       camera.updateProjectionMatrix()
       if (walker) {
@@ -215,7 +219,7 @@ export function createScene(canvas, prefs, mapId = 'orne') {
       }
       if (view.orbit && role === 'outside') {
         const { rotation, tilt, zoom } = view.orbit
-        const heading = rotation - s.yaw
+        const { heading, lead } = tank.orbit(s, rotation)
         const dist = zoom * Math.cos(tilt)
         const x = s.x + dist * Math.sin(heading),
           z = s.z - dist * Math.cos(heading)
@@ -232,7 +236,6 @@ export function createScene(canvas, prefs, mapId = 'orne') {
           }
         }
         camera.position.set(x, y, z)
-        const lead = 0.72 * Math.abs(Math.sin(rotation + s.turret))
         camera.lookAt(
           s.x + lead * Math.sin(s.yaw + s.turret),
           s.y + 1.53,
@@ -241,6 +244,11 @@ export function createScene(canvas, prefs, mapId = 'orne') {
       }
       patina.update(s)
       tank.update(s, role, view, dt, camera)
+      if (rear) {
+        // Caméra solidaire de la plaque arrière, au-dessus des grilles.
+        camera.position.set(0, 1.94, 3.78).applyMatrix4(tank.root.matrixWorld)
+        camera.quaternion.copy(tank.root.quaternion).multiply(rearRotation)
+      }
       world.update(s, camera, dt)
       fx(s)
       renderer.info.reset()
@@ -299,6 +307,10 @@ export class Play {
     this.runId = saved?.runId || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
     this.duty = saved?.duty || {}
     this.s = saved?.s ?? createSim(setup.mode, setup.weather, setup)
+    if (!saved && !setup.net && setup.condition) {
+      this.s.systems = { ...setup.condition }
+      if (setup.workshop) this.s.workshop = true
+    }
     this.autoStage = this.s.stage
     this.autoTime = this.s.time
     this.seat(saved?.role ?? setup.role)
@@ -329,64 +341,62 @@ export class Play {
     mapId,
     branch,
   }) {
-    return new Promise((resolve, reject) => {
-      const socket = (this.socket = new WebSocket(crewUrl()))
-      const timeout = setTimeout(() => reject(Error('Le serveur ne répond pas.')), 10000)
-      socket.onopen = () =>
-        this.send({
-          type: 'join',
-          delta: true,
-          mapId: join ? undefined : mapId,
-          branch: join ? undefined : branch,
-          duel: join ? undefined : duel,
-          team: join ? team : 'A',
-          code: join ? code : '',
-          role,
-          mode,
-          name,
-          weather,
-          operation,
-          livery,
-          vehicle,
-          custom: operation === 'custom' ? custom : undefined,
-        })
-      socket.onmessage = (event) => {
-        const msg = JSON.parse(event.data)
-        if (msg.type === 'error') {
-          if (this.code) this.notify(msg.message)
-          else reject(Error(msg.message))
-        }
-        if (msg.type === 'joined') {
-          this.code = msg.code
-          this.seat(msg.role)
-          this.snapshots = new SnapshotBuffer()
-        }
-        if (msg.type === 'state' || msg.type === 'patch') {
-          const next = decodeSnapshot(this.s, msg)
-          if (next === this.s) return
-          this.s = next
-          this.snapshots.push(next, performance.now())
-          if (Object.keys(msg.occupants).length > 1) this.cooperated = true
-          if (this.connected) this.recorder.add(this.s)
-          this.crew = msg.occupants
-          if (!this.connected) {
-            clearTimeout(timeout)
-            this.connected = true
-            this.notify('Code du groupe · ' + this.code + '   —   Échap pour le retrouver')
-            resolve()
-          }
-        }
-      }
-      socket.onclose = () => {
-        clearTimeout(timeout)
-        if (this.ended) return
-        if (this.connected) this.disconnected()
-        else reject(Error('Connexion impossible. Vérifiez le serveur de jeu.'))
-      }
+    this.socket = new CrewLink(crewUrl(), {
+      notify: this.notify,
+      status: (text) => {
+        const label = $('#crewLink')
+        if (label) label.textContent = text
+      },
+      interrupted: () => {
+        this.resetKeys()
+        this.audio.idle()
+        if (this.s.phase === 'playing')
+          this.notify('Liaison interrompue. Reconnexion au groupe ' + this.code + '…')
+      },
+      disconnected: (message) => {
+        if (!this.ended && this.s.phase === 'playing') this.disconnected(message)
+      },
+      joined: (role, code) => {
+        this.code = code
+        this.seat(role)
+        this.snapshots = new SnapshotBuffer()
+      },
+      frame: (msg) => {
+        if (this.ended || this.s.phase !== 'playing') return
+        const next = decodeSnapshot(this.s, msg)
+        if (next === this.s) return
+        this.s = next
+        this.snapshots.push(next, performance.now())
+        if (Object.keys(msg.occupants).length > 1) this.cooperated = true
+        this.crew = msg.occupants
+        this.recorder.add(next)
+        // Le menu local suspend tick, le serveur continue sa mission.
+        if (next.phase !== 'playing' && this.paused && this.last !== undefined) this.finish()
+      },
     })
+    return this.socket
+      .connect({
+        mapId: join ? undefined : mapId,
+        branch: join ? undefined : branch,
+        duel: join ? undefined : duel,
+        team: join ? team : 'A',
+        code: join ? code : '',
+        role,
+        mode,
+        name,
+        weather,
+        operation,
+        livery,
+        vehicle,
+        custom: operation === 'custom' ? custom : undefined,
+      })
+      .then(() => this.notify('Code du groupe · ' + this.code + '   —   Échap pour le retrouver'))
+  }
+  get linkLabel() {
+    return this.socket?.label
   }
   send(data) {
-    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(data))
+    return this.socket?.send(data) ?? false
   }
   get outside() {
     return !!this.walker
@@ -400,6 +410,7 @@ export class Play {
     this.introUntil = this.s.time + 7
   }
   changeRole(role) {
+    if (this.socket && !this.socket.online) return
     if (!rolesFor(this.s.vehicle).includes(role))
       return this.notify('Le Bélier 04 A possède un chargeur automatique.')
     if (this.crew[role] && role !== this.role) return this.notify('Poste déjà occupé.')
@@ -412,6 +423,10 @@ export class Play {
     if (this.outside) this.view.yaw = Math.atan2(this.s.x - this.walker.x, this.walker.z - this.s.z)
   }
   enter() {
+    if (this.s.workshop) {
+      this.notify('Atelier du parc. Ouvrez Échap pour consulter le carnet ou quitter.')
+      return false
+    }
     if (this.s.drill) {
       this.notify('Terminez le contrôle ou interrompez-le depuis le menu de pause.')
       return false
@@ -431,7 +446,8 @@ export class Play {
     for (const side of [1, -1]) {
       const x = s.x + side * Math.cos(s.yaw) * 3.1,
         z = s.z + side * Math.sin(s.yaw) * 3.1
-      if (terrainFor(this.s.mapId).blocked(x, z, 0.35)) continue
+      if (terrainFor(s.mapId).blocked(x, z, 0.35) || truckContact(s, terrainFor(s.mapId), x, z, 0.35))
+        continue
       this.walker = { x, z, stride: 0, eyes: PROFILES[this.role].eyes }
       this.center()
       this.view.optic = false
@@ -478,7 +494,7 @@ export class Play {
     for (const id of ['#captions', '#guidance', '#touch']) $(id).replaceChildren()
   }
   command(key) {
-    if (this.paused) return
+    if (this.paused || (this.socket && !this.socket.online)) return
     if (key === 'E') return this.outside ? this.enter() : this.exit()
     if (key === 'C') return this.center()
     if (key === 'H') {
@@ -491,7 +507,9 @@ export class Play {
       if (key === 'R') {
         const point = nearby(this.s, this.walker)
         if (!point || (this.s.fault && this.s.fault !== point)) this.notify(inspection(this.s, this.walker))
-        else this.actions.push('repair')
+        else {
+          this.actions.push('repair', 'service:' + point)
+        }
       }
       return
     }
@@ -501,9 +519,9 @@ export class Play {
       this.actions.push(order[2])
       return
     }
-    if (key === 'V' && (this.role === 'gunner' || this.role === 'commander')) {
+    if (key === 'V' && this.role !== 'loader') {
       this.view.optic = !this.view.optic
-      if (this.view.optic && this.role === 'gunner') this.center()
+      if (this.role === 'driver' || (this.view.optic && this.role === 'gunner')) this.center()
       return
     }
     if (this.s.vehicle === 'belierA' && this.role === 'gunner' && ['A', 'D'].includes(key)) {
@@ -593,6 +611,7 @@ export class Play {
     document.addEventListener('pointercancel', release, opt)
   }
   rotate(dx, dy) {
+    if (!this.outside && this.role === 'driver' && this.view.optic) return
     const scale = this.prefs.sensitivity * (this.view.optic ? 0.0012 : 0.0038)
     if (this.role === 'gunner' && !this.outside) {
       this.aimX = clamp(this.aimX + dx * scale, 0.45)
@@ -650,6 +669,7 @@ export class Play {
     return data
   }
   walk(dt, { drive, steer }, run) {
+    if (this.s.workshop && this.s.incident) return
     const s = this.s,
       w = this.walker
     const v = ((run ? 6.4 : 3.65) * dt) / Math.max(1, Math.hypot(drive, steer))
@@ -660,7 +680,11 @@ export class Play {
         b = z - s.z
       const u = a * Math.cos(s.yaw) + b * Math.sin(s.yaw),
         d = b * Math.cos(s.yaw) - a * Math.sin(s.yaw)
-      return !terrainFor(this.s.mapId).blocked(x, z, 0.35) && (Math.abs(u) > 2 || Math.abs(d) > 3.7)
+      return (
+        !terrainFor(s.mapId).blocked(x, z, 0.35) &&
+        !truckContact(s, terrainFor(s.mapId), x, z, 0.35) &&
+        (Math.abs(u) > 2 || Math.abs(d) > 3.7)
+      )
     }
     if (clear(w.x + dx, w.z)) w.x += dx
     if (clear(w.x, w.z + dz)) w.z += dz
@@ -673,6 +697,8 @@ export class Play {
     this.last = now
     const s = this.s
     if (this.socket) {
+      // Ne comptabiliser ni temps de poste ni relevés pendant la coupure.
+      if (!this.socket.online && s.phase === 'playing') return
       if (now - this.sent >= 32 || this.actions.length) {
         const input = this.readInput(Math.max(0.016, Math.min(0.18, (now - this.sent) / 1000)))
         this.send({ type: 'input', ...input })
@@ -685,7 +711,9 @@ export class Play {
         // Le véhicule reste immobilisé pendant une inspection à pied.
         const inputs = { [this.role]: input }
         if (this.outside && this.role !== 'driver') inputs.driver = neutral()
+        const activeRepair = s.workshop && s.fault
         step(s, inputs, worldStep)
+        if (activeRepair && !s.incident) this.onService?.(activeRepair)
         this.recorder.add(s)
         if (s.phase !== 'playing') break
         this.budget -= worldStep
@@ -729,7 +757,7 @@ export class Play {
 
   get showGuide() {
     return (
-      (this.s.drill && this.prefs.help !== 0) ||
+      ((this.s.drill || this.s.workshop) && this.prefs.help !== 0) ||
       (this.s.duel && (this.s.duel.status !== 'racing' || this.s.duel.eliminated)) ||
       this.prefs.help === 2 ||
       (this.prefs.help === 1 && this.s.time < this.introUntil)
@@ -740,6 +768,7 @@ export class Play {
     const optic = $('#optic')
     optic.hidden = !this.view.optic
     optic.classList.toggle('binoculars', this.role === 'commander')
+    optic.classList.toggle('rear', this.role === 'driver')
     const msg = s.radio.at(-1)
     const visible = this.prefs.captions && msg && s.time - msg.time < 5.5 && !this.outside
     const key = visible ? msg.id : 0

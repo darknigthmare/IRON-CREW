@@ -9,11 +9,42 @@ const linear = [
   'speed',
   'hatch',
   'distance',
+  'trackLeft',
+  'trackRight',
   'steering',
   'elevation',
   'recoil',
 ]
 const wrapped = ['yaw', 'turret']
+const truck = ['truckZ', 'truckDistance', 'truckGap', 'truckSpeed']
+
+// Le simulateur modifie ses disques et ses systèmes en place. Comparer les
+// valeurs de l’image précédente, jamais l’identité de l’objet du simulateur.
+// Un tableau et ses éléments inchangés restent partagés entre images.
+function archive(value, before) {
+  if (!value || typeof value !== 'object') return value
+  const list = Array.isArray(value)
+  if (!before || typeof before !== 'object' || list !== Array.isArray(before)) before = undefined
+  let next = before
+  if (!before || (list && value.length !== before.length)) next = list ? new Array(value.length) : {}
+  for (const key in value) {
+    const item = archive(value[key], before?.[key])
+    if (next === before) {
+      if (item === before[key] && Object.hasOwn(before, key)) continue
+      next = list ? before.slice() : { ...before }
+    }
+    next[key] = item
+  }
+  if (before && !list) {
+    for (const key in before) {
+      if (Object.hasOwn(value, key)) continue
+      if (next === before) next = { ...before }
+      delete next[key]
+    }
+  }
+  return next === before ? before : Object.freeze(next)
+}
+
 const count = 1201
 export class Recorder {
   constructor() {
@@ -34,11 +65,13 @@ export class Recorder {
   }
   add(s) {
     if (this.length && s.time - this.end < 0.09999 && s.phase === 'playing') return
-    const sample = {
-      ...s,
-      targets: s.targets.map((t) => ({ ...t })),
-      radio: s.radio.slice(),
-      systems: { ...s.systems },
+    const previous = this.at(this.length - 1)
+    const sample = { ...s }
+    // syncCrew remplace immuablement les intentions modifiées. Les autres
+    // objets, y compris les états de duel, sont archivés par valeur.
+    for (const key in sample) {
+      if (key !== 'crewAI' && sample[key] && typeof sample[key] === 'object')
+        sample[key] = archive(sample[key], previous?.[key])
     }
     if (this.length < count) this.samples.push(sample)
     else {
@@ -58,18 +91,31 @@ export class Recorder {
     }
     const a = this.at(i),
       b = this.at(j)
+    if (a.time === t) return a
     const f = (t - a.time) / (b.time - a.time)
     const pose = { ...a, time: t }
     for (const k of linear) pose[k] = a[k] + (b[k] - a[k]) * f
+    if (a.dispatched && b.dispatched) {
+      for (const k of truck) pose[k] = a[k] + (b[k] - a[k]) * f
+    }
     for (const k of wrapped) {
       const d = b[k] - a[k]
       pose[k] = a[k] + Math.atan2(Math.sin(d), Math.cos(d)) * f
     }
-    pose.targets = a.targets.map((p, n) => {
-      const q = b.targets[n]
-      if (!q) return p
-      return { ...p, x: p.x + (q.x - p.x) * f, z: p.z + (q.z - p.z) * f, y: p.y + (q.y - p.y) * f }
-    })
+    if (a.targets !== b.targets) {
+      for (let n = 0; n < a.targets.length; n++) {
+        const p = a.targets[n],
+          q = b.targets[n]
+        if (!q || p === q || (p.x === q.x && p.y === q.y && p.z === q.z)) continue
+        if (pose.targets === a.targets) pose.targets = a.targets.slice()
+        pose.targets[n] = {
+          ...p,
+          x: p.x + (q.x - p.x) * f,
+          z: p.z + (q.z - p.z) * f,
+          y: p.y + (q.y - p.y) * f,
+        }
+      }
+    }
     return pose
   }
 }

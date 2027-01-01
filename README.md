@@ -25,7 +25,17 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
 
-## Trois secteurs de 64 km² · 0.7.0
+## Convoi Aurore · 0.8.0
+
+Dans **Jouer en solo → Convoi Aurore**, escortez le camion jusqu’au dépôt. Au volant, utilisez **V** pour surveiller l’arrière et **M** pour vérifier l’écart. À la place du chef, ouvrez l’écoutille pour le relevé, puis confirmez chaque livraison avec **Espace** quand le camion s’est arrêté. Attendez huit secondes avant de repartir.
+
+[![Le conducteur surveille Aurore dans les Cimes de Sagne](docs/images/aurore-08.jpg)](docs/CONVOI_AURORE.md)
+
+Après le débriefing, **Carrière → Parc → Inspecter à pied** permet de réviser chaque véhicule. Dans **Paramètres**, activez la conservation de l’usure pour repartir avec la mécanique dans l’état où vous l’avez laissée. La 0.8 ajoute aussi la suspension animée, les sons spatialisés, la priorité aux messages radio, le mode mono et la reprise de poste après une coupure réseau.
+
+[Guide et mesures de la 0.8](docs/CONVOI_AURORE.md) · [Vingt améliorations proposées](docs/PRIORITES_08.md)
+
+## Trois secteurs de 64 km²
 
 Dans **Jouer en solo**, lancez **La Traversée** pour franchir les cols, le bocage ou les digues sur 10 à 12 km. **Longue Veille** vous ramène au pas de tir après 20 à 24 km de route, une halte de ravitaillement et un changement de lumière. Laissez le siège du conducteur à l’IA pour observer le trajet depuis la tourelle.
 
@@ -38,7 +48,7 @@ Dans **Jouer en solo**, lancez **La Traversée** pour franchir les cols, le boca
 | ![Route du moulin](src/textures/orne.webp) | ![Gare du téléphérique](src/textures/cimes.webp) | ![Digue du phare](src/textures/delta.webp) |
 | Chemin du moulin | Corniche ouest | Digue est |
 
-Choisissez le paysage dans **Jouer en solo**, **Coopération**, **Carrière** ou **Terrain d’essai**. Les cinq opérations se jouent dans chaque secteur. La carte affiche les haltes, les distances et la route en rouge. Touchez le sélecteur d’itinéraire pour changer la route de départ. Le chef de char peut encore donner l’ordre **B** avant la prochaine bifurcation.
+Choisissez le paysage dans **Jouer en solo**, **Coopération**, **Carrière** ou **Terrain d’essai**. Les six opérations se jouent dans chaque secteur. La carte affiche les haltes, les distances et la route en rouge. Touchez le sélecteur d’itinéraire pour changer la route de départ. Le chef de char peut encore donner l’ordre **B** avant la prochaine bifurcation.
 
 [Guide des trois secteurs et mesures de la 0.6](docs/SECTEURS.md) · [Opérations et éditeur](docs/OPERATIONS.md)
 
@@ -63,9 +73,9 @@ Le **Musée des blindés** présente trente études 3D de variantes réelles, av
 
 Les GLB du musée utilisent Git LFS. Après clonage, lancez `git lfs pull` avant la compilation. Avec Blender 4.3.2, `blender --background --python scripts/vehicles/build.py` régénère les trente fichiers natifs dans `build/vehicles`. Ils sont aussi fournis dans l’archive de livraison.
 
-## Jouer à IRON CREW 0.7.0
+## Jouer à IRON CREW 0.8.0
 
-L’académie propose **cinq opérations, un terrain d’essai, un atelier et un éditeur** sur trois cartes distinctes de 64 km² chacune. Le Bélier 04 embarque quatre personnes. Sur le 04 A, le chargement automatique ramène l’équipage à trois. Les deux véhicules sont fictifs. L’IA occupe chaque siège libre.
+L’académie propose **six opérations, un terrain d’essai, un atelier et un éditeur** sur trois cartes distinctes de 64 km² chacune. Le Bélier 04 embarque quatre personnes. Sur le 04 A, le chargement automatique ramène l’équipage à trois. Les deux véhicules sont fictifs. L’IA occupe chaque siège libre.
 
 ![Bélier 04 dans le hangar de l’académie, rendu du jeu en mode Cinéma](docs/images/hangar-02.jpg)
 
@@ -97,10 +107,10 @@ Choisissez **Jouer en solo → Conducteur → Embarquer**. Démarrez avec **F**.
 
 | Poste | Commandes |
 | --- | --- |
-| Conducteur | **F** démarre ou coupe le moteur. **ZQSD**, **WASD** ou les flèches pilotent le char. **Espace** freine. |
+| Conducteur | **F** démarre ou coupe le moteur. **ZQSD**, **WASD** ou les flèches pilotent le char. **Espace** freine. **V** bascule sur la caméra arrière. |
 | Tireur | **V** active la lunette. Visez par glissement ou avec les flèches. **Espace** ou un clic court tire. Sur le 04 A, **A** ou **D** sélectionne le prochain AP ou HE. |
 | Chargeur du 04 | **A** prend une cartouche AP, **D** une HE. **Espace** lance le cycle lorsque la culasse est vide. |
-| Chef de char | **F** manœuvre l’écoutille. **V** active les jumelles. **O** donne l’ordre de marche ou de halte à l’IA. **L** bascule l’allure du conducteur IA et **X** suspend ou autorise le tir IA. À la manette, utilisez les boutons d’épaule gauche et droit. **Espace** permet de confirmer par radio, de désigner un disque ou de demander le transfert des rescapés. |
+| Chef de char | **F** manœuvre l’écoutille. **V** active les jumelles. **O** donne l’ordre de marche ou de halte à l’IA. **L** bascule l’allure du conducteur IA et **X** suspend ou autorise le tir IA. À la manette, utilisez les boutons d’épaule gauche et droit. **Espace** permet de confirmer par radio, de désigner un disque ou de demander le transfert des rescapés ou des cargaisons. |
 
 **M** affiche la carte, le diagnostic et le journal radio. **1, 2, 3 et 4** changent de poste, sauf le **3** sur le 04 A. **R** lance la réparation à l’arrêt. **H** affiche ou masque le guide. Maintenez le clic et glissez pour regarder autour de vous. **C** recentre la vue. Les cadrans sont interactifs. Touchez par exemple l’écran de navigation du conducteur pour consulter la carte.
 
@@ -110,8 +120,8 @@ Sur écran tactile, faites glisser la vue et utilisez le joystick et les boutons
 
 - **Garage** démarre à pied. Marchez avec ZQSD ou WASD et courez avec Maj. Ouvrez **Échap → Atelier mécanique** et choisissez une panne. Approchez de l’arrière pour le moteur, d’un flanc pour les chenilles ou de l’avant pour la radio, puis appuyez sur **R**. **E** permet de monter près du véhicule ou de descendre à l’arrêt.
 - **Terrain d’essai** permet de conduire et de tirer librement. Pour envoyer le conducteur IA à une des huit haltes ou au pas de tir, choisissez **M → Itinéraire libre → Départ**. **O** commande la marche ou la halte. **T** réarme les trois disques. Pour les relevés, consultez **M** et restez trois secondes à moins de 25 m du repère à pied ou à l’arrêt.
-- **Carrière** conserve séparément les records des cinq opérations de chaque secteur, les qualifications, les distinctions et le journal. **Éditeur** permet d’ordonner les haltes, de choisir un exercice, des cibles, un délai, une panne et un trajet de retour. Consultez [le guide des opérations](docs/OPERATIONS.md).
-- **Échap** ouvre le menu. En mission solo, **Sauvegarder** crée un point de reprise accessible depuis **Jouer en solo**. Au-delà de l’académie, **Reprise auto** utilise un emplacement distinct à chaque étape et après deux minutes de trajet. Le stockage est local au navigateur. Les modes **Photo** et **Replay** permettent de choisir la caméra, y compris la vue aérienne, le zoom et d’enregistrer un PNG. Le replay en mémoire couvre environ les deux dernières minutes de jeu.
+- **Carrière** conserve séparément les records des six opérations de chaque secteur, les qualifications, les distinctions et le journal. **Éditeur** permet d’ordonner les haltes, de choisir un exercice, des cibles, un délai, une panne et un trajet de retour. Consultez [le guide des opérations](docs/OPERATIONS.md).
+- **Échap** ouvre le menu. En mission solo, **Sauvegarder** crée un point de reprise accessible depuis **Jouer en solo**. Au-delà de l’académie, **Reprise auto** utilise un emplacement distinct à chaque étape et après deux minutes de trajet. Un échec préserve les points de reprise. Une victoire libère ceux de cette sortie. Le stockage est local au navigateur. Les modes **Photo** et **Replay** permettent de choisir la caméra, y compris la vue aérienne, le zoom et d’enregistrer un PNG. Le replay en mémoire couvre environ les deux dernières minutes de jeu.
 
 ### Coopération et duel
 
@@ -121,7 +131,7 @@ Chaque participant doit pouvoir atteindre le même serveur HTTP et sa route WebS
 2. Chaque autre joueur choisit **Rejoindre**, saisit le code et choisit un poste libre. Le serveur vérifie la disponibilité à l’embarquement. Pour écrire sur l’interphone, ouvrez le menu d’équipage ou la carte. La partie continue pendant leur consultation.
 3. En **Duel chronométré**, l’hôte pilote avec l’équipe A. Un adversaire choisit **Duel · B**. Le décompte démarre à partir d’une personne par équipe. Les deux chars effectuent le même parcours sur des terrains séparés. Le premier équipage à terminer gagne.
 
-Une déconnexion rend le poste à l’IA. Revenez avec le code et un siège libre. La sortie à pied en réseau est réservée au conducteur et reste locale. Le serveur suspend un salon vide pendant quinze minutes. Son redémarrage efface les salons.
+Lors d’une coupure, le poste reste réservé vingt secondes et le même onglet tente de le reprendre automatiquement sur la même instance. L’IA assure le relais tant que la partie avance. Quitter volontairement libère la place. Au-delà du délai, revenez avec le code et un siège libre. La sortie à pied en réseau est réservée au conducteur et reste locale. Le serveur suspend un salon vide pendant quinze minutes. Son redémarrage efface les salons.
 
 ### Vérification et périmètre
 

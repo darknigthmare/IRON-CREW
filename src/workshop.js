@@ -21,6 +21,7 @@ export function exercise(s, walker, key) {
   if (
     !Object.hasOwn(stations, key) ||
     s.mode !== 'training' ||
+    s.workshop ||
     s.incident ||
     !walker ||
     Math.abs(s.speed) > 0.3
@@ -34,6 +35,13 @@ export function exercise(s, walker, key) {
 export function inspection(s, walker) {
   if (s.repair > 0 && s.incident) return s.objective
   const key = nearby(s, walker)
+  if (s.workshop) {
+    if (key) return stations[key].label + (s.systems[key] < 1 ? ' · R pour réviser.' : ' · révision à jour.')
+    const pending = Object.keys(stations).find((k) => s.systems[k] < 1)
+    return pending
+      ? stations[pending].label + ' · approchez-vous ' + stations[pending].location + '.'
+      : 'Révision terminée. Échap pour retrouver le carnet.'
+  }
   if (s.drill && s.incident) {
     const target = stations[s.drill]
     return key === s.drill

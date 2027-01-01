@@ -222,6 +222,11 @@ export function bendSpeed(s, terrain) {
 export function pace(s) {
   if (s.slow) return 6
   if (s.operation === 'endurance') return 8
+  if (s.operation === 'escorte')
+    return Math.min(
+      s.hatchOpen ? 9 : 12,
+      Math.max(4, (s.weather === 'rain' ? 11 : 13) - Math.max(0, s.truckGap - 38) * 0.18),
+    )
   if (s.hatchOpen || s.hatch > 0.1) return 9
   return s.weather === 'rain' ? 15 : 16
 }

@@ -3,7 +3,7 @@ import { contactPatch } from './world-shadow.js'
 
 // Six-wheel field transport. Parts are placed into the same spatial batches as
 // the hangar, so three trucks share geometry, material and distance culling.
-export function transport(scene, kit, x, z, terrain) {
+export function transport(scene, kit, x, z, terrain, mobile) {
   const { height } = terrain
   const { box, detail, cover, drum, pane, light, plaque } = kit
   const y = height(x, z)
@@ -16,7 +16,7 @@ export function transport(scene, kit, x, z, terrain) {
     belt = 0x554d35,
     tire = 0x282925
   const horizontal = Math.PI / 2
-  contactPatch(scene, 4.2, 8.5, 0.87, terrain)(x, z)
+  if (!mobile) contactPatch(scene, 4.2, 8.5, 0.87, terrain)(x, z)
   box(x, y + 0.91, z, 1.92, 0.37, 6.45, dark)
   // Load bed and hooped canvas with tie-downs.
   box(x, y + 1.24, z - 0.97, 2.68, 0.22, 4.61, trim)
@@ -78,6 +78,7 @@ export function transport(scene, kit, x, z, terrain) {
     drum(x + a * 1.021, y + 0.813, z + 0.395, 0.51, 1.29, 0.51, steel, horizontal)
     for (const dz of [0, 0.83]) drum(x + a * 1.021, y + 0.813, z + dz, 0.539, 0.082, 0.539, dark, horizontal)
     for (const row of [-2.31, -0.97, 2.37]) {
+      const { drum, detail } = mobile?.axle(row) ?? kit
       const wheelY = height(x + a * 1.14, z + row) + 0.553
       drum(x + a * 1.14, wheelY, z + row, 1.16, 0.45, 1.16, tire, 0, 0, horizontal)
       drum(x + a * 1.14, wheelY, z + row, 0.982, 0.487, 0.982, 0x35342f, 0, 0, horizontal)
@@ -113,6 +114,14 @@ export function transport(scene, kit, x, z, terrain) {
       detail(x + a * 1.144, y + 0.799, z + row, 0.499, 0.713, 0.082, dark)
     }
   }
-  plaque(x, y + 1.084, z + 3.368, 0.78, 0.197, sign('IRIS   •   06', { font: 102 }))
-  plaque(x, y + 1.54, z - 3.293, 0.94, 0.239, sign('IRIS   •   06', { font: 102 }), Math.PI)
+  plaque(x, y + 1.084, z + 3.368, 0.78, 0.197, sign(mobile ? 'AURORE' : 'IRIS   •   06', { font: 102 }))
+  plaque(
+    x,
+    y + 1.54,
+    z - 3.293,
+    0.94,
+    0.239,
+    sign(mobile ? 'AURORE' : 'IRIS   •   06', { font: 102 }),
+    Math.PI,
+  )
 }

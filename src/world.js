@@ -1,3 +1,4 @@
+import { convoyVehicle } from './world-convoy.js'
 import * as THREE from 'three'
 import { terrainFor } from './terrain.js'
 import { approachNotice, azimuth, bends, forkNotices, milestones, nearBranch } from './world-placement.js'
@@ -509,6 +510,7 @@ export function createWorld(scene, { low = false, mapId = 'orne' } = {}) {
   const fallbackSun = low ? sunProjection(scene, terrain) : null
   const shadow = contactPatch(scene, 5.3, 9.3, 0.91, terrain)
   const updateCrew = irisCrew(scene, terrain)
+  const updateConvoy = convoyVehicle(scene, terrain, maps)
   const updateWeather = weather(scene, low, terrain)
   // Cull the landscape when the floor and walls fully mask the doorway.
   // High windows are frosted. They still pass sunlight and show the sky.
@@ -536,6 +538,7 @@ export function createWorld(scene, { low = false, mapId = 'orne' } = {}) {
       updateLandmarks(s, camera, indoors)
       updateOutposts(s, camera, indoors)
       updateCrew(s)
+      updateConvoy(s, camera)
       printTracks(s)
       shadow(s.x, s.z, s.yaw)
       fallbackSun?.(s)

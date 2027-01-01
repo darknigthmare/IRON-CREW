@@ -1,5 +1,9 @@
 import * as THREE from 'three'
 import { paint, rng } from './world-art.js'
+import { halfGauge, Suspension } from './suspension.js'
+
+// La texture contient quatre empreintes dans le sens de la marche.
+const repeat = 4 * new Suspension().pitch
 
 function tread(frozen) {
   const rand = rng(2728)
@@ -88,12 +92,12 @@ export function tracks(scene, low, { height, id, water }) {
   scene.add(mesh)
   let cursor = 0,
     last = null
-  const path = [0, 0]
-  function strip(a, b, side, track) {
-    const c = side * 1.445
-    const d = Math.hypot(b.x - a.x + (b.cos - a.cos) * c, b.z - a.z + (b.sin - a.sin) * c)
-    const start = path[track]
-    path[track] += d / 0.84
+  function strip(a, b, side, key) {
+    const c = side * halfGauge
+    // Décaler les deux extrémités d’un même nombre de répétitions. La phase
+    // reste précise en Float32 au bout de 40 km et se renverse en reculant.
+    const start = (a[key] / repeat) % 1
+    const end = start + (b[key] - a[key]) / repeat
     const k = (cursor++ % limit) * 4
     for (let j = 0; j < 4; j++) {
       const anchor = j < 2 ? a : b
@@ -102,7 +106,7 @@ export function tracks(scene, low, { height, id, water }) {
       const x = anchor.x + offset * anchor.cos,
         z = anchor.z + offset * anchor.sin
       pos.setXYZ(k + j, x, height(x, z) + 0.024, z)
-      uv.setXY(k + j, u, j < 2 ? start : path[track])
+      uv.setXY(k + j, u, j < 2 ? start : end)
       born.setX(k + j, time.value)
     }
   }
@@ -110,7 +114,6 @@ export function tracks(scene, low, { height, id, water }) {
     if (s.time < time.value) {
       cursor = 0
       last = null
-      path.fill(0)
       geo.setDrawRange(0, 0)
     }
     time.value = s.time
@@ -118,14 +121,21 @@ export function tracks(scene, low, { height, id, water }) {
       last = null
       return
     }
-    const current = { x: s.x, z: s.z, sin: Math.sin(s.yaw), cos: Math.cos(s.yaw) }
+    const current = {
+      x: s.x,
+      z: s.z,
+      sin: Math.sin(s.yaw),
+      cos: Math.cos(s.yaw),
+      trackLeft: s.trackLeft ?? s.distance ?? 0,
+      trackRight: s.trackRight ?? s.distance ?? 0,
+    }
     if (last) {
       const d = Math.hypot(s.x - last.x, s.z - last.z)
       const turn = Math.hypot(current.sin - last.sin, current.cos - last.cos)
       if (d < 0.49 && turn < 0.19) return
       if (d < 8 && turn < 0.8) {
-        strip(last, current, -1, 0)
-        strip(last, current, 1, 1)
+        strip(last, current, -1, 'trackLeft')
+        strip(last, current, 1, 'trackRight')
         pos.needsUpdate = uv.needsUpdate = born.needsUpdate = true
         geo.setDrawRange(0, Math.min(cursor, limit) * 6)
       }

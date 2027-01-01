@@ -5,6 +5,7 @@ import { MAPS, terrainFor } from '../src/terrain.js'
 import { landscape } from '../src/world-land.js'
 import { weather } from '../src/world-weather.js'
 import { tracks } from '../src/world-traces.js'
+import { Suspension } from '../src/suspension.js'
 
 // The geometry and visibility tests need the texture constructors but no GPU.
 function withCanvas(t) {
@@ -137,4 +138,23 @@ test('la vue aérienne conserve les ombres du sujet puis rétablit la précision
   draw(camera, 0.02, 'clear', false, vehicle)
   assert.ok(sun.target.position.equals(camera.position))
   assert.ok(sun.shadow.camera.projectionMatrix.equals(original))
+})
+
+test('empreintes • quatre maillons par motif, pivot et marche arrière à longue distance', (t) => {
+  withCanvas(t)
+  const scene = new Scene()
+  const draw = tracks(scene, true, terrainFor('orne'))
+  const uv = scene.children[0].geometry.attributes.uv
+  const d = 4 * new Suspension().pitch
+  const sample = (time, yaw, z, left, right) =>
+    draw({ time, yaw, x: 0, z, trackLeft: left + 41879.111, trackRight: right + 41879.111 })
+  sample(0, 0, 750, 0, 0)
+  sample(1, 0, 750 - d, d, d)
+  sample(2, 0, 750, 0, 0)
+  sample(3, 0.45, 750, d, -d)
+  const repeat = (i) => uv.getY(i * 4 + 2) - uv.getY(i * 4)
+  for (const [i, expected] of [1, 1, -1, -1, 1, -1].entries()) {
+    assert.ok(Math.abs(repeat(i) - expected) < 1e-6)
+    assert.ok(Math.abs(uv.getY(i * 4)) < 1)
+  }
 })

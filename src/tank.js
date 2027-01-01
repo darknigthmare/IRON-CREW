@@ -1,3 +1,4 @@
+import { seats } from './seats.js'
 import * as T from 'three'
 import { colors, forge, group, makeHull, makeTurret, paintSurface, quarter } from './armor.js'
 import { sensor, automaticLoader } from './autoloader.js'
@@ -8,15 +9,6 @@ import { ceilingLight, serviceLighting } from './cabin-light.js'
 
 const { rim, dark, black, rubber, steel, steelLight, cream, panel, paint, red, yellow } = colors
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
-
-// Les vues et les corps utilisent la même origine, au niveau des yeux.
-// Légers décalages latéraux pour dégager les mains et le mécanisme central.
-const seats = {
-  driver: { x: 0, y: 1.443, z: -2.356, width: 0.954, dash: [0, 1.178, -3.041] },
-  gunner: { x: 0.728, y: 2.206, z: -0.856, width: 0.591, dash: [0.726, 1.975, -1.462] },
-  loader: { x: -0.746, y: 2.209, z: -0.761, width: 0.494, dash: [-0.808, 1.977, -1.45] },
-  commander: { x: 0.23, y: 2.975, z: 0.826, width: 0.403, dash: [0.23, 2.797, 0.391] },
-}
 
 function shell(f, parent, x, y, z, ap) {
   const { round, turn } = f
@@ -376,8 +368,11 @@ export function createTank(scene, options = {}) {
   const pivot = new T.Object3D()
   const q = new T.Quaternion()
   const relative = new T.Euler()
-  let prevYaw
-  let steer = 0
+  // Dans le repère du char, le décalage d’orbite reste constant, même
+  // quand la caisse passe de +π à −π dans la bande de replay.
+  function orbit(s, rotation) {
+    return { heading: rotation + s.yaw, lead: 0.72 * Math.abs(Math.sin(rotation - s.turret)) }
+  }
 
   function update(s, role, view, dt, camera) {
     f.coating(s.livery)
@@ -389,13 +384,12 @@ export function createTank(scene, options = {}) {
     pitch.rotation.x = s.elevation
     gun.position.z = 0.254 * s.recoil
     hatch.rotation.x = s.hatch * 1.965
-    const delta = s.yaw - (prevYaw ?? s.yaw)
-    const turn = Math.atan2(Math.sin(delta), Math.cos(delta))
-    prevYaw = s.yaw
-    steer = T.MathUtils.damp(steer, clamp(turn / Math.max(dt, 0.005), -0.32, 0.32), 12, dt)
+    // Le simulateur filtre déjà le braquage. Inférer la consigne à partir du
+    // dernier cap faisait bouger les mains du conducteur en pause et au rembobinage.
+    const steer = 0.32 * clamp(s.steering ?? 0, -1, 1)
     const outside = role === 'outside'
     const optic = role === 'gunner' && view.optic
-    tracks(dt, s.speed, turn, outside)
+    tracks(s, outside)
     // Les cloisons isolent le conducteur et les postes de tourelle. Leur
     // intérieur reste visible à pied à travers les sabords et l'écoutille.
     const crewBay =
@@ -468,5 +462,5 @@ export function createTank(scene, options = {}) {
     relative.set(tilt + bob * 0.48, -look, Math.cos(s.time * 17) * jolt * 0.44, 'YXZ')
     camera.quaternion.copy(q).multiply(pivot.quaternion.setFromEuler(relative))
   }
-  return { root, update }
+  return { root, update, orbit }
 }

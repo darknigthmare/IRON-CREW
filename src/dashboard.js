@@ -99,7 +99,8 @@ function navigation(c, s, x) {
     c.restore()
     const value = d < 1000 ? d + ' m' : (d / 1000).toFixed(1).replace('.', ',') + ' km'
     label(c, value, x + 192, 177, value.length > 6 ? 33 : 39, ink)
-    label(c, via ? 'PISTE' : 'DIRECT', x + 192, 217, 21, mint)
+    const link = s.dispatched ? 'AUR ' + Math.round(s.truckGap) + ' m' : via ? 'PISTE' : 'DIRECT'
+    label(c, link, x + 192, 217, 21, s.separated ? orange : mint)
   } else label(c, 'LIBRE', x + 150, 190, 41, ink)
 }
 

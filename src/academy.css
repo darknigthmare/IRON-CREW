@@ -556,3 +556,97 @@
     gap: 4px;
   }
 }
+
+.books,
+.duty {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.book {
+  border: 1px solid var(--line);
+  padding: clamp(12px, 2vw, 22px);
+  background: linear-gradient(145deg, #30393294, #0d14124a);
+}
+.bookName,
+.duty > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bookName {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.bookName h3 {
+  font:
+    700 25px 'Barlow Condensed',
+    sans-serif;
+  color: var(--paper);
+  margin: 0;
+}
+.bookName b,
+.book .row b,
+.duty small {
+  color: var(--gold);
+  font: 500 14px var(--mono);
+  white-space: nowrap;
+}
+.book .flat {
+  display: flex;
+  width: 100%;
+  margin-top: 15px;
+}
+.duty {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.duty > div {
+  background: #0e141296;
+}
+.duty small {
+  display: block;
+  margin-top: 4px;
+}
+.duty img {
+  width: 48px;
+  height: 58px;
+  object-fit: cover;
+}
+.panel:has(.atlas) {
+  scroll-padding-bottom: 90px;
+}
+@media (min-height: 470px) {
+  .panel:has(.atlas) .actions,
+  .panel:has(.groupCode) .actions {
+    bottom: calc(-1 * clamp(20px, 3vw, 42px));
+    padding: 10px 0 16px;
+  }
+}
+@media (min-height: 470px) and (max-height: 850px), (max-width: 760px) and (min-height: 470px) {
+  .panel.wide:has(.atlas) .actions,
+  .panel.wide:has(.groupCode) .actions {
+    bottom: -20px;
+  }
+}
+@media (max-width: 760px) {
+  .books {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .duty {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .duty > div {
+    font-size: 15px;
+    gap: 6px;
+  }
+  .panel .switch:has([data-act='tab:park']) {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .longRoutes button {
+    font-size: 14px;
+    padding: 6px 2px;
+    min-width: 0;
+  }
+}

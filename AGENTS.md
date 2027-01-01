@@ -3,6 +3,7 @@
 Lire docs/GAME_BIBLE.md, docs/CREW_AND_INTERACTIONS.md, docs/TECHNICAL_DESIGN.md et docs/ROADMAP.md avant toute nouvelle fonctionnalité.
 
 ## Principes
+- À chaque bilan d’évolution du jeu, proposer vingt améliorations concrètes liées à la bible et les distinguer des fonctionnalités déjà jouables.
 - Réaliser du gameplay tangible, ne jamais présenter une proposition comme un système jouable.
 - Garder FPS incarné, équipages à postes propres à chaque véhicule, pas de HUD artificiel hors aides optionnelles.
 - Ne pas comprimer les cartes/niveaux en micro-espaces; respecter les espaces, densités et durées cibles documentées.

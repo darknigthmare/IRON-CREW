@@ -1,9 +1,21 @@
 import * as T from 'three'
 import { colors, group, quarter } from './forge.js'
+import { terrainFor } from './terrain.js'
+import {
+  Suspension,
+  halfGauge,
+  shoeCount,
+  armHeight,
+  armLength,
+  pivotZ,
+  wheelRadius,
+  endHeight,
+  endRadius,
+  endZ,
+} from './suspension.js'
 
 const { armor, olive, light, dark, black, rim, rubber, steel, tire } = colors
 const PI = Math.PI
-const halfGauge = 1.445
 
 // Une seule matrice par patin et galet, partagée par les couches de matériaux.
 function repeated(parent, f, count, label, build) {
@@ -12,6 +24,9 @@ function repeated(parent, f, count, label, build) {
   part.userData.armor = true
   build(part)
   const meshes = f.build(part, count)
+  // Les matrices changent après la première visibilité. La sphère doit
+  // englober aussi les positions de butée des deux trains de roulement.
+  for (const mesh of meshes) mesh.boundingSphere = new T.Sphere(new T.Vector3(0, 0.5, 0), 3.9)
   const tmp = new T.Object3D()
   return {
     show(visible) {
@@ -31,7 +46,7 @@ function repeated(parent, f, count, label, build) {
 
 function bogie(part, f, idler) {
   const { turn, nut, round, box } = f
-  const r = idler ? 0.279 : 0.345
+  const r = idler ? 0.279 : wheelRadius
   const face = 0.26
   // Bandage, jante emboutie et moyeu concentrique. Axe local +X vers l'extérieur.
   if (!idler) {
@@ -110,74 +125,57 @@ function shoe(part, f, step) {
   }
 }
 
-// Profil de la boucle, dans le plan longitudinal. Le pas est mesuré le long
-// de la courbe, afin que le patin ne saute pas entre brin libre et barbotin.
 export function runningGear(parent, f) {
   const { box, round } = f
-  const points = [
-    [-2.12, 0.039],
-    [0, 0.039],
-    [2.12, 0.039],
-    [2.36, 0.121],
-    [2.93, 0.465],
-    [3.06, 0.595],
-    [3.085, 0.775],
-    [3.014, 0.92],
-    [2.78, 1.022],
-    [1.73, 1.02],
-    [0, 1.01],
-    [-1.73, 1.02],
-    [-2.78, 1.022],
-    [-3.014, 0.92],
-    [-3.085, 0.775],
-    [-3.06, 0.595],
-    [-2.93, 0.465],
-    [-2.36, 0.121],
-  ].map(([z, y]) => new T.Vector3(0, y, z))
-  const path = new T.CatmullRomCurve3(points, true, 'catmullrom', 0.25)
-  const length = path.getLength()
-  const count = 84
-  const strips = repeated(parent, f, count * 2, 'Chenilles', (part) => shoe(part, f, length / count))
+  const belt = new Suspension()
+  const strips = repeated(parent, f, shoeCount * 2, 'Chenilles', (part) => shoe(part, f, belt.pitch))
   const road = repeated(parent, f, 12, 'Galets', (part) => bogie(part, f, false))
   const ends = repeated(parent, f, 4, 'Barbotins', (part) => bogie(part, f, true))
-  const offset = [0, 0]
-  const angle = [0, 0]
-  const pos = new T.Vector3(),
-    tangent = new T.Vector3()
-  let initialized = false
+  const arms = repeated(parent, f, 12, 'Bras de suspension', (part) => {
+    box(part, rim, 0, 0, armLength / 2, 0.13, 0.09, armLength)
+    for (const z of [0, armLength]) round(part, rim, 0, 0, z, 0.078, 0.18, 0.078, 0, 0, quarter)
+  })
   for (const side of [-1, 1]) {
     const x = side * halfGauge
     box(parent, black, x, 0.662, 0, 0.305, 0.492, 5.436)
     for (let i = 0; i < 6; i++) {
-      const z = i * 0.826 - 2.065
-      box(parent, rim, x, 0.488, z - 0.148, 0.32, 0.133, 0.45, 0.474)
-      round(parent, rubber, x, 0.836, z, 0.131, 0.438, 0.131, 0, 0, quarter)
+      round(parent, rubber, x, 0.836, belt.wheelZ[i], 0.131, 0.438, 0.131, 0, 0, quarter)
     }
   }
-  return (dt, speed, turn, visible) => {
+
+  const rotation = new T.Matrix4()
+  const previous = {}
+  const pose = ['mapId', 'x', 'y', 'z', 'yaw', 'roll', 'pitch', 'trackLeft', 'trackRight']
+  return (s, visible) => {
     strips.show(visible)
     road.show(visible)
     ends.show(visible)
-    if (!visible) return
-    if (initialized && !speed && !turn) return
-    initialized = true
+    arms.show(visible)
+    // Aucun calcul du train roulant depuis la cabine. Une photo figée ne
+    // renouvelle pas les buffers, même si la vitesse mémorisée est non nulle.
+    if (!visible || pose.every((k) => previous[k] === s[k])) return
+    for (const k of pose) previous[k] = s[k]
+    const { height } = terrainFor(s.mapId)
+    rotation.makeRotationFromQuaternion(parent.quaternion)
     for (let j = 0; j < 2; j++) {
       const side = j * 2 - 1
       const x = halfGauge * side
-      const delta = speed * dt - x * turn
-      offset[j] = (offset[j] + delta / length) % 1
-      angle[j] = (angle[j] - delta / 0.345) % (2 * PI)
-      for (let i = 0; i < count; i++) {
-        const t = (1 + i / count + offset[j]) % 1
-        path.getPointAt(t, pos)
-        path.getTangentAt(t, tangent)
-        strips.at(j * count + i, x, pos.y, pos.z, -Math.atan2(tangent.y, tangent.z))
+      const travel = (j ? s.trackRight : s.trackLeft) ?? s.distance
+      belt.sample(s, rotation.elements, height, x)
+      belt.shoes(travel, x, j * shoeCount, strips)
+      const wheelAngle = -travel / wheelRadius
+      for (let i = 0; i < 6; i++) {
+        const y = belt.wheelY[i],
+          z = belt.wheelZ[i]
+        road.at(j * 6 + i, x, y, z, wheelAngle, j === 0)
+        arms.at(j * 6 + i, side * 1.215, armHeight, pivotZ(i), Math.atan2(armHeight - y, z - pivotZ(i)))
       }
-      for (let i = 0; i < 6; i++) road.at(j * 6 + i, x, 0.414, i * 0.826 - 2.065, angle[j], j === 0)
-      for (let i = 0; i < 2; i++) ends.at(j * 2 + i, x, 0.715, (i * 2 - 1) * 2.781, angle[j], j === 0)
+      for (let i = 0; i < 2; i++)
+        ends.at(j * 2 + i, x, endHeight, (i * 2 - 1) * endZ, -travel / endRadius, j === 0)
     }
     strips.upload()
     road.upload()
     ends.upload()
+    arms.upload()
   }
 }

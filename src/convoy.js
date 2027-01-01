@@ -1,0 +1,105 @@
+// Le camion de liaison emprunte la voie du véhicule de tête, y compris si
+// le chef a déjà commandé un autre itinéraire pour la fourche suivante.
+// Seuls son abscisse nord-sud et les choix de voie sont nécessaires au rendu.
+import { terrainFor } from './terrain.js'
+import { mileage } from './missions.js'
+
+export const escorted = (s) => s.operation === 'escorte'
+const lane = (s, terrain, z) => {
+  const b = terrain.branchAt(z)
+  return b && s.truckLanes & (1 << terrain.branches.indexOf(b)) ? terrain.alternateX : terrain.roadX
+}
+
+export function truckPose(s, terrain = terrainFor(s.mapId)) {
+  if (!escorted(s) || !s.dispatched) return null
+  const z = s.truckZ
+  const xAt = lane(s, terrain, z)
+  const x = xAt(z)
+  const dx = xAt(z - 1) - xAt(z + 1)
+  return { x, z, yaw: Math.atan2(dx, 2) }
+}
+
+export function truckContact(s, terrain, x, z, radius) {
+  if (!s.dispatched || Math.abs(z - s.truckZ) > 4 + radius) return false
+  const truck = truckPose(s, terrain)
+  if (!truck) return false
+  const dx = x - truck.x,
+    dz = z - truck.z,
+    sin = Math.sin(truck.yaw),
+    cos = Math.cos(truck.yaw)
+  const a = Math.max(0, Math.abs(dx * cos + dz * sin) - 1.4)
+  const b = Math.max(0, Math.abs(dz * cos - dx * sin) - 3.4)
+  return a * a + b * b <= radius * radius
+}
+
+export function convoyReady(s) {
+  return s.dispatched && s.truckZ - s.goal.z <= 64 && s.truckGap < 56 && s.truckSpeed < 0.6
+}
+
+export function convoyLabel(s) {
+  if (!s.dispatched) return 'Départ du camion après 30 m'
+  if (s.arrived && convoyReady(s)) return 'Camion regroupé'
+  return 'Camion à ' + Math.round(s.truckGap) + ' m · ' + Math.round(s.truckSpeed * 3.6) + ' km/h'
+}
+
+export function advanceConvoy(s, terrain, dt, say) {
+  if (!s.dispatched) {
+    if (s.z > terrain.garage.z - 30) return
+    s.dispatched = true
+    say(s, 'radio', 'Ici Aurore. Je quitte le hangar. On se regroupe à chaque fanion.')
+  }
+  const b = terrain.branchAt(Math.max(s.z, s.goal.z))
+  if (b && s.truckZ > b.start) {
+    const bit = 1 << terrain.branches.indexOf(b)
+    if (s.branchActive) s.truckLanes |= bit
+    else s.truckLanes &= ~bit
+  }
+  const z = s.truckZ
+  const alt = lane(s, terrain, z) === terrain.alternateX
+  const m = (at) => mileage(terrain, at, alt)
+  const start = m(z)
+  // Vitesse en mètres le long du ruban routier. Le régulateur maintient
+  // 22 m de séparation même dans les lacets serrés et pendant les arrêts.
+  // Un conducteur qui rate le fanion doit pouvoir revenir chercher le
+  // camion. Celui-ci attend en amont tant que la halte reste à valider.
+  const room = Math.max(0, m(Math.max(s.z, s.goal.z)) - start - 22)
+  const maxSpeed = s.weather === 'rain' ? 10 : 12
+  const desired = Math.min(maxSpeed, Math.sqrt(6 * room), room * 1.8)
+  const speed = Math.max(s.truckSpeed - 4 * dt, Math.min(desired, s.truckSpeed + 2.35 * dt))
+  const travel = Math.min(room, speed * dt)
+  if (travel > 0) {
+    // Inversion locale de la table métrique, interpolée au franchissement
+    // d'une graduation. La dérivée en Z est toujours au moins égale à 1.
+    const edge = Math.floor(z - 1e-8)
+    const first = m(edge) - start
+    const next =
+      travel <= first ? z - ((z - edge) * travel) / first : edge - (travel - first) / (m(edge - 1) - m(edge))
+    s.truckZ = next
+    s.truckDistance += travel
+  }
+  s.truckSpeed = travel / dt
+  const p = truckPose(s, terrain)
+  s.truckGap = Math.hypot(s.x - p.x, s.z - p.z)
+  if (s.truckGap > 125 && !s.separated) {
+    s.separated = true
+    s.breaks++
+    say(s, 'radio', 'Aurore décroche. Ralentissez et attendez le camion à la prochaine halte.')
+  } else if (s.separated && s.truckGap < 55) {
+    s.separated = false
+    say(s, 'radio', 'Aurore de retour dans la colonne.')
+  }
+}
+
+export function convoyState(terrain) {
+  return {
+    dispatched: false,
+    truckZ: terrain.garage.z,
+    truckSpeed: 0,
+    truckDistance: 0,
+    truckGap: 0,
+    truckLanes: 0,
+    separated: false,
+    breaks: 0,
+    deliveries: 0,
+  }
+}

@@ -1,3 +1,4 @@
+import { prepareVehicle, serviceComponent } from './fleet.js'
 import { Survey, surveyCount } from './survey.js'
 import { isMapId } from './terrain.js'
 import { hasEmbeddedModels } from './model-data.js'
@@ -5,7 +6,7 @@ import { boarding, lookupSeats } from './lobby.js'
 import { exercise } from './workshop.js'
 import { Controller } from './gamepad.js'
 import { customEditor, career } from './academy.js'
-import { readCheckpoint, record, freshLog, operationFor, liveries } from './career.js'
+import { readCheckpoint, record, readLog, operationFor, liveries } from './career.js'
 import { DEFAULT_CUSTOM, validateCustom } from './missions.js'
 import { cinema } from './cinema.js'
 import './style.css'
@@ -43,6 +44,9 @@ const prefs = {
   quality: touch ? 0 : 3,
   captions: true,
   voice: false,
+  radioPriority: true,
+  mono: false,
+  persistentWear: false,
   volume: 0.55,
   mute: false,
   help: 1,
@@ -53,11 +57,19 @@ const prefs = {
   vehicle: 'belier',
   sensitivity: 1,
   touch,
-  ...read('options'),
 }
-if (!isMapId(prefs.mapId)) prefs.mapId = 'orne'
-const stats = { ...freshLog(), ...read('stats') }
-if (stats.best && !stats.tours.iris) stats.tours.iris = { best: stats.best, wins: stats.wins }
+const options = read('options') ?? {}
+for (const [k, v] of Object.entries(prefs))
+  if (typeof v === 'boolean' && typeof options[k] === 'boolean') prefs[k] = options[k]
+if ([0, 1, 2, 3].includes(options.quality)) prefs.quality = options.quality
+if ([0, 1, 2].includes(options.help)) prefs.help = options.help
+if (Number.isFinite(options.volume)) prefs.volume = Math.min(1, Math.max(0, options.volume))
+if (Number.isFinite(options.sensitivity)) prefs.sensitivity = Math.min(2, Math.max(0.25, options.sensitivity))
+if (['belier', 'belierA'].includes(options.vehicle)) prefs.vehicle = options.vehicle
+if (typeof options.livery === 'string' && Object.hasOwn(liveries, options.livery))
+  prefs.livery = options.livery
+prefs.mapId = isMapId(options.mapId) ? options.mapId : 'orne'
+const stats = readLog(read('stats'))
 let draft, returnFromFilm, film
 let museumCleanup
 async function openMuseum() {
@@ -131,7 +143,7 @@ function leave() {
   museumCleanup = null
   if (film) closeFilm()
   session?.end()
-  audio.idle()
+  audio.idle(true)
   session = null
   screen = 'home'
   home(prefs)
@@ -193,9 +205,10 @@ function finish() {
   const awards = record(stats, session)
   if (!persist('stats', stats))
     notify('Stockage local indisponible. Bilan conservé jusqu’à la fermeture du jeu.')
-  if (checkpoint()?.runId === session.runId) persist('mission-v1', null)
-  if (session.s.phase === 'won' && checkpoint('expedition-v1')?.runId === session.runId)
-    persist('expedition-v1', null)
+  if (session.s.phase === 'won') {
+    for (const slot of ['mission-v1', 'expedition-v1'])
+      if (checkpoint(slot)?.runId === session.runId) persist(slot, null)
+  }
   screen = 'report'
   session.pause()
   report(session, stats, awards)
@@ -256,7 +269,16 @@ async function deploy(outside = false, saved = null) {
     session.onCheckpoint = () => {
       if (!saveRun('expedition-v1')) notify('Sauvegarde automatique indisponible sur cet appareil.')
     }
-    await session.start(setup, outside, saved)
+    session.onService = (key) => {
+      if (serviceComponent(stats, session.s.vehicle, key))
+        notify(
+          persist('stats', stats)
+            ? 'Révision enregistrée dans le carnet du véhicule.'
+            : 'Révision en mémoire temporaire.',
+        )
+    }
+    const condition = !saved && prepareVehicle(stats, setup, prefs.persistentWear)
+    await session.start({ ...setup, condition }, outside, saved)
     if (screen !== 'loading') return
     $('#cover').hidden = true
     $('#game').hidden = false
@@ -454,6 +476,15 @@ function action(value) {
         notify('Stockage indisponible, exercice conservé pour cette session.')
       setBriefing()
       break
+    case 'park':
+      leave()
+      action('tab:park')
+      break
+    case 'maintain':
+      if (!rolesFor(arg).length) return
+      configure('vehicle', arg)
+      action('garage:workshop')
+      break
     case 'chapter':
       if (screen === 'report' && session) configure('mapId', session.s.mapId)
     // fall through
@@ -480,6 +511,7 @@ function action(value) {
         livery: prefs.livery,
         vehicle: prefs.vehicle,
         custom: validateCustom(read('exercise')) || validateCustom(DEFAULT_CUSTOM),
+        workshop: a === 'garage' && arg === 'workshop',
         mode: ['aim', 'garage'].includes(a) ? 'training' : 'mission',
         role: 'driver',
         net: a === 'crew',
@@ -624,7 +656,8 @@ document.addEventListener('submit', (event) => {
   event.preventDefault()
   const message = event.target.querySelector('input').value.trim()
   if (!message) return
-  session.send({ type: 'radio', text: message })
+  if (!session.send({ type: 'radio', text: message }))
+    return notify('Interphone hors liaison. Réessayez après la reconnexion.')
   resume()
 })
 document.addEventListener('pointerdown', () => audio.unlock())

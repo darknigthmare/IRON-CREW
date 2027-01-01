@@ -1,8 +1,8 @@
-import { randomInt } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { createSim, step, ROLES, rolesFor, intercom } from './sim.js'
 import { validateCustom, OPERATIONS, LIVERIES } from './missions.js'
-import { encodeSnapshot, FULL_INTERVAL } from './net.js'
+import { encodeSnapshot, FULL_INTERVAL, RESERVATION_MS } from './net.js'
 import { createDuel, tickDuel } from './duel.js'
 import { syncCrew } from './crew-ai.js'
 import { isVisit } from './free-drive.js'
@@ -15,8 +15,19 @@ const axis = (n) => (Number.isFinite(n) ? Math.min(1, Math.max(-1, n)) : 0)
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const makeCode = () => Array.from({ length: 5 }, () => alphabet[randomInt(alphabet.length)]).join('')
 const dt = 1 / 60
+const createRoom = (state) => ({ state, crew: new Map(), held: new Map() })
+
+// Réserver un siège empêche un autre joueur de l'occuper pendant la reprise.
+// L'IA utilise les places libres, y compris les places réservées. Les clients
+// antérieurs à la 0.8 continuent de libérer leur place à chaque déconnexion.
+export function reservations(room, now = performance.now()) {
+  for (const [role, hold] of room.held) if (now >= hold.until) room.held.delete(role)
+  return room.held
+}
+const unavailable = (room) => [...room.crew.keys(), ...reservations(room).keys()]
+
 const actions = {
-  driver: ['engine', 'brake'],
+  driver: ['engine', 'brake', 'service:tracks', 'service:radio', 'service:engine'],
   gunner: ['fire'],
   loader: ['ap', 'he', 'load'],
   commander: ['hatch', 'mark', 'slow', 'resume', 'holdFire', 'freeFire'],
@@ -33,6 +44,30 @@ export function attachCrew(server, path = '/crew') {
     let match, room
     const client = { ws, role: null, input: { actions: [] } }
     const error = (message) => send(ws, { type: 'error', message })
+    const resume = ({ code, ticket }) => {
+      match = matches.get(code)
+      if (!match || typeof ticket !== 'string' || !ticket)
+        return error('Reprise indisponible. Vérifiez le groupe.')
+      // Le jeton ne donne accès qu’au siège, au nom et au camp conservés.
+      // L’ancienne connexion peut être encore en cours de fermeture.
+      for (const side of match.duel ? [match.A, match.B] : [match.A]) {
+        for (const peer of side.crew.values()) {
+          if (peer.ticket === ticket)
+            return send(ws, { type: 'error', retry: true, message: 'Fermeture de la liaison précédente.' })
+        }
+        for (const [role, hold] of reservations(side)) {
+          if (hold.ticket !== ticket) continue
+          room = side
+          room.held.delete(role)
+          client.name = hold.name
+          client.cooldown = hold.cooldown
+          client.delta = hold.delta
+          client.ticket = ticket
+          return join({ role })
+        }
+      }
+      error('Réservation expirée. Sélectionnez une place libre.')
+    }
     const join = (msg) => {
       if (!ROLES.includes(msg.role)) return error('Poste invalide.')
       if (!room) {
@@ -67,8 +102,8 @@ export function attachCrew(server, path = '/crew') {
             return error('Ce véhicule ne possède pas de poste de chargeur.')
           const state = createSim(mode, msg.weather, { operation, livery, custom, vehicle, mapId, branch })
           const duel = msg.duel ? createDuel(state) : null
-          match = { code, duel, initialBranch: branch, A: { state, crew: new Map() } }
-          if (duel) match.B = { state: duel.states.B, crew: new Map() }
+          match = { code, duel, initialBranch: branch, A: createRoom(state) }
+          if (duel) match.B = createRoom(duel.states.B)
           matches.set(code, match)
         }
         // Un créateur appartient à A. Seul un nouvel arrivant sur code
@@ -77,6 +112,7 @@ export function attachCrew(server, path = '/crew') {
         if (side !== 'A' && side !== 'B') return error('Équipe invalide.')
         room = match[side]
         client.delta = msg.delta === true
+        client.ticket = msg.reconnect === true ? randomUUID() : undefined
         client.name =
           (msg.name ?? '')
             .replace(/[^\p{L}\p{N} _.-]/gu, '')
@@ -90,6 +126,7 @@ export function attachCrew(server, path = '/crew') {
         return error('Ce véhicule ne possède pas de poste de chargeur.')
       const occupied = room.crew.get(msg.role)
       if (occupied && occupied !== client) return error('Ce poste est déjà occupé.')
+      if (reservations(room).has(msg.role)) return error('Poste réservé pour une reconnexion.')
       room.crew.delete(client.role)
       client.role = msg.role
       client.input = { actions: [] }
@@ -97,6 +134,7 @@ export function attachCrew(server, path = '/crew') {
       const { mode, weather, operation, livery, custom, vehicle, mapId, branch } = room.state
       send(ws, {
         type: 'joined',
+        ticket: client.ticket,
         role: client.role,
         code: match.code,
         mode,
@@ -131,20 +169,22 @@ export function attachCrew(server, path = '/crew') {
         // A lookup neither claims a seat nor restarts a suspended room.
         // Only disclose the exercise and the list of occupied roles.
         const { vehicle, operation, mode, custom, mapId } = lobby.A.state
-        const occupied = { A: [...lobby.A.crew.keys()] }
-        if (lobby.B) occupied.B = [...lobby.B.crew.keys()]
+        const occupied = { A: unavailable(lobby.A) }
+        if (lobby.B) occupied.B = unavailable(lobby.B)
         // En duel, montrer le parcours initial commun sans révéler les ordres
         // de l'équipe adverse. L'absence de carte conserve le format historique.
         const branch = lobby.duel ? lobby.initialBranch : lobby.A.state.branch
         const map = { ...(mapId !== 'orne' && { mapId }), ...(branch && { branch }) }
         return send(ws, { type: 'seats', vehicle, operation, mode, custom, occupied, ...map })
       }
+      if (msg.type === 'resume' && !client.role) return resume(msg)
       if (msg.type === 'join' && !client.role) {
         room = undefined
         return join(msg)
       }
       if (!client.role) return
       if (msg.type === 'role') return join(msg)
+      if (msg.type === 'ping' && Number.isSafeInteger(msg.id)) return send(ws, { type: 'pong', id: msg.id })
       if (msg.type === 'radio' && performance.now() >= (client.cooldown ?? 0)) {
         intercom(room.state, client.role, msg.text)
         client.cooldown = performance.now() + 1200
@@ -181,10 +221,14 @@ export function attachCrew(server, path = '/crew') {
       }
     })
     ws.on('error', () => ws.terminate())
-    ws.on('close', () => {
+    ws.on('close', (code) => {
       if (!client.role) return
       room.crew.delete(client.role)
       match.idleSince = performance.now()
+      if (client.ticket && code !== 1000) {
+        const { name, ticket, delta, cooldown } = client
+        room.held.set(client.role, { name, ticket, delta, cooldown, until: match.idleSince + RESERVATION_MS })
+      }
       refresh(match)
     })
   })

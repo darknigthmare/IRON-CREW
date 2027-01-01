@@ -1,3 +1,4 @@
+import { escorted, convoyReady, convoyLabel } from './convoy.js'
 import { terrainFor } from './terrain.js'
 import { DEFENSE_SECONDS } from './missions.js'
 import { mechanic, interventionDelay, wrongWay } from './crew-ai.js'
@@ -44,6 +45,11 @@ export function objective(s) {
     if (s.defenseEnd) return 'Reprendre position • ' + seconds + ' s'
     return distance(s, s.goal) < 30 ? 'Immobiliser le char sur place' : 'Rejoindre le site et s’arrêter'
   }
+  if (escorted(s) && !convoyReady(s)) return 'Attendre Aurore • ' + convoyLabel(s)
+  if (s.goal.task === 'delivery')
+    return s.unloading
+      ? 'Déchargement • ' + Math.floor((s.unloading / 8) * 100) + ' %'
+      : 'Confirmer la livraison par radio'
   if (observing(s))
     return s.scan < 1 ? 'Observation • ' + Math.floor(s.scan * 100) + ' %' : 'Transmettre le relevé par radio'
   if (s.goal.task === 'supply')
@@ -74,6 +80,14 @@ export function hint(s, role) {
   }
   if (touring(s) && s.arrived) return 'Choisissez une destination sur la carte ou explorez à pied.'
   if (free(s) && !touring(s) && liveTarget(s) < 0) return 'Réarmer les cibles pour une nouvelle série.'
+  if (s.arrived && escorted(s)) {
+    if (!convoyReady(s)) return 'Restez à l’arrêt jusqu’au regroupement du camion.'
+    if (s.goal.task === 'delivery')
+      return role === 'commander' && !s.unloading
+        ? 'Espace pour autoriser le déchargement.'
+        : 'Maintenez la position pendant le transfert.'
+  }
+  if (role === 'driver' && s.separated) return 'Ralentissez. Vérifiez le camion avec la caméra arrière.'
   if (s.arrived && s.goal.task === 'supply')
     return 'Restez huit secondes à l’arrêt pour refaire le stock et réviser le char.'
   if (role === 'driver' && s.obstructed)
@@ -135,6 +149,9 @@ function nextStop(s) {
       bastion: 'Défense réussie. Le convoi est en sécurité.',
       traversee: 'Route du Nord ouverte. Les quatre postes avancés répondent.',
       endurance: 'Longue Veille terminée. Patrouille de retour, rapport transmis.',
+      escorte: s.breaks
+        ? 'Deux livraisons effectuées. Aurore est rentrée dans la colonne après une séparation.'
+        : 'Deux livraisons effectuées. Le camion a gardé le contact sur tout le trajet.',
       custom: 'Parcours terminé. Tous les contrôles sont validés.',
     }
     return finish(s, 'won', result[s.operation])
@@ -183,9 +200,13 @@ function nextStop(s) {
 // Le choix du chef à la deuxième halte conserve la dégradation des chenilles.
 // Une intervention ultérieure à l’arrêt peut rattraper ce choix.
 export function breakdown(s, fault, choice = false) {
+  s.systems[fault] = Math.min(s.systems[fault], 0.42)
+  beginIntervention(s, fault, choice)
+}
+
+function beginIntervention(s, fault, choice, preventive = false) {
   s.incident = true
   s.fault = fault
-  s.systems[fault] = Math.min(s.systems[fault], 0.42)
   s.repair = 0
   s.repairer = null
   s.faultTime = s.time
@@ -193,6 +214,7 @@ export function breakdown(s, fault, choice = false) {
   s.canBypass = choice
   s.atStop = 0
   s.marked = -1
+  if (preventive) return
   say(
     s,
     'driver',
@@ -210,12 +232,19 @@ function maintenance(s, inputs, dt) {
       say(s, 'driver', 'Immobilisez le char avant toute intervention.')
       return false
     }
-    const worn = Object.keys(names).sort((a, b) => s.systems[a] - s.systems[b])[0]
-    if (s.systems[worn] >= 0.95) {
-      say(s, 'driver', 'Contrôle terminé. Tous les systèmes sont en bon état.')
+    const requested = Object.keys(names).find((key) => has(inputs[repair], 'service:' + key))
+    if (s.workshop && !requested) return false
+    const worn = requested ?? Object.keys(names).sort((a, b) => s.systems[a] - s.systems[b])[0]
+    if (s.systems[worn] >= (s.workshop ? 1 : 0.95)) {
+      say(
+        s,
+        'driver',
+        requested ? 'Composant déjà en bon état.' : 'Contrôle terminé. Tous les systèmes sont en bon état.',
+      )
       return false
     }
-    breakdown(s, worn)
+    // Une révision n'inflige aucun dégât supplémentaire à la pièce.
+    beginIntervention(s, worn, false, true)
   }
   if (!parked(s)) return true
   if (!s.repair) {
@@ -358,6 +387,10 @@ export function updateMission(s, inputs, dt) {
   }
   if (maintenance(s, inputs, dt)) return
   if (!s.arrived) {
+    if (s.unloading) {
+      s.unloading = 0
+      say(s, 'radio', 'Transfert interrompu. Revenez au fanion pour décharger.')
+    }
     if (inputs.driver && !parked(s)) s.obstructed = false
     s.marked = -1
     if (!s.scanned) s.scan = 0
@@ -376,6 +409,24 @@ export function updateMission(s, inputs, dt) {
   }
   const confirm = mark || (!inputs.commander && s.atStop > 2.5)
   const { task, fault, count } = s.goal
+  if (escorted(s) && !convoyReady(s)) {
+    if (!wasThere) say(s, 'radio', 'Aurore en approche. Maintenez la position.')
+    s.atStop = 0
+    return
+  }
+  if (task === 'delivery') {
+    if (!s.unloading && s.atStop <= dt)
+      say(s, 'radio', 'Aurore en place. Chef, confirmez le déchargement par radio.')
+    if (!s.unloading && !confirm) return
+    if (!s.unloading) say(s, 'commander', 'Feu vert pour le transfert. Huit secondes à l’arrêt.')
+    s.unloading = (s.unloading || 0) + dt
+    if (s.unloading >= 8) {
+      s.unloading = 0
+      s.deliveries++
+      nextStop(s)
+    }
+    return
+  }
   if (task === 'supply') {
     if (!wasThere)
       say(s, 'radio', 'Atelier mobile. Huit secondes à l’arrêt pour la révision et les munitions.')
@@ -438,7 +489,7 @@ export function updateMission(s, inputs, dt) {
   s.defenseEnd = 0
   if (fault && !s.serviced) {
     s.serviced = true
-    return breakdown(s, fault, s.operation === 'bastion')
+    return breakdown(s, fault, s.operation === 'bastion' || escorted(s))
   }
   if (handover(s)) {
     if (!s.rescued && confirm) {

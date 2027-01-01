@@ -1,6 +1,7 @@
 // Le flux WebSocket est ordonné. Une image complète établit la référence
 // initiale ou permet de reprendre après une saturation du tampon d’envoi.
 export const FULL_INTERVAL = 40
+export const RESERVATION_MS = 20_000
 
 function equal(a, b) {
   if (a === b) return true
@@ -51,7 +52,22 @@ export function decodeSnapshot(previous, packet) {
 // Les horloges du navigateur et du serveur n'ont pas besoin d'être synchronisées.
 // Six images à 20 Hz couvrent 250 ms. Après une coupure plus longue, reprendre
 // sur une image sûre sans inventer des positions au-delà du dernier état reçu.
-const continuous = ['x', 'y', 'z', 'pitch', 'roll', 'hatch', 'elevation', 'speed', 'distance', 'steering']
+const continuous = [
+  'x',
+  'y',
+  'z',
+  'pitch',
+  'roll',
+  'hatch',
+  'elevation',
+  'speed',
+  'distance',
+  'steering',
+  'trackLeft',
+  'trackRight',
+  'truckZ',
+  'truckDistance',
+]
 const wrapped = ['yaw', 'turret']
 
 function interpolate(a, b, time) {
@@ -59,7 +75,10 @@ function interpolate(a, b, time) {
   if (time >= b.time) return b
   const fraction = (time - a.time) / (b.time - a.time)
   const pose = { ...a, time }
-  for (const k of continuous) pose[k] += (b[k] - a[k]) * fraction
+  for (const k of continuous) {
+    // Les chenilles et le camion d’escorte sont absents des anciennes trames.
+    if (Number.isFinite(a[k]) && Number.isFinite(b[k])) pose[k] += (b[k] - a[k]) * fraction
+  }
   for (const k of wrapped) {
     const delta = b[k] - a[k]
     pose[k] += Math.atan2(Math.sin(delta), Math.cos(delta)) * fraction

@@ -43,11 +43,11 @@ test('carrière locale, poste dominant, distinctions et journal borné', () => {
     record(log, { ...run, runId: id })
   }
   assert.equal(nextMission(log).id, 'traversee')
-  for (const id of ['traversee', 'endurance'])
+  for (const id of ['traversee', 'endurance', 'escorte'])
     record(log, { ...run, runId: id, s: { ...run.s, operation: id } })
   assert.equal(nextMission(log), undefined)
   assert.equal(rankOf(log), 'Vétéran')
-  assert.equal(log.wins, 5)
+  assert.equal(log.wins, 6)
   for (let n = 0; n < 40; n++) record(log, { ...run, runId: 'custom' + n })
   assert.equal(log.history.length, 24)
   assert.equal(log.tours.custom, undefined)

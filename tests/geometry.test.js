@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { createTank } from '../src/tank.js'
-import { aimAt, createSim } from '../src/sim.js'
+import { aimAt, createSim, step } from '../src/sim.js'
 
 // Les géométries, matrices et caméras restent celles de Three.js. Seule la
 // peinture des textures est neutralisée ici, hors navigateur et sans WebGL.
@@ -25,7 +25,7 @@ function fixture() {
     camera.updateMatrixWorld()
     return camera.position.clone()
   }
-  return { scene, state, update, camera }
+  return { scene, state, update, camera, tank }
 }
 
 test('quatre sièges distincts, châssis indépendant de la tourelle et caméra libre à pied', () => {
@@ -115,11 +115,17 @@ test('chenilles solidaires en ligne droite, en sens inverse au pivot et immobile
   }
   const rest = read()
   assert.deepEqual(read(), rest)
+  state.engine = true
   state.speed = 3
+  step(state, { driver: { drive: 1 } }, 1 / 60)
+  // Neutraliser le roulis de caisse pour comparer deux rubans de même forme.
+  state.roll = 0
   const straight = read()
+  assert.deepEqual(read(), straight, 'photo figée à vitesse non nulle')
   assert.ok(straight[0] > rest[0] && straight[0] === straight[1])
   state.speed = 0
-  state.yaw = 0.035
+  state.steering = 1
+  step(state, { driver: { steer: 1 } }, 1 / 30)
   const pivot = read()
   assert.ok(pivot[0] > straight[0] && pivot[1] < straight[1])
   update('driver')
@@ -228,4 +234,30 @@ test('puits conducteur fermé et panier dégagé jusqu’aux repose-pieds sur un
       assert.ok(Math.abs(floor - (k > 0 ? 1.21 : 1.16)) < 0.01, 'appui à ' + floor)
     }
   }
+})
+
+test('photo • orbite solidaire du châssis et mains au braquage enregistré après un saut de replay', () => {
+  const { tank, state, update, scene } = fixture()
+  state.steering = 0.73
+  const hand = scene.getObjectByName('driver').getObjectByName('Gant gauche')
+  const rotation = 0.78
+  state.turret = rotation
+  update('driver')
+  scene.updateMatrixWorld()
+  const pose = hand.matrixWorld.clone()
+  for (const yaw of [1, 2.4, Math.PI, -Math.PI, -1, 0]) {
+    state.yaw = yaw
+    update('driver')
+    scene.updateMatrixWorld()
+    const { heading, lead } = tank.orbit(state, rotation)
+    assert.equal(lead, 0)
+    const dir = new THREE.Vector3(Math.sin(heading), 0, -Math.cos(heading))
+    dir.applyQuaternion(tank.root.quaternion.clone().invert())
+    assert.ok(dir.distanceTo(new THREE.Vector3(Math.sin(rotation), 0, -Math.cos(rotation))) < 1e-8)
+  }
+  assert.ok(pose.equals(hand.matrixWorld))
+  state.steering = 0
+  update('driver')
+  scene.updateMatrixWorld()
+  assert.ok(!pose.equals(hand.matrixWorld))
 })

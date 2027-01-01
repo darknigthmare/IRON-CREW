@@ -7,7 +7,7 @@ import { record, sectorLog, completed, freshLog } from '../src/career.js'
 import { Survey, surveyTotal } from '../src/survey.js'
 import { OPERATIONS } from '../src/missions.js'
 
-test('migration du palmarès antérieur et quinze opérations sans écraser les records locaux', () => {
+test('migration du palmarès antérieur et dix-huit opérations sans écraser les records locaux', () => {
   const log = freshLog()
   delete log.sectors
   log.tours.iris = { best: 310, wins: 1 }
@@ -21,7 +21,7 @@ test('migration du palmarès antérieur et quinze opérations sans écraser les 
       record(log, { s, runId: mapId + '-' + operation, role: 'driver', duty: { driver: 10 } })
       assert.equal(log.history[0].mapId, mapId)
     }
-    assert.equal(completed(sectorLog(log, mapId)), 5)
+    assert.equal(completed(sectorLog(log, mapId)), OPERATIONS.length)
   }
   assert.deepEqual(log.sectors.orne.iris, { best: 310, wins: 2 })
   assert.deepEqual(log.sectors.cimes.iris, { best: 268, wins: 1 })
