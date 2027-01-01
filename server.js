@@ -49,7 +49,7 @@ export async function createServer({ dev = false } = {}) {
     (await (
       await import('vite')
     ).createServer({
-      server: { middlewareMode: true, hmr: false },
+      server: { middlewareMode: true, hmr: { server, path: '/__vite' }, watch: null },
     }))
   server.on('request', dev ? vite.middlewares : serve)
   const sockets = attachCrew(server)

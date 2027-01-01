@@ -180,7 +180,7 @@ export function hangar(scene, kit, terrain) {
     plaque(s * 9.8, 2.66, 817.1, 3.7, 3.7, number, a)
     plaque(s * 9.8, 3.3, 812.25, 3.7, 0.91, sign(s === 1 ? 'OUTILLAGE' : 'ZONE TECHNIQUE'), a)
     for (const z of [805.26, 832.4]) plaque(s * 9.67, 1.71, z, 2.1, 0.52, tape, a)
-    // Steel shelving, stencilled cases and fuel drums, kept close to the walls.
+    // Steel shelving and stencilled cases along the walls.
     for (const z of [827, 830.5]) {
       for (const y of [0.23, 1.25, 2.24, 3.22]) {
         box(s * 9.2, y, z, 1.09, 0.1, 3.45, 0x746e55)
@@ -195,11 +195,18 @@ export function hangar(scene, kit, terrain) {
       }
       for (const p of [-1, 1]) box(s * 8.72, 1.74, z + p * 1.7, 0.09, 3.48, 0.1, steel)
     }
+    // Tiroirs à cartes ou baies d'alimentation, en retrait des bureaux.
     for (let i = 0; i < 4; i++) {
-      const z = 820 + i * 0.82
-      drum(s * 9.21, 0.56, z, 0.69, 1.1, 0.69, i % 2 ? 0x943d28 : 0x51665c)
-      for (const y of [0.09, 0.39, 0.78, 1.08]) drum(s * 9.21, y, z, 0.715, 0.04, 0.715, 0x3c3933)
-      drum(s * 9.21, 0.585, z, 0.696, 0.23, 0.696, 0xe6cf86)
+      const z = 820 + i * 0.92
+      box(s * 9.31, 0.584, z, 0.872, 1.14, 0.91, 0x35423b)
+      box(s * 9.29, 1.177, z, 0.96, 0.074, 0.92, 0x786040)
+      for (let j = 0; j < 4; j++) {
+        const y = 0.18 + 0.269 * j
+        box(s * 8.859, y, z, 0.048, 0.238, 0.859, s > 0 ? 0x495855 : 0x596853)
+        box(s * 8.82, y, z, 0.037, 0.047, 0.21, 0x262b29)
+        box(s * 8.79, y, z, 0.034, 0.022, 0.207, 0xb6b8a7)
+        box(s * 8.824, y, z - 0.285, 0.023, 0.081, 0.18, 0xcac3a8)
+      }
     }
     box(s * 9.31, 0.55, 812.35, 0.88, 1.06, 3.39, 0x983925)
     box(s * 9.31, 1.14, 812.35, 0.99, 0.14, 3.44, 0x444642)

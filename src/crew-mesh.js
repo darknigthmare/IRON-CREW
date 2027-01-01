@@ -431,7 +431,7 @@ function boots(f, parent, k, driver) {
   return foot
 }
 
-export function crew(f, parent, { x, y, z }, role) {
+export function crew(f, parent, { x, y, z }, role, walking = false) {
   const person = group(parent, x, y, z)
   person.name = 'crew-' + role
   const torso = group(person)
@@ -440,12 +440,15 @@ export function crew(f, parent, { x, y, z }, role) {
   const gear = group(torso)
   const profile = PROFILES[role]
   const inward = role === 'gunner' ? -1 : role === 'loader' ? 1 : 0
-  const scale = profile.height / 1.75
+  const scale = walking ? 1 : profile.height / 1.75
   helmet(f, mount)
   harness(f, gear, role)
-  const shoes = [boots(f, person, -1, role === 'driver'), boots(f, person, 1, role === 'driver')]
-  f.bevel(parent, rubber, x, y - 0.415 * scale, z + 0.271, 0.406, 0.565, 0.075)
-  f.bevel(parent, rubber, x, y - 0.857 * scale, z + 0.059, 0.418, 0.081, 0.41)
+  const shoes = [
+    boots(f, person, -1, !walking && role === 'driver'),
+    boots(f, person, 1, !walking && role === 'driver'),
+  ]
+  if (!walking) f.bevel(parent, rubber, x, y - 0.415 * scale, z + 0.271, 0.406, 0.565, 0.075)
+  if (!walking) f.bevel(parent, rubber, x, y - 0.857 * scale, z + 0.059, 0.418, 0.081, 0.41)
   // Doublure et cagoule restent disponibles pendant le décodage ou hors WebGL.
   const liner = group(torso)
   f.ball(liner, cloth, 0, -0.433, 0.103, 0.192, 0.315, 0.109)
@@ -483,7 +486,7 @@ export function crew(f, parent, { x, y, z }, role) {
       face.morphTargetInfluences[0] = pose.blink
       face.morphTargetInfluences[1] = pose.mouth
     }
-    if (coverall) {
+    if (coverall && !walking) {
       coverall.morphTargetInfluences[0] = standing
       coverall.morphTargetInfluences[1] = role === 'driver' ? 1 : 0
       coverall.morphTargetInfluences[2] = inward < 0 ? 1 : 0
@@ -494,6 +497,7 @@ export function crew(f, parent, { x, y, z }, role) {
     gear.position.z = -pose.breathing * 0.003
     gear.position.y = pose.breathing * 0.003
     head.position.y = gear.position.y
+    if (walking) return
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1
       if (role === 'driver') {
@@ -511,5 +515,5 @@ export function crew(f, parent, { x, y, z }, role) {
       }
     }
   }
-  return { person, head, animate, ready }
+  return { person, head, animate, ready, shoes, torso, suit, gear }
 }

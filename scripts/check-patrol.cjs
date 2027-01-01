@@ -25,7 +25,7 @@ async function patrol() {
     await page.addInitScript(() => {
       localStorage.setItem(
         'iron04.options',
-        JSON.stringify({ quality: 0, touch: false, mute: true, shake: false }),
+        JSON.stringify({ boarding: false, quality: 0, touch: false, mute: true, shake: false }),
       )
       window.framesDone = 0
       const gl = WebGL2RenderingContext.prototype,

@@ -1,3 +1,4 @@
+import { Interphone } from './voice.js'
 import { RESERVATION_MS } from './net.js'
 
 // La reconnexion ne renvoie ni commandes ni données de simulation. Le serveur
@@ -6,6 +7,7 @@ export class CrewLink {
   constructor(url, events) {
     this.url = url
     this.events = events
+    if (events.signal) this.voice = new Interphone(this, events)
     this.online = false
     this.attempt = 0
     this.sequence = 0
@@ -33,8 +35,10 @@ export class CrewLink {
     } catch {
       return this.interrupt()
     }
+    socket.binaryType = 'arraybuffer'
     socket.onopen = () => socket.send(JSON.stringify(request))
     socket.onmessage = ({ data }) => {
+      if (data instanceof ArrayBuffer) return this.voice?.receive(data)
       let packet
       try {
         packet = JSON.parse(data)
@@ -102,10 +106,22 @@ export class CrewLink {
     return true
   }
 
+  transmit(data) {
+    if (
+      !this.online ||
+      this.seat ||
+      this.socket.readyState !== WebSocket.OPEN ||
+      this.socket.bufferedAmount > 8192
+    )
+      return
+    this.socket.send(data)
+  }
+
   detach(code) {
     clearInterval(this.monitor)
     clearTimeout(this.handshake)
     this.online = false
+    this.voice?.disable()
     this.seat = null
     this.rtt = null
     if (!this.socket) return

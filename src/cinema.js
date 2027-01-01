@@ -3,7 +3,7 @@ import { PROFILES } from './crew-profiles.js'
 
 const clamp = (v, min, max) => Math.max(min, Math.min(v, max))
 export function cinema(session, replay, close, notify) {
-  const { scene, s, recorder } = session
+  const { scene, s, recorder, archive } = session
   const game = $('#game')
   const hud = [...game.children].filter((el) => el !== scene.canvas)
   const controls = document.createElement('div')
@@ -61,6 +61,28 @@ export function cinema(session, replay, close, notify) {
   function setPlay(value) {
     playing = value
     toggle.textContent = playing ? 'Pause' : 'Lecture'
+  }
+  let caption
+  if (archive) {
+    const events = document.createElement('select')
+    events.setAttribute('aria-label', 'Événements')
+    events.id = 'markers'
+    for (const entry of archive.events) events.add(new Option(duration(entry.time) + ' · ' + entry.label))
+    controls.insertBefore(events, pov)
+    caption = document.createElement('output')
+    caption.id = 'filmRadio'
+    controls.append(caption)
+    const jump = (index) => {
+      const mark = archive.events[index]
+      events.selectedIndex = index
+      pov.value = mark.role
+      time = mark.time
+      seek.value = time
+      yaw = pitch = 0
+      setPlay(false)
+    }
+    jump(archive.focus)
+    event(events, 'change', () => jump(events.selectedIndex))
   }
   if (replay) {
     event(toggle, 'click', () => {
@@ -136,6 +158,13 @@ export function cinema(session, replay, close, notify) {
       $('.readout').textContent = duration(time)
     }
     const pose = replay ? recorder.pose(time) : s
+    if (caption) {
+      const line = pose.radio.at(-1)
+      const message = line
+        ? duration(line.time) + ' · ' + (roles[line.role]?.[0] ?? 'Radio') + ' · ' + line.text
+        : ''
+      if (caption.textContent !== message) caption.textContent = message
+    }
     const view = {
       stable: true,
       shake: 0,

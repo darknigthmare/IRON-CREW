@@ -1,0 +1,42 @@
+{
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "node": "v24.22.3",
+  "hz": 20,
+  "grid": "52 × 52",
+  "route": [
+    {
+      "branch": false,
+      "metres": 42668,
+      "seconds": 5517,
+      "decisions": 22,
+      "maxGapSeconds": 295,
+      "collisions": 0,
+      "maxRisePerTickM": 0.04509,
+      "rebuilds": 4674,
+      "cpuMs": {
+        "p50": 0.748,
+        "p95": 6.94,
+        "p99": 20.101,
+        "max": 120.575,
+        "over50ms": 4
+      }
+    },
+    {
+      "branch": true,
+      "metres": 48264,
+      "seconds": 6267,
+      "decisions": 22,
+      "maxGapSeconds": 337,
+      "collisions": 0,
+      "maxRisePerTickM": 0.04509,
+      "rebuilds": 5190,
+      "cpuMs": {
+        "p50": 0.801,
+        "p95": 5.303,
+        "p99": 19.862,
+        "max": 197.255,
+        "over50ms": 7
+      }
+    }
+  ]
+}

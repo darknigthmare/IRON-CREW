@@ -6,6 +6,8 @@ import { encodeSnapshot, FULL_INTERVAL, RESERVATION_MS } from './net.js'
 import { createDuel, tickDuel } from './duel.js'
 import { syncCrew } from './crew-ai.js'
 import { isVisit } from './free-drive.js'
+import { startPlatoon, tickPlatoon, transfer, footInput, moveWalkers } from './crew-world.js'
+import { relayVoice } from './voice-relay.js'
 import { isMapId } from './terrain.js'
 
 const send = (ws, payload) => {
@@ -15,19 +17,27 @@ const axis = (n) => (Number.isFinite(n) ? Math.min(1, Math.max(-1, n)) : 0)
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const makeCode = () => Array.from({ length: 5 }, () => alphabet[randomInt(alphabet.length)]).join('')
 const dt = 1 / 60
-const createRoom = (state) => ({ state, crew: new Map(), held: new Map() })
+const createRoom = (state) => ({
+  state: Object.assign(state, { walkers: {} }),
+  crew: new Map(),
+  held: new Map(),
+})
 
 // Réserver un siège empêche un autre joueur de l'occuper pendant la reprise.
 // L'IA utilise les places libres, y compris les places réservées. Les clients
 // antérieurs à la 0.8 continuent de libérer leur place à chaque déconnexion.
 export function reservations(room, now = performance.now()) {
-  for (const [role, hold] of room.held) if (now >= hold.until) room.held.delete(role)
+  for (const [role, hold] of room.held)
+    if (now >= hold.until) {
+      room.held.delete(role)
+      if (room.state?.walkers) delete room.state.walkers[role]
+    }
   return room.held
 }
 const unavailable = (room) => [...room.crew.keys(), ...reservations(room).keys()]
 
 const actions = {
-  driver: ['engine', 'brake', 'service:tracks', 'service:radio', 'service:engine'],
+  driver: ['engine', 'brake'],
   gunner: ['fire'],
   loader: ['ap', 'he', 'load'],
   commander: ['hatch', 'mark', 'slow', 'resume', 'holdFire', 'freeFire'],
@@ -39,7 +49,16 @@ const shared = ['order', 'branch', 'repair', 'reset']
 // controls back to the AI at the next tick, without resetting vehicle state.
 export function attachCrew(server, path = '/crew') {
   const matches = new Map()
-  const sockets = new WebSocketServer({ server, path, maxPayload: 2048 })
+  const sockets = new WebSocketServer({ noServer: true, path, maxPayload: 2048 })
+  // En développement Vite partage le même port que l’interphone du jeu.
+  const upgrade = (request, socket, head) => {
+    if (!sockets.shouldHandle(request)) {
+      if (server.listenerCount('upgrade') === 1) socket.destroy()
+      return
+    }
+    sockets.handleUpgrade(request, socket, head, (ws) => sockets.emit('connection', ws, request))
+  }
+  server.on('upgrade', upgrade)
   sockets.on('connection', (ws) => {
     let match, room
     const client = { ws, role: null, input: { actions: [] } }
@@ -50,7 +69,7 @@ export function attachCrew(server, path = '/crew') {
         return error('Reprise indisponible. Vérifiez le groupe.')
       // Le jeton ne donne accès qu’au siège, au nom et au camp conservés.
       // L’ancienne connexion peut être encore en cours de fermeture.
-      for (const side of match.duel ? [match.A, match.B] : [match.A]) {
+      for (const side of match.B ? [match.A, match.B] : [match.A]) {
         for (const peer of side.crew.values()) {
           if (peer.ticket === ticket)
             return send(ws, { type: 'error', retry: true, message: 'Fermeture de la liaison précédente.' })
@@ -83,6 +102,9 @@ export function attachCrew(server, path = '/crew') {
           if (!['mission', 'training'].includes(msg.mode ?? 'mission')) return error('Mode invalide.')
           if (msg.duel !== undefined && typeof msg.duel !== 'boolean') return error('Duel invalide.')
           if (msg.duel && msg.mode === 'training') return error('Choisissez une mission pour le duel.')
+          if (msg.platoon !== undefined && typeof msg.platoon !== 'boolean') return error('Peloton invalide.')
+          if (msg.platoon && (msg.duel || msg.mode !== 'training'))
+            return error('Le peloton se joue sur le terrain d’essai.')
           if (matches.size >= 128) return error('Serveur complet.')
           do {
             code = makeCode()
@@ -104,11 +126,16 @@ export function attachCrew(server, path = '/crew') {
           const duel = msg.duel ? createDuel(state) : null
           match = { code, duel, initialBranch: branch, A: createRoom(state) }
           if (duel) match.B = createRoom(duel.states.B)
+          if (msg.platoon) {
+            match.platoon = true
+            match.B = createRoom(structuredClone(state))
+            startPlatoon(match)
+          }
           matches.set(code, match)
         }
         // Un créateur appartient à A. Seul un nouvel arrivant sur code
         // peut choisir son camp. Cette liaison est immuable sur la socket.
-        const side = match.duel && visiting ? (msg.team ?? 'A') : 'A'
+        const side = match.B && visiting ? (msg.team ?? 'A') : 'A'
         if (side !== 'A' && side !== 'B') return error('Équipe invalide.')
         room = match[side]
         client.delta = msg.delta === true
@@ -119,9 +146,11 @@ export function attachCrew(server, path = '/crew') {
             .trim()
             .slice(0, 20) || 'Pilote'
       }
-      const team = room.state.duel?.team ?? null
+      const team = room.state.duel?.team ?? room.state.platoon?.team ?? null
+      if (client.role && room.state.walkers[client.role])
+        return error('Remontez à bord pour changer de poste.')
       if (client.role && team && msg.team != null && msg.team !== team)
-        return error('Changement d’équipe interdit pendant un duel.')
+        return error('Changement d’équipe interdit pendant la partie.')
       if (!rolesFor(room.state.vehicle).includes(msg.role))
         return error('Ce véhicule ne possède pas de poste de chargeur.')
       const occupied = room.crew.get(msg.role)
@@ -146,7 +175,8 @@ export function attachCrew(server, path = '/crew') {
         livery,
         custom,
         team,
-        duel: !!team,
+        duel: !!match.duel,
+        ...(match.platoon && { platoon: true }),
       })
       refresh(match)
     }
@@ -154,7 +184,11 @@ export function attachCrew(server, path = '/crew') {
     ws.on('pong', () => {
       ws.alive = true
     })
-    ws.on('message', (data) => {
+    ws.on('message', (data, binary) => {
+      if (binary) {
+        if (client.role) relayVoice(match, room, client, data)
+        return
+      }
       let msg
       try {
         msg = JSON.parse(data)
@@ -175,7 +209,16 @@ export function attachCrew(server, path = '/crew') {
         // de l'équipe adverse. L'absence de carte conserve le format historique.
         const branch = lobby.duel ? lobby.initialBranch : lobby.A.state.branch
         const map = { ...(mapId !== 'orne' && { mapId }), ...(branch && { branch }) }
-        return send(ws, { type: 'seats', vehicle, operation, mode, custom, occupied, ...map })
+        return send(ws, {
+          type: 'seats',
+          vehicle,
+          operation,
+          mode,
+          custom,
+          occupied,
+          ...map,
+          ...(lobby.platoon && { platoon: true }),
+        })
       }
       if (msg.type === 'resume' && !client.role) return resume(msg)
       if (msg.type === 'join' && !client.role) {
@@ -183,10 +226,26 @@ export function attachCrew(server, path = '/crew') {
         return join(msg)
       }
       if (!client.role) return
+      if (msg.type === 'voice') {
+        client.voice = msg.enabled === true
+        return
+      }
+      if (msg.type === 'exit' || msg.type === 'enter') {
+        if (performance.now() < (client.transferAt ?? 0)) return
+        const denied = transfer(room.state, client.role, msg.type === 'exit')
+        if (denied) return error(denied)
+        client.transferAt = performance.now() + 180
+        client.input = { actions: [] }
+        refresh(match)
+        return
+      }
       if (msg.type === 'role') return join(msg)
       if (msg.type === 'ping' && Number.isSafeInteger(msg.id)) return send(ws, { type: 'pong', id: msg.id })
       if (msg.type === 'radio' && performance.now() >= (client.cooldown ?? 0)) {
-        intercom(room.state, client.role, msg.text)
+        if (match.platoon && typeof msg.text === 'string' && msg.text.trim()) {
+          const label = '[' + room.state.platoon.team + '] ' + msg.text
+          for (const channel of [match.A, match.B]) intercom(channel.state, client.role, label)
+        } else intercom(room.state, client.role, msg.text)
         client.cooldown = performance.now() + 1200
         return
       }
@@ -194,6 +253,7 @@ export function attachCrew(server, path = '/crew') {
       const duel = room.state.duel
       if (duel && (duel.status !== 'racing' || duel.eliminated)) return
       client.last = performance.now()
+      if (room.state.walkers[client.role]) return footInput(client, msg)
       const input = client.input
       if (client.role === 'driver') {
         input.drive = axis(msg.drive)
@@ -228,7 +288,7 @@ export function attachCrew(server, path = '/crew') {
       if (client.ticket && code !== 1000) {
         const { name, ticket, delta, cooldown } = client
         room.held.set(client.role, { name, ticket, delta, cooldown, until: match.idleSince + RESERVATION_MS })
-      }
+      } else delete room.state.walkers[client.role]
       refresh(match)
     })
   })
@@ -236,21 +296,27 @@ export function attachCrew(server, path = '/crew') {
   function refresh(match) {
     const a = readInputs(match.A)
     syncCrew(match.A.state, a)
-    if (match.duel) {
+    if (match.B) {
       const b = readInputs(match.B)
       syncCrew(match.B.state, b)
-      tickDuel(match.duel, a, b, 0)
+      if (match.platoon) tickPlatoon(match, a, b, 0)
+      else tickDuel(match.duel, a, b, 0)
       broadcast(match.B, true)
     }
     broadcast(match.A, true)
   }
 
-  function readInputs(room, now = performance.now()) {
+  function readInputs(room, now = performance.now(), advance = false) {
+    reservations(room, now)
     const inputs = {}
     for (const [role, player] of room.crew) {
       if (now - player.last > 600) player.input = { actions: [] }
       inputs[role] = player.input
     }
+    for (const [role, w] of Object.entries(room.state.walkers)) {
+      w.talking = room.crew.get(role)?.talkUntil > now
+    }
+    if (advance) moveWalkers(room.state, inputs, dt)
     return inputs
   }
 
@@ -312,10 +378,11 @@ export function attachCrew(server, path = '/crew') {
           if (now - match.idleSince > 900_000) matches.delete(code)
           continue
         }
-        const a = readInputs(match.A, now)
-        if (match.duel) {
-          const b = readInputs(match.B, now)
-          tickDuel(match.duel, a, b, dt)
+        const a = readInputs(match.A, now, true)
+        if (match.B) {
+          const b = readInputs(match.B, now, true)
+          if (match.platoon) tickPlatoon(match, a, b, dt)
+          else tickDuel(match.duel, a, b, dt)
           for (const input of Object.values(b)) input.actions.length = 0
           if (tick % 3 === 0) broadcast(match.B)
         } else step(match.A.state, a, dt)
@@ -337,6 +404,7 @@ export function attachCrew(server, path = '/crew') {
   loop.unref()
   heartbeat.unref()
   server.once('close', () => {
+    server.off('upgrade', upgrade)
     clearInterval(loop)
     clearInterval(heartbeat)
     for (const ws of sockets.clients) ws.terminate()

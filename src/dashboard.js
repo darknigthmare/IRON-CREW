@@ -1,3 +1,4 @@
+import { warningPulse } from './base-warning.js'
 // Instruments embarqués, texturés sur des pupitres 3D. Aucune superposition écran.
 import { remainingMetres } from './missions.js'
 import { terrainFor } from './terrain.js'
@@ -123,7 +124,10 @@ function lights(c, x, rows) {
 function diagnostic(s) {
   if (s.incident && s.repair) return ['RÉP. ' + Math.round(100 * s.repair) + '%', amber]
   if (s.incident)
-    return [{ engine: 'MOTEUR', tracks: 'CHENILLE', radio: 'RADIO' }[s.fault] || 'DÉFAUT', orange]
+    return [
+      { engine: 'MOTEUR', tracks: 'CHENILLE', radio: 'RADIO' }[s.fault] || 'DÉFAUT',
+      warningPulse(s) >= 0 ? orange : '#7d3424',
+    ]
   const systems = s.systems || {}
   for (const [k, name] of [
     ['engine', 'MOTEUR'],

@@ -23,6 +23,7 @@ export function vehicleRecord(log, vehicle) {
     wins: nonnegative(prior?.wins),
     distance: nonnegative(prior?.distance),
     services: nonnegative(prior?.services),
+    recovered: nonnegative(prior?.recovered),
     repairs: nonnegative(prior?.repairs),
     secondsByRole: seatTimes(vehicle, prior?.secondsByRole),
     lastService: components.includes(prior?.lastService) ? prior.lastService : null,
@@ -41,6 +42,7 @@ export function registerSortie(log, run, previous) {
   const oldRepairs = replacing ? nonnegative(previous.repairs) : 0
   if (!replacing) record.sorties++
   if (s.phase === 'won') record.wins++
+  if (s.phase === 'won' && s.recovered) record.recovered++
   record.distance = Math.max(0, record.distance - oldDistance) + s.distance
   record.repairs = Math.max(0, record.repairs - oldRepairs) + (s.repairs || 0)
   record.systems = conditionOf(s.systems)

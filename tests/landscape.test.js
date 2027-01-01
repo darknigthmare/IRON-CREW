@@ -70,13 +70,24 @@ for (const { id } of MAPS) {
         assert.equal(water.material.uniforms.weather.value, 1)
         assert.equal(water.material.uniforms.clock.value, 0.08)
       }
+      const knownZ = new Set(Array.from({ length: position.count }, (_, k) => position.getZ(k)))
       camera.position.z += 24
       draw(camera, 0.05, 'rain', true)
       assert.ok(!ground.visible && !water?.visible)
       assert.equal(samples, position.count)
       draw(camera, 0.05, 'clear')
       assert.ok(ground.visible && (!water || water.visible))
-      assert.equal(samples, position.count * 2)
+      // Le décalage se fait seulement selon Z. Chaque ligne commune
+      // doit être réutilisée et chaque nouvelle altitude calculée une fois.
+      let fresh = 0
+      for (let k = 0; k < position.count; k++) {
+        const x = position.getX(k)
+        const z = position.getZ(k)
+        if (!knownZ.has(z)) fresh++
+        assert.equal(position.getY(k), Math.fround(height(x, z)))
+      }
+      assert.ok(fresh > 0 && fresh < position.count)
+      assert.equal(samples, position.count + fresh)
     }
   })
 

@@ -1,6 +1,6 @@
 // Le camion de liaison emprunte la voie du véhicule de tête, y compris si
 // le chef a déjà commandé un autre itinéraire pour la fourche suivante.
-// Seuls son abscisse nord-sud et les choix de voie sont nécessaires au rendu.
+// Un déport latéral permet le stationnement d'Aurore après l'évacuation.
 import { terrainFor } from './terrain.js'
 import { mileage } from './missions.js'
 
@@ -14,9 +14,10 @@ export function truckPose(s, terrain = terrainFor(s.mapId)) {
   if (!escorted(s) || !s.dispatched) return null
   const z = s.truckZ
   const xAt = lane(s, terrain, z)
-  const x = xAt(z)
+  const x = xAt(z) + (s.truckOffset || 0)
   const dx = xAt(z - 1) - xAt(z + 1)
-  return { x, z, yaw: Math.atan2(dx, 2) }
+  const turn = s.evacuated && !s.truckParked ? -0.65 * Math.sin(Math.PI * s.parking) : 0
+  return { x, z, yaw: Math.atan2(dx, 2) + turn }
 }
 
 export function truckContact(s, terrain, x, z, radius) {
@@ -33,16 +34,45 @@ export function truckContact(s, terrain, x, z, radius) {
 }
 
 export function convoyReady(s) {
-  return s.dispatched && s.truckZ - s.goal.z <= 64 && s.truckGap < 56 && s.truckSpeed < 0.6
+  return s.truckParked || (s.dispatched && s.truckZ - s.goal.z <= 64 && s.truckGap < 56 && s.truckSpeed < 0.6)
 }
 
 export function convoyLabel(s) {
+  if (s.truckFault) return 'Camion en panne'
+  if (s.truckParked) return s.evacuated + ' à l’abri'
   if (!s.dispatched) return 'Départ du camion après 30 m'
   if (s.arrived && convoyReady(s)) return 'Camion regroupé'
   return 'Camion à ' + Math.round(s.truckGap) + ' m · ' + Math.round(s.truckSpeed * 3.6) + ' km/h'
 }
 
 export function advanceConvoy(s, terrain, dt, say) {
+  // Dégager l'axe avant le demi-tour du Bélier. Aurore reste physiquement
+  // au refuge avec ses passagers, même lors d'un retour sur les lieux.
+  if (s.evacuated) {
+    if (!s.truckParked) {
+      const current = s.truckOffset
+      const next = Math.min(1, s.parking + dt / 7)
+      s.truckOffset = -8 * next * next * (3 - 2 * next)
+      const travel = Math.hypot((next - s.parking) * 14, s.truckOffset - current)
+      s.truckDistance += travel
+      s.truckZ -= (next - s.parking) * 14
+      s.truckSpeed = travel / dt
+      s.parking = next
+      if (next === 1) {
+        s.truckParked = true
+        s.truckSpeed = 0
+      }
+    }
+    const p = truckPose(s, terrain)
+    s.truckGap = Math.hypot(s.x - p.x, s.z - p.z)
+    return
+  }
+  if (s.truckFault) {
+    s.truckSpeed = 0
+    const p = truckPose(s, terrain)
+    s.truckGap = Math.hypot(s.x - p.x, s.z - p.z)
+    return
+  }
   if (!s.dispatched) {
     if (s.z > terrain.garage.z - 30) return
     s.dispatched = true
@@ -51,7 +81,9 @@ export function advanceConvoy(s, terrain, dt, say) {
   const b = terrain.branchAt(Math.max(s.z, s.goal.z))
   if (b && s.truckZ > b.start) {
     const bit = 1 << terrain.branches.indexOf(b)
-    if (s.branchActive) s.truckLanes |= bit
+    const secondary =
+      s.interventions && s.crossing && b === terrain.branches[0] ? s.crossing === 'digue' : s.branchActive
+    if (secondary) s.truckLanes |= bit
     else s.truckLanes &= ~bit
   }
   const z = s.truckZ

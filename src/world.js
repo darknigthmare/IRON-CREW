@@ -1,3 +1,5 @@
+import { fieldScenery } from './world-interventions.js'
+import { signalMist } from './interventions.js'
 import { convoyVehicle } from './world-convoy.js'
 import * as THREE from 'three'
 import { terrainFor } from './terrain.js'
@@ -511,6 +513,8 @@ export function createWorld(scene, { low = false, mapId = 'orne' } = {}) {
   const shadow = contactPatch(scene, 5.3, 9.3, 0.91, terrain)
   const updateCrew = irisCrew(scene, terrain)
   const updateConvoy = convoyVehicle(scene, terrain, maps)
+  const updateField = fieldScenery(scene, terrain, maps)
+  let originalFog
   const updateWeather = weather(scene, low, terrain)
   // Cull the landscape when the floor and walls fully mask the doorway.
   // High windows are frosted. They still pass sunlight and show the sky.
@@ -527,7 +531,11 @@ export function createWorld(scene, { low = false, mapId = 'orne' } = {}) {
   return {
     update(s, camera, dt) {
       const indoors = sheltered(camera)
+      if (originalFog !== undefined) scene.fog.density = originalFog
       updateSky(camera, dt, s.weather, indoors, s)
+      const mist = signalMist(s)
+      originalFog = mist ? scene.fog.density : undefined
+      if (mist) scene.fog.density = Math.hypot(originalFog, mist)
       kit.cull(camera, indoors, view)
       updateWeather(s)
       updateHangar(camera, dt, s)
@@ -539,6 +547,7 @@ export function createWorld(scene, { low = false, mapId = 'orne' } = {}) {
       updateOutposts(s, camera, indoors)
       updateCrew(s)
       updateConvoy(s, camera)
+      updateField(s, camera)
       printTracks(s)
       shadow(s.x, s.z, s.yaw)
       fallbackSun?.(s)

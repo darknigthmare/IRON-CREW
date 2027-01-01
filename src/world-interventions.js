@@ -1,0 +1,318 @@
+import * as T from 'three'
+import { createTank } from './tank.js'
+import { forge } from './forge.js'
+import { createWalker } from './boarding.js'
+import { truckPose } from './convoy.js'
+import { bridgeSite, inspectorPose, semaphore } from './interventions.js'
+import { contactPatch } from './world-shadow.js'
+import { props } from './world-props.js'
+import { sign } from './world-art.js'
+
+// Les accessoires mobiles utilisent les mêmes matériaux et lots que les
+// décors, mais conservent leurs transformées locales et leur propre portée.
+function batch(scene, textures, name, build) {
+  const root = new T.Group()
+  root.name = name
+  scene.add(root)
+  const kit = props(root, textures.low, textures)
+  build(kit)
+  kit.bake()
+  root.traverse((node) => {
+    node.visible = true
+    node.matrixWorldAutoUpdate = true
+  })
+  return root
+}
+
+const steel = 0x465059,
+  yellow = 0xf2ab22,
+  white = 0xeee7d6,
+  red = 0x972c19
+const label = (text) => sign(text, { bg: '#183542', fg: '#ffeabe', font: 96 })
+
+function signalTower(scene, terrain, textures) {
+  const site = semaphore(terrain)
+  const root = batch(scene, textures, 'Sémaphore de secours', ({ drum, box, plaque }) => {
+    drum(0, 0.42, 0, 2.4, 0.84, 2.4, steel)
+    for (let i = 0; i < 12; i++) {
+      drum(0, 0.5 + i, 0, 0.58, 1, 0.58, i % 2 ? white : red)
+      for (let j = 0; j < 3; j++) box(0, i + j / 3, 0.41, 0.51, 0.038, 0.1, steel)
+    }
+    for (const k of [-1, 1]) {
+      box(k * 0.25, 5.94, 0.32, 0.055, 12, 0.16, steel)
+      box(k * 1.12, 12.95, 0, 0.13, 1.98, 0.14, steel)
+      box(k * 0.94, 11.06, 0, 0.1, 2.62, 0.1, steel, 0, 0, -k * 0.69)
+    }
+    box(0, 11.94, 0, 4.62, 0.21, 0.93, steel)
+    box(0, 13, 0, 3.8, 1.89, 0.49, 0x1d2729)
+    box(0, 14.05, 0.28, 4.01, 0.18, 1.12, steel)
+    plaque(0, 9.3, 0.5, 3.91, 1.03, label('RELAIS'))
+  })
+  root.position.set(site.x, site.y - 13, site.z)
+  const lamps = []
+  for (const x of [-1.12, 0, 1.12]) {
+    const lamp = new T.Mesh(
+      new T.SphereGeometry(0.52, 12, 10),
+      new T.MeshBasicMaterial({ color: x ? 0x4aff95 : 0xffbc28 }),
+    )
+    lamp.position.set(x, 13, 0.29)
+    root.add(lamp)
+    lamps.push(lamp)
+  }
+  return (s, near) => {
+    root.visible = near(site, 365)
+    if (!root.visible) return
+    const twin = s.crossing === 'bac'
+    for (let i = 0; i < 3; i++) {
+      lamps[i].visible = i === 1 ? !twin : twin
+      lamps[i].material.color
+        .setHex(twin ? 0x4aff95 : 0xffbc28)
+        .multiplyScalar(0.87 + 0.38 * Math.cos(5 * s.time))
+    }
+  }
+}
+
+function crossing(scene, terrain, textures) {
+  const main = bridgeSite(terrain),
+    secondary = bridgeSite(terrain, true)
+  const place = (root, p) => {
+    const dx = Math.sin(p.yaw) * 6,
+      dz = -Math.cos(p.yaw) * 6
+    const front = terrain.height(p.x + dx, p.z + dz),
+      back = terrain.height(p.x - dx, p.z - dz)
+    root.position.set(p.x, terrain.height(p.x, p.z), p.z)
+    root.rotation.set(Math.atan2(front - back, 12), -p.yaw, 0, 'YXZ')
+    return root
+  }
+  function barrier(site, title) {
+    return place(
+      batch(scene, textures, title, ({ box, plaque, light }) => {
+        for (const side of [-1, 1]) {
+          for (const x of [1.25, 5.1]) {
+            box(x * side, 0.14, 0, 1.21, 0.37, 1.54, steel)
+            box(x * side, 0.78, 0, 0.18, 1.89, 0.26, steel)
+            light(x * side, 1.77, 0, 0.29, 0.22, 0.29, 0xffac20)
+          }
+          plaque(0, 2.07, side * 0.17, 4.54, 1.05, label(title), side > 0 ? 0 : Math.PI)
+        }
+        box(0, 1.98, 0, 4.71, 1.43, 0.29, steel)
+        box(0, 1, 0, 13, 0.63, 0.16, white)
+        for (let i = -9; i <= 9; i++) box(i * 0.68, 1, 0, 0.34, 0.69, 0.18, red, 0, 0, -0.41)
+      }),
+      site,
+    )
+  }
+  const blocked = barrier(main, 'PONT FERMÉ')
+  const reserve = barrier(secondary, 'ACCÈS FERMÉ')
+  const ferry = place(
+    batch(scene, textures, 'Bac de liaison', ({ box, drum, light, plaque }) => {
+      box(0, -0.56, 0, 11.23, 1.15, 21, steel)
+      for (let i = -16; i <= 16; i++) {
+        box(0, 0.014, i * 0.636, 9, 0.077, 0.6, 0x746e5f)
+        for (const k of [-1, 1]) box(k * 4.44, 0.098, i * 0.636, 0.27, 0.15, 0.62, i % 2 ? steel : yellow)
+      }
+      for (const k of [-1, 1]) {
+        box(k * 5, 1.13, 0, 0.1, 0.15, 20.8, yellow)
+        box(k * 5, 0.69, 0, 0.08, 0.09, 20.8, steel)
+        drum(k * 5.39, -0.19, 0, 1.29, 19.81, 1.29, steel, Math.PI / 2)
+        for (let n = -4; n <= 4; n++) {
+          drum(k * 5, 0.74, n * 2.52, 0.14, 1.54, 0.14, steel)
+          light(k * 5, 1.53, n * 2.52, 0.14, 0.16, 0.14, 0x80ffc7)
+        }
+        box(k * 5, 2.22, 0, 2.24, 2.35, 3.4, 0x264857)
+        for (const side of [-1, 1])
+          plaque(k * 5, 2.8, side * 1.72, 2.08, 0.95, label('BAC'), side > 0 ? 0 : Math.PI)
+      }
+    }),
+    main,
+  )
+  return (s, near) => {
+    const deployed = s.crossing === 'bac' && s.delay >= 32
+    blocked.visible = near(main, 380) && !deployed
+    ferry.visible = near(main, 380) && deployed
+    reserve.visible = near(secondary, 380) && !(s.crossing === 'digue' && s.delay >= 12)
+  }
+}
+
+function recovery(scene, terrain, textures) {
+  // Le blindé a le même empattement, la même suspension et les mêmes
+  // matrices de chenilles que le Bélier conduit par l'équipage.
+  const tank = createTank(scene, { low: textures.low, exterior: true })
+  const shade = contactPatch(scene, 5.2, 9.22, 0.88, terrain)
+  tank.root.name = 'Bélier immobilisé'
+  const ring = new T.Mesh(
+    new T.TorusGeometry(0.21, 0.058, 9, 22),
+    new T.MeshStandardMaterial({ color: yellow, metalness: 0.62, roughness: 0.38, emissive: 0x492906 }),
+  )
+  ring.position.set(0, 0.93, -3.62)
+  ring.rotation.x = Math.PI / 2
+  tank.root.add(ring)
+  const cables = []
+  const cable = new T.CylinderGeometry(0.043, 0.043, 1, 9)
+  const wire = new T.MeshStandardMaterial({ color: 0x7d7868, metalness: 0.72, roughness: 0.37 })
+  for (const k of [-1, 1]) {
+    const line = new T.Mesh(cable, wire)
+    line.castShadow = true
+    scene.add(line)
+    cables.push({ k, line })
+  }
+  const start = new T.Vector3(),
+    end = new T.Vector3(),
+    dir = new T.Vector3()
+  const up = new T.Vector3(0, 1, 0)
+  const pose = {
+    mapId: terrain.id,
+    vehicle: 'belier',
+    livery: 'sable',
+    turret: Math.PI,
+    elevation: 0.12,
+    hatch: 0,
+    recoil: 0,
+  }
+  const { height } = terrain
+  return (s, visible) => {
+    tank.root.visible = visible
+    for (const { line } of cables) line.visible = visible && s.hooked && !s.recovered
+    if (!visible) return shade.hide()
+    const { towX: x, towZ: z, towYaw: yaw } = s
+    const sample = (dx, dz) => height(x + dx, z + dz) - height(x - dx, z - dz)
+    const a = Math.sin(yaw),
+      b = Math.cos(yaw)
+    Object.assign(pose, {
+      x,
+      z,
+      yaw,
+      y: height(x, z),
+      pitch: Math.atan2(sample(2.6 * a, -2.6 * b), 5.2),
+      roll: Math.atan2(sample(1.5 * b, 1.5 * a), 3),
+      trackLeft: s.towTrackLeft,
+      trackRight: s.towTrackRight,
+    })
+    tank.update(pose)
+    shade(x, z, yaw)
+    if (!cables[0].line.visible) return
+    ring.getWorldPosition(end)
+    for (const { k, line } of cables) {
+      start.set(k * 0.92, 0.89, 3.46).applyEuler(new T.Euler(s.pitch, -s.yaw, s.roll, 'YXZ'))
+      start.x += s.x
+      start.y += s.y
+      start.z += s.z
+      dir.subVectors(end, start)
+      line.scale.y = dir.length()
+      line.quaternion.setFromUnitVectors(up, dir.normalize())
+      line.position.lerpVectors(start, end, 0.5)
+    }
+  }
+}
+
+function teamShelters(scene, terrain, textures) {
+  const site = terrain.route[4]
+  const shelters = []
+  for (const k of [-1, 1]) {
+    const team = k < 0 ? 'IRIS' : 'ATLAS'
+    const color = k < 0 ? 0xc56621 : 0x276878
+    const root = batch(scene, textures, 'Point de regroupement ' + team, ({ box, plaque, drum, light }) => {
+      const face = sign(team, { font: 114, fg: '#fff9e0', bg: k < 0 ? '#87401b' : '#1f535e' })
+      for (const side of [-1, 1]) {
+        box(side * 1.6, 1.56, 0, 0.12, 3.27, 0.12, steel)
+        plaque(0, 2.77, side * 0.19, 3.25, 0.94, face, side > 0 ? 0 : Math.PI)
+        light(side * 1.6, 3.3, 0, 0.19, 0.16, 0.2, 0xffcb58)
+        box(side * 0.98, 0.34, 0, 1.03, 0.72, 0.77, color)
+        box(side * 0.98, 0.69, 0, 1.07, 0.1, 0.82, steel)
+        for (const x of [-0.31, 0.31]) box(side * 0.98 + x, 0.38, 0, 0.043, 0.77, 0.83, 0x353934)
+      }
+      drum(0, 0.51, 0, 0.6, 1.02, 0.6, color)
+      box(0, 2.77, 0, 3.45, 1.05, 0.32, steel)
+    })
+    const x = site.x + k * 12,
+      z = site.z + 20
+    root.position.set(x, terrain.height(x, z), z)
+    root.rotation.y = -k * 0.54
+    shelters.push(root)
+  }
+  return (s, near) => {
+    for (const root of shelters) root.visible = near(site, 290)
+  }
+}
+
+function personnel(scene, terrain) {
+  const f = forge({ low: true })
+  const people = []
+  function actor(i, role) {
+    const body = createWalker(f, scene, role)
+    body.shadow = contactPatch(scene, 0.95, 0.78, 0.6, terrain)
+    people[i] = body
+    f.finish()
+    return body
+  }
+  function pose(i, role, s, x, z, heading, motion, stride) {
+    const body = people[i] || actor(i, role)
+    body.root.visible = true
+    body.root.position.set(x, terrain.height(x, z), z)
+    body.root.rotation.y = heading
+    body.update(s.time, { motion, stride })
+    body.shadow(x, z, heading)
+  }
+  return (s, near) => {
+    for (const body of people) {
+      if (!body) continue
+      body.root.visible = false
+      body.shadow.hide()
+    }
+    if (s.truckFault && s.inspectorTime > 0 && near(s, 120)) {
+      const p = inspectorPose(s)
+      pose(0, 'gunner', s, p.x, p.z, p.yaw + Math.PI, p.walking ? 'walk' : 'repair', s.inspectorTime * 2)
+    }
+    const p = terrain.route[4]
+    if (!near(p, 145)) return
+    const truck = truckPose(s, terrain)
+    if (!truck) return
+    for (const [i, role] of ['gunner', 'driver', 'loader', 'commander'].entries()) {
+      const team = i < 2 ? 'Iris' : 'Atlas',
+        k = i < 2 ? -1 : 1
+      const t = s.evacOrder === team ? T.MathUtils.clamp(s.boarding * 1.17 - (i % 2) * 0.17, 0, 1) : 0
+      if (t >= 1) continue
+      const x0 = p.x + k * (9 + (i % 2) * 1.3),
+        z0 = p.z + 24 + (i % 2) * 1.15
+      // Contourner la caisse puis emprunter le marchepied arrière.
+      const z1 = truck.z + 3.89
+      const x =
+        t < 0.7
+          ? T.MathUtils.lerp(x0, truck.x + 2.6 * k, t / 0.7)
+          : T.MathUtils.lerp(truck.x + 2.6 * k, truck.x + 0.44 * k, (t - 0.7) / 0.3)
+      const z = T.MathUtils.lerp(z0, z1, Math.min(1, t / 0.7))
+      const face = t > 0 && t < 0.7 ? Math.atan2(x0 - truck.x - 2.6 * k, z0 - z1) : k * Math.PI * 0.5
+      pose(
+        i,
+        role,
+        s,
+        x,
+        z,
+        face,
+        t ? 'walk' : i % 2 ? 'idle' : 'forward',
+        t * Math.hypot(x0 - truck.x, z0 - z1),
+      )
+    }
+  }
+}
+
+export function fieldScenery(scene, terrain, textures) {
+  let bridge, tower, tow, workers, shelters
+  const site = terrain.route[4],
+    bridgePosition = bridgeSite(terrain)
+  return (s, camera) => {
+    if (!s.interventions && !tower && !tow && !bridge && !workers && !shelters) return
+    const near = (p, r) => s.interventions && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < r
+    if (near(terrain.route[1], 470)) tower ??= signalTower(scene, terrain, textures)
+    if (near(bridgePosition, 540)) bridge ??= crossing(scene, terrain, textures)
+    const visible = near({ x: s.towX, z: s.towZ }, textures.low ? 165 : 270)
+    if (visible) tow ??= recovery(scene, terrain, textures)
+    if (near(site, 290)) shelters ??= teamShelters(scene, terrain, textures)
+    if (s.truckFault || near(site, 145)) workers ??= personnel(scene, terrain)
+    tower?.(s, near)
+    bridge?.(s, near)
+    tow?.(s, !!visible)
+    workers?.(s, near)
+    shelters?.(s, near)
+  }
+}

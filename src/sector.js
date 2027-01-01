@@ -1,5 +1,4 @@
 import { MAPS, terrainFor } from './terrain.js'
-import { areaKm2 } from './highlands.js'
 import { OPERATIONS, routeMetres } from './missions.js'
 import { completed, sectorLog } from './career.js'
 
@@ -34,11 +33,11 @@ export function forkControl(mapId, stops, branch, locked = false) {
   return `<button class="fork" data-act="branch" aria-label="Changer d’itinéraire vers ${other}" aria-pressed="${!!branch}">
     <span>${label}<small>${metres} m</small></span><i aria-hidden="true">⇄</i><span>${other}<small>${alternative} m</small></span></button>`
 }
-export function mapPanel({ mapId, branch, join, mode, stops }) {
+export function mapPanel({ mapId, branch, join, mode, stops, rescue }) {
   const t = terrainFor(mapId)
   return `<aside class="atlas">
   ${join ? '' : sectorPicker(mapId)}
-  <div class="atlas-caption">${t.subtitle} · ${areaKm2} km²<button data-act="foldMap" aria-expanded="false">Voir la carte</button></div>
-  ${mode === 'training' ? '' : forkControl(mapId, stops, branch, join)}
+  <div class="atlas-caption">${t.subtitle} · ${(t.bounds.maxX - t.bounds.minX) ** 2 / 1e6} km²<button data-act="foldMap" aria-expanded="false">Voir la carte</button></div>
+  ${mode === 'training' ? '' : forkControl(mapId, stops, branch, join || rescue)}
   ${mapCanvas}</aside>`
 }

@@ -16,6 +16,16 @@ const linear = [
   'recoil',
 ]
 const wrapped = ['yaw', 'turret']
+const recovery = [
+  'towX',
+  'towZ',
+  'towTrackLeft',
+  'towTrackRight',
+  'truckOffset',
+  'parking',
+  'inspectorTime',
+  'boarding',
+]
 const truck = ['truckZ', 'truckDistance', 'truckGap', 'truckSpeed']
 
 // Le simulateur modifie ses disques et ses systèmes en place. Comparer les
@@ -63,10 +73,11 @@ export class Recorder {
   get end() {
     return this.at(this.length - 1)?.time || 0
   }
-  add(s) {
+  add(s, role) {
     if (this.length && s.time - this.end < 0.09999 && s.phase === 'playing') return
     const previous = this.at(this.length - 1)
     const sample = { ...s }
+    if (role) sample.recordedRole = role
     // syncCrew remplace immuablement les intentions modifiées. Les autres
     // objets, y compris les états de duel, sont archivés par valeur.
     for (const key in sample) {
@@ -97,6 +108,11 @@ export class Recorder {
     for (const k of linear) pose[k] = a[k] + (b[k] - a[k]) * f
     if (a.dispatched && b.dispatched) {
       for (const k of truck) pose[k] = a[k] + (b[k] - a[k]) * f
+    }
+    if (a.interventions && b.interventions) {
+      for (const k of recovery) pose[k] = a[k] + (b[k] - a[k]) * f
+      const d = b.towYaw - a.towYaw
+      pose.towYaw = a.towYaw + Math.atan2(Math.sin(d), Math.cos(d)) * f
     }
     for (const k of wrapped) {
       const d = b[k] - a[k]

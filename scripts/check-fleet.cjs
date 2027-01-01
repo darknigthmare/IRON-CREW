@@ -38,7 +38,7 @@ const { freshLog, record } = require('../src/career.js')
       ({ log, mission }) => {
         localStorage.setItem(
           'iron04.options',
-          JSON.stringify({ quality: 0, help: 2, mute: true, shake: false }),
+          JSON.stringify({ boarding: false, quality: 0, help: 2, mute: true, shake: false }),
         )
         localStorage.setItem('iron04.stats', JSON.stringify(log))
         localStorage.setItem(

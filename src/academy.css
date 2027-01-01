@@ -650,3 +650,35 @@
     min-width: 0;
   }
 }
+.longRoutes.specials {
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.specials b {
+  display: block;
+  margin-top: 3px;
+}
+#filmRadio {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 85vw;
+  background: #09110deb;
+  color: #f4ead1;
+  padding: 10px 16px;
+  line-height: 1.55;
+  border-left: 3px solid var(--gold);
+  pointer-events: none;
+}
+#filmRadio:empty {
+  display: none;
+}
+#markers {
+  max-width: min(270px, 75vw);
+}
+button.saved small {
+  display: block;
+  color: var(--gold);
+}

@@ -5,6 +5,50 @@ import { transport } from './world-logistics.js'
 import { contactPatch } from './world-shadow.js'
 import { sign } from './world-art.js'
 
+// Trappe de visite de la cabine avancée. La pression retombe après
+// resserrage et la buée cesse dès le redémarrage, même en relecture.
+function overheated(root) {
+  const hatch = new THREE.Group()
+  hatch.name = 'Capot de visite'
+  hatch.position.set(0, 1.868, 3.251)
+  const lid = new THREE.Mesh(
+    new THREE.BoxGeometry(1.45, 0.61, 0.07),
+    new THREE.MeshStandardMaterial({ color: 0x5c6546, roughness: 0.72 }),
+  )
+  lid.position.y = -0.305
+  hatch.add(lid)
+  const strip = new THREE.Mesh(
+    new THREE.BoxGeometry(1.18, 0.075, 0.032),
+    new THREE.MeshBasicMaterial({ color: 0xffae24 }),
+  )
+  strip.position.set(0, -0.5, 0.05)
+  hatch.add(strip)
+  root.add(hatch)
+  const plume = new THREE.Group()
+  const steam = new THREE.SphereGeometry(1, 8, 6)
+  for (let i = 0; i < 8; i++) {
+    const puff = new THREE.Mesh(
+      steam,
+      new THREE.MeshBasicMaterial({ color: 0xd9d8ce, transparent: true, depthWrite: false }),
+    )
+    plume.add(puff)
+  }
+  root.add(plume)
+  return (s) => {
+    hatch.visible = plume.visible = !!s.truckFault
+    if (!s.truckFault) return
+    const lift = s.inspection === null ? 0.31 : Math.min(1, 0.31 + 1.6 * (s.time - s.inspection))
+    const pressure = s.repairStart === null ? 1 : Math.max(0, 1 - (s.time - s.repairStart) / 3)
+    hatch.rotation.x = -1.52 * lift * pressure
+    for (const [i, puff] of plume.children.entries()) {
+      const t = (s.time * 0.49 + i / 8) % 1
+      puff.position.set(-0.49 - 0.7 * t * t + Math.sin(7 * t + i) * 0.07, 1.52 + 2.94 * t, 3.36 + 0.65 * t)
+      puff.scale.setScalar(0.055 + 0.62 * t)
+      puff.material.opacity = 0.36 * pressure * (1 - t)
+    }
+  }
+}
+
 // Même camion que le transport stationné à l’académie. On fabrique les lots
 // en coordonnées locales une seule fois à sa première entrée dans la scène.
 function build(scene, terrain, textures) {
@@ -48,11 +92,14 @@ function build(scene, terrain, textures) {
     lamp.position.set(dir * 1.03, 3, 2.16)
     root.add(lamp)
   }
+  let hood
   const shade = contactPatch(scene, 4.4, 8.6, 0.8, terrain)
   const { height } = terrain
   return (s, pose) => {
     root.visible = !!pose
     if (!pose) return shade.hide()
+    if (s.truckFault) hood ??= overheated(root)
+    hood?.(s)
     const { x, z, yaw } = pose
     const c = Math.cos(yaw),
       sin = Math.sin(yaw)

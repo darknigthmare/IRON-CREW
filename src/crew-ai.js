@@ -111,8 +111,16 @@ export function nextBranch(s, terrain) {
 }
 
 export function switchRoad(s, terrain, say) {
-  s.branch = !s.branch
   const branch = nextBranch(s, terrain)
+  if (
+    s.interventions &&
+    s.crossing &&
+    (branch === terrain.branches[0] || terrain.branchAt(s.z) === terrain.branches[0])
+  ) {
+    say(s, 'radio', 'Le passage reste réservé à la colonne. Suivez la voie autorisée.')
+    return
+  }
+  s.branch = !s.branch
   const road = s.branch ? (branch?.name ?? 'voies secondaires') : 'route principale'
   say(
     s,
@@ -221,6 +229,7 @@ export function bendSpeed(s, terrain) {
 // mouillée limitent l'allure même si l'ordre de marche normale est donné.
 export function pace(s) {
   if (s.slow) return 6
+  if (s.truckParked) return s.towing ? 14 : 12
   if (s.operation === 'endurance') return 8
   if (s.operation === 'escorte')
     return Math.min(
@@ -267,6 +276,7 @@ function assignment(s, role) {
     if (s.repairer === role) return s.repair ? 'repair' : 'assist'
     return role === 'commander' ? 'radio' : 'wait'
   }
+  if (s.truckFault && role === 'gunner') return s.truckDuty === 'ai' ? 'repair' : 'observe'
   switch (role) {
     case 'driver':
       if (s.hold || s.time < 1.2 || (s.arrived && !s.obstructed)) return 'wait'

@@ -1,12 +1,12 @@
 import { terrainFor } from './terrain.js'
-import { side, areaKm2, relief } from './highlands.js'
+import { relief } from './highlands.js'
 import { routeMetres } from './missions.js'
 
 // Une feuille par secteur et une seule fenêtre agrandie, même en exploration.
 const sheets = new Map()
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 function projection(t, focus) {
-  const size = focus ? 2000 : side
+  const size = focus ? 2000 : t.bounds.maxX - t.bounds.minX
   const { minX, maxX, minZ, maxZ } = t.bounds
   const left = focus ? clamp(focus.x - size / 2, minX, maxX - size) : minX
   const top = focus ? clamp(focus.z - size / 2, minZ, maxZ - size) : minZ
@@ -24,7 +24,7 @@ function hillshade(t, frame) {
   buffer.width = buffer.height = size
   const c = buffer.getContext('2d')
   const im = c.createImageData(size, size)
-  const alpine = t.id === 'cimes',
+  const alpine = t.id === 'cimes' || t.id === 'chaine',
     coast = t.id === 'delta'
   const above = new Float32Array(size)
   let seed = 217
@@ -97,7 +97,7 @@ function chart(t, frame) {
   c.font = 'bold 27px "Barlow Condensed",sans-serif'
   c.fillText(t.name.toUpperCase(), 20, 38)
   c.font = 'bold 19px monospace'
-  c.fillText(size === side ? '1 km' : '250 m', 553, 36)
+  c.fillText(size === 2000 ? '250 m' : size / 8000 + ' km', 553, 36)
   c.lineWidth = 5
   line(c, [462, 30], [537, 30])
   line(c, [462, 25], [462, 35])
@@ -128,7 +128,7 @@ function chart(t, frame) {
 }
 
 function base(t, frame) {
-  const key = frame.size === side ? t.id : 'zoom'
+  const key = frame.size !== 2000 ? t.id : 'zoom'
   const stamp = [t.id, frame.left, frame.top].join('/')
   if (sheets.get(key)?.stamp !== stamp) sheets.set(key, { stamp, page: chart(t, frame) })
   return sheets.get(key).page
@@ -178,6 +178,10 @@ export function drawMap(
   surveyed = [],
 ) {
   const t = terrainFor(mapId)
+  const side = t.bounds.maxX - t.bounds.minX,
+    areaKm2 = side ** 2 / 1e6
+  const sector = canvas.parentElement.querySelector('[data-scale="sector"]')
+  if (sector) sector.textContent = 'Secteur · ' + side / 1000 + ' km'
   const c = canvas.getContext('2d')
   const training = mode === 'training'
   const stops = training ? [s?.goal ?? t.trainingGoal] : (path ?? t.route)

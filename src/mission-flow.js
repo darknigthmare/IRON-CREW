@@ -1,3 +1,9 @@
+import {
+  interventionArrival,
+  interventionObjective,
+  interventionHint,
+  updateIntervention,
+} from './interventions.js'
 import { escorted, convoyReady, convoyLabel } from './convoy.js'
 import { terrainFor } from './terrain.js'
 import { DEFENSE_SECONDS } from './missions.js'
@@ -34,6 +40,8 @@ export function objective(s) {
     if (s.canBypass) return 'Réparer les chenilles ou repartir au ralenti'
     return 'Panne • ' + names[s.fault] + ' • réparer à l’arrêt'
   }
+  const fieldObjective = interventionObjective(s)
+  if (fieldObjective) return fieldObjective
   if (touring(s))
     return s.arrived ? 'Halte atteinte • exploration libre' : 'Itinéraire libre • ' + s.goal.label
   if (free(s))
@@ -78,6 +86,8 @@ export function hint(s, role) {
         : 'Réparer ou attendre la décision du chef.'
     return 'Lancer la réparation à l’arrêt.'
   }
+  const fieldHint = interventionHint(s, role)
+  if (fieldHint) return fieldHint
   if (touring(s) && s.arrived) return 'Choisissez une destination sur la carte ou explorez à pied.'
   if (free(s) && !touring(s) && liveTarget(s) < 0) return 'Réarmer les cibles pour une nouvelle série.'
   if (s.arrived && escorted(s)) {
@@ -143,6 +153,15 @@ function finish(s, phase, text) {
 
 function nextStop(s) {
   if (s.stage === s.route.length - 1) {
+    if (s.interventions)
+      return finish(
+        s,
+        'won',
+        s.evacuated +
+          ' à l’abri. Blindé rapatrié au hangar. Priorité à ' +
+          s.waitingTeam +
+          ' à la prochaine rotation.',
+      )
     const result = {
       iris: 'Iris est à l’abri. Équipage au complet.',
       echo: 'Relais opérationnel. Registre remis à la base.',
@@ -192,6 +211,21 @@ function nextStop(s) {
       'radio',
       'Relais rétabli. Faites demi-tour vers « ' + s.goal.label + ' ». Changement de visibilité.',
     )
+    return
+  }
+  if (s.interventions) {
+    const call = {
+      crossing: 'Prochaine halte au pont de ' + s.goal.label + '. Le poste signale une avarie.',
+      semaphore: 'Au nord-est de ' + s.goal.label + ', recherchez les feux du sémaphore aux jumelles.',
+      evacuation:
+        'Deux équipes isolées à ' +
+        s.goal.label +
+        ' pour deux places.' +
+        (s.priorityTeam ? ' Priorité à ' + s.priorityTeam + '.' : ''),
+      hitch: 'Demi-tour. Un blindé immobilisé attend au bord de la route à ' + s.goal.label + '.',
+      hangar: 'Attelage en route vers le hangar. Ménagez les chenilles.',
+    }
+    say(s, 'radio', call[s.goal.task])
     return
   }
   say(s, 'radio', opening + ' Prochaine halte ' + heading + ' • ' + s.goal.label + '.')
@@ -345,7 +379,7 @@ function openWave(s, wave) {
 export function updateMission(s, inputs, dt) {
   const d = distance(s, s.goal)
   const wasThere = s.arrived
-  s.arrived = d < 30 && parked(s)
+  s.arrived = s.interventions ? interventionArrival(s, d) : d < 30 && parked(s)
   s.atStop = s.arrived ? s.atStop + dt : 0
   const mark = has(inputs.commander, 'mark')
   if (free(s) && Object.values(inputs).some((input) => has(input, 'reset'))) {
@@ -386,6 +420,10 @@ export function updateMission(s, inputs, dt) {
     }
   }
   if (maintenance(s, inputs, dt)) return
+  if (s.interventions) {
+    if (updateIntervention(s, inputs, dt, say)) nextStop(s)
+    return
+  }
   if (!s.arrived) {
     if (s.unloading) {
       s.unloading = 0

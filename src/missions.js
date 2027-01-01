@@ -67,6 +67,7 @@ export const DEFAULT_CUSTOM = {
 }
 export const LIVERIES = ['olive', 'sable', 'ardoise']
 export const DEFENSE_SECONDS = 75
+export const INTERVENTION_MINUTES = 40
 
 export function missionBrief(operation, mapId = 'orne', weather) {
   const mission = OPERATIONS.find((item) => item.id === operation) ?? CUSTOM
@@ -168,10 +169,21 @@ export function validateCustom(config, mapId = 'orne') {
   return { sites: [...sites], task, count, minutes, incident, returnHome }
 }
 
-export function getRoute(operation = 'iris', custom = DEFAULT_CUSTOM, mapId = 'orne') {
+export function getRoute(operation = 'iris', custom = DEFAULT_CUSTOM, mapId = 'orne', interventions = false) {
   const { route, trainingGoal } = terrainFor(mapId)
   const stop = (index, task, count = 0, fault = null) => ({ ...route[index], task, count, fault })
   const base = () => ({ ...trainingGoal, label: 'Retour à la base', task: 'return', count: 0 })
+  if (operation === 'escorte' && interventions) {
+    const { garage } = terrainFor(mapId)
+    return [
+      { ...trainingGoal, task: 'truck', count: 0 },
+      stop(0, 'crossing'),
+      stop(1, 'semaphore'),
+      stop(4, 'evacuation'),
+      stop(3, 'hitch'),
+      { ...garage, z: garage.z + 7, label: 'Hangar', task: 'hangar', count: 0 },
+    ]
+  }
   if (operation === 'escorte')
     return [
       stop(0, 'recon'),

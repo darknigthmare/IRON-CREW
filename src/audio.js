@@ -1,3 +1,4 @@
+import { warningPulse } from './base-warning.js'
 import { halfGauge } from './suspension.js'
 import { skyBlend } from './sky-cycle.js'
 import { channels, groundSound, listeningFrame, servoMotion, trackMotion } from './acoustics.js'
@@ -301,6 +302,18 @@ export class AudioRig {
     this.footsteps(s, outside ? walker : null, rain, now)
 
     const { engine, left, right, ring, loader, breech, commander, driver } = this.ports
+    const alarm = warningPulse(s)
+    if (alarm >= 0 && (prev?.alarm !== alarm || prev?.fault !== s.fault)) {
+      if (s.fault === 'engine') {
+        this.pulse(engine.input, 138, 0.34, 0.27, 0, 45)
+        this.pulse(engine.input, 492, 0.54, 0.24)
+      } else if (s.fault === 'tracks') {
+        this.clunk(alarm % 3 === 0 ? left.input : right.input, 1.35)
+      } else {
+        this.pulse(driver.input, 2760, 0.29, 0.16)
+        this.pulse(driver.input, 1490, 0.062, 0.1, 0.03, 1890)
+      }
+    }
     const servo = servoMotion(prev, s, dt)
     follow(this.pump.level, servo * 0.32, now, 0.07)
     follow(this.pump.hz, 480 + servo * 280, now)
@@ -364,6 +377,7 @@ export class AudioRig {
     }
     this.previous = {
       time: s.time,
+      alarm,
       servo,
       trackLeft: s.trackLeft,
       trackRight: s.trackRight,

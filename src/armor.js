@@ -253,14 +253,36 @@ export function makeHull(root, f) {
     box(root, dark, side * 0.478, 1.476, -3.073, 0.045, 0.515, 0.074, 0, 0, -0.16 * side)
   }
   part(
-    loft([
-      [1.712, cut(0, -2.536, 1.969, 1.436, 0.115)],
-      [1.772, cut(0, -2.527, 1.891, 1.369, 0.083)],
-      [1.831, cut(0, -2.531, 1.754, 1.197, 0.098)],
-    ]),
+    loft(
+      [
+        [1.712, cut(0, -2.536, 1.969, 1.436, 0.115)],
+        [1.772, cut(0, -2.527, 1.891, 1.369, 0.083)],
+        [1.831, cut(0, -2.531, 1.754, 1.197, 0.098)],
+      ],
+      cut(-0.45, -2.445, 0.737, 0.714, 0.1),
+    ),
     root,
     armor,
   )
+  const door = group(root, -0.45, 1.839, -2.84)
+  door.name = 'Accès driver'
+  door.userData.armor = true
+  bevel(door, dark, 0, 0, 0.4, 0.825, 0.048, 0.8)
+  bevel(door, armor, 0, 0.042, 0.4, 0.787, 0.076, 0.765)
+  for (const k of [-1, 1]) {
+    round(root, rim, -0.45 + k * 0.24, 1.854, -2.84, 0.041, 0.134, 0.041, 0, 0, quarter)
+    cable(
+      door,
+      rim,
+      [
+        [k * 0.271, 0.069, 0.33],
+        [k * 0.271, 0.138, 0.37],
+        [k * 0.271, 0.138, 0.61],
+        [k * 0.271, 0.069, 0.64],
+      ],
+      0.017,
+    )
+  }
   box(root, panel, 0, 1.702, -3.054, 1.46, 0.061, 0.167)
   box(root, rubber, 0, 1.204, -3.087, 1.56, 0.075, 0.132)
   box(root, dark, 0, 1.505, -1.96, 1.93, 0.67, 0.156)
@@ -277,8 +299,8 @@ export function makeHull(root, f) {
     c.font = 'bold 73px monospace'
     c.fillText('IC-004-BL', 107, 74)
   })
-  sign(root, serial, 0, 0.823, -3.498, 0.845, 0.154, -0.32, PI)
-  sign(root, serial, 0, 1.08, 3.481, 0.845, 0.154)
+  sign(root, serial, 0, 0.823, -3.498, 0.845, 0.154, -0.32, PI).name = 'Plaque de caisse'
+  sign(root, serial, 0, 1.08, 3.481, 0.845, 0.154).name = 'Plaque de caisse'
   return roll
 }
 
@@ -345,11 +367,14 @@ export function makeTurret(turret, f) {
   bevel(turret, olive, 0, 2.164, 1.531, 2.454, 0.846, 0.319)
   bevel(turret, dark, 0, 2.212, -1.533, 0.794, 0.529, 0.335)
   part(
-    loft([
-      [2.478, cut(0, -0.648, 2.723, 1.911, 0.213)],
-      [2.551, cut(0, -0.635, 2.759, 1.897, 0.285)],
-      [2.607, cut(0, -0.621, 2.57, 1.868, 0.262)],
-    ]),
+    loft(
+      [
+        [2.478, cut(0, -0.648, 2.723, 1.911, 0.213)],
+        [2.551, cut(0, -0.635, 2.759, 1.897, 0.285)],
+        [2.607, cut(0, -0.621, 2.57, 1.868, 0.262)],
+      ],
+      [-0.748, 0.748].map((x) => cut(x, -0.78, 0.74, 0.907, 0.095)),
+    ),
     turret,
     olive,
   )
@@ -377,15 +402,21 @@ export function makeTurret(turret, f) {
     stencil.material.opacity = 0.78
     numbers.push(stencil.material)
     // Fabrication du toit visible depuis l'écoutille ouverte.
-    bevel(turret, dark, x, 2.607, -0.819, 0.874, 0.085, 1.123)
-    bevel(turret, armor, x, 2.634, -0.819, 0.782, 0.061, 1.027)
-    bevel(turret, rim, x, 2.716, -1.116, 0.491, 0.159, 0.277, -0.112)
-    bevel(turret, black, x, 2.716, -0.979, 0.423, 0.09, 0.052)
-    bevel(turret, lens, x, 2.718, -0.946, 0.377, 0.059, 0.019)
+    const pivot = group(turret, x, 2.61, -1.384)
+    pivot.name = 'Accès ' + (side > 0 ? 'gunner' : 'loader')
+    const lid = group(pivot, -x, -2.61, 1.384)
+    lid.userData.armor = true
+    for (const k of [-1, 1])
+      round(turret, steel, x + 0.235 * k, 2.627, -1.385, 0.045, 0.138, 0.045, 0, 0, quarter)
+    bevel(lid, dark, x, 2.607, -0.819, 0.874, 0.085, 1.123)
+    bevel(lid, armor, x, 2.634, -0.819, 0.782, 0.061, 1.027)
+    bevel(lid, rim, x, 2.716, -1.116, 0.491, 0.159, 0.277, -0.112)
+    bevel(lid, black, x, 2.716, -0.979, 0.423, 0.09, 0.052)
+    bevel(lid, lens, x, 2.718, -0.946, 0.377, 0.059, 0.019)
     for (const k of [-1, 1]) {
       const px = x + k * 0.312
       cable(
-        turret,
+        lid,
         rim,
         [
           [px, 2.649, -0.791],
@@ -395,7 +426,7 @@ export function makeTurret(turret, f) {
         ],
         0.019,
       )
-      for (let i = 0; i < 4; i++) nut(turret, steel, px, 2.669, -0.397 - 0.28 * i, 0.019, 0.025, 0.019)
+      for (let i = 0; i < 4; i++) nut(lid, steel, px, 2.669, -0.397 - 0.28 * i, 0.019, 0.025, 0.019)
     }
     bevel(turret, olive, side * 0.24, 2.63, -0.726, 0.072, 0.077, 1.316)
   }

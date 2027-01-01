@@ -1,6 +1,6 @@
 # Les vingt prochaines améliorations proposées après la 0.8
 
-Ces propositions prolongent la [bible](GAME_BIBLE.md), les [postes](CREW_AND_INTERACTIONS.md), les [missions](WORLD_AND_MISSIONS.md) et les [jalons de production](ROADMAP.md). Elles restent à développer. Chaque ligne indique une situation à faire jouer pour décider si le travail est terminé.
+Ces propositions prolongent la [bible](GAME_BIBLE.md), les [postes](CREW_AND_INTERACTIONS.md), les [missions](WORLD_AND_MISSIONS.md) et les [jalons de production](ROADMAP.md). Le [bilan de la 0.9](EMBARQUEMENT.md) décrit leur réalisation et les limites restantes. Chaque ligne indique une situation à faire jouer pour décider si le travail est terminé.
 
 ## En premier · Donner de vraies décisions à l’équipage
 

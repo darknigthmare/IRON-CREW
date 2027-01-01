@@ -36,14 +36,20 @@ export function missionPicker(setup) {
       o === CUSTOM ? 'Sur mesure' : '0' + (i + 1) + ' · ' + o.title,
     ]),
   )
+  const special = setup.interventions || setup.mapId === 'chaine'
+  if (special) all.special = setup.interventions ? 'Secours Aurore' : 'Grande traversée'
   const routes = OPERATIONS.slice(3)
     .map((op) => {
-      const path = getRoute(op.id, undefined, setup.mapId)
-      const km = (routeMetres(path, setup.mapId, setup.branch) / 1000).toFixed(1).replace('.', ',')
-      return `<button data-act="longRoute:${op.id}" aria-pressed="${operation === op.id}">${op.title} <b>${km} km</b></button>`
+      const path = getRoute(op.id, undefined, setup.mapId === 'chaine' ? setup.standardMap : setup.mapId)
+      const km = (
+        routeMetres(path, setup.mapId === 'chaine' ? setup.standardMap : setup.mapId, setup.branch) / 1000
+      )
+        .toFixed(1)
+        .replace('.', ',')
+      return `<button data-act="longRoute:${op.id}" aria-pressed="${!special && operation === op.id}">${op.title} <b>${km} km</b></button>`
     })
     .join('')
-  return `<div class="longRoutes" aria-label="Opérations longue distance et escorte">${routes}</div><div class="picker">${choice('operation', all, operation, 'Opération')}${btn('custom', operation === 'custom' ? 'Modifier' : 'Éditeur', 'edit', 'flat')}</div>`
+  return `<div class="longRoutes" aria-label="Opérations longue distance et escorte">${routes}</div><div class="picker">${choice('operation', all, special ? 'special' : operation, 'Opération')}${btn('custom', operation === 'custom' ? 'Modifier' : 'Éditeur', 'edit', 'flat')}</div>`
 }
 export function paintPicker(value) {
   return `<div class="swatches" aria-label="Peinture du blindé">${Object.entries(liveries)
@@ -107,7 +113,7 @@ export function career(log, name, tab = 'campaign', mapId = 'orne') {
     log.history
       .map(
         (h) =>
-          `<div class="row event"><span>${operationFor(h.op).title} <small>${terrainFor(isMapId(h.mapId) ? h.mapId : 'orne').name} · ${h.vehicle ? (h.vehicle === 'belierA' ? '04 A' : '04') + ' · ' : ''}${roles[h.role]?.[0]} · ${h.deliveries !== undefined ? h.deliveries + '/2 livraisons · ' : ''}${h.hits}/${h.shots} tirs réussis · ${Math.round(h.distance)} m</small></span><b>${h.won ? 'Succès' : 'Échec'} · ${duration(h.duration)}</b></div>`,
+          `<div class="row event"><span>${h.interventions ? 'Secours Aurore' : h.mapId === 'chaine' ? 'Grande traversée' : operationFor(h.op).title} <small>${terrainFor(isMapId(h.mapId) ? h.mapId : 'orne').name} · ${h.vehicle ? (h.vehicle === 'belierA' ? '04 A' : '04') + ' · ' : ''}${roles[h.role]?.[0]} · ${h.interventions ? (h.recovered ? 'Bélier récupéré · ' : '') + (['Iris', 'Atlas'].includes(h.evacuated) ? h.evacuated + ' à bord · ' : '') : h.deliveries !== undefined ? h.deliveries + '/2 livraisons · ' : ''}${h.hits}/${h.shots} tirs réussis · ${Math.round(h.distance)} m</small></span><b>${h.won ? 'Succès' : 'Échec'} · ${duration(h.duration)}</b></div>`,
       )
       .join('') || '<p>Terminez une mission pour ouvrir votre journal de bord.</p>'
   const honors = Object.entries(badges)
@@ -121,7 +127,7 @@ export function career(log, name, tab = 'campaign', mapId = 'orne') {
     safe(name || 'Pilote'),
     `<div class="summary">${log.wins} succès &nbsp; / &nbsp; ${(log.distance / 1000).toFixed(1)} km &nbsp; / &nbsp; ${log.badges.length} distinctions</div>
  <div class="switch">${tabs}</div>${tab === 'campaign' ? campaign : tab === 'park' ? fleetBook(log) : tab === 'awards' ? honors : journal}
- <div class="actions wrap">${btn('back', 'Retour', 'back', 'flat')}${btn('chapter:custom', 'Éditeur', 'edit', 'flat')}${btn('chapter:' + (next?.id || 'iris'), next ? 'Continuer' : 'Rejouer', 'solo', 'primary')}</div>`,
+ <div class="actions wrap">${btn('back', 'Retour', 'back', 'flat')}${btn('archives', 'Archives', 'replay', 'flat')}${btn('chapter:custom', 'Éditeur', 'edit', 'flat')}${btn('chapter:' + (next?.id || 'iris'), next ? 'Continuer' : 'Rejouer', 'solo', 'primary')}</div>`,
     true,
   )
 }
@@ -152,6 +158,7 @@ function fleetBook(log) {
         <b>${(v.distance / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} km</b>
       </div>
       <div class="row"><span>Sorties · succès</span><b>${v.sorties} · ${v.wins}</b></div>
+      <div class="row"><span>Blindés récupérés</span><b>${v.recovered}</b></div>
       <div class="row"><span>Interventions au garage</span><b>${v.services}</b></div>
       ${service(v)}
       <small>${needs}</small>

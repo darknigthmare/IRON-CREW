@@ -394,7 +394,7 @@ export function outposts(scene, kit, terrain) {
     const { y, depth } = foundation(site, terrain.height)
     kit.wall(x, y - depth * 0.5, z, w, depth, d, 0x847b6c)
     const point = { x, y, z }
-    const job = builders[terrain.id][i](siteKit(kit, point), scene, point)
+    const job = (builders[terrain.id] ?? builders.orne)[i](siteKit(kit, point), scene, point)
     if (job) rotors.push(job)
   }
   return (s, camera, indoors) => {

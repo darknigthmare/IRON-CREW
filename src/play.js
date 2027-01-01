@@ -1,3 +1,5 @@
+import { Base } from './base.js'
+import { boardCamera, boardingDuration, boardingLine, boardingPose } from './boarding.js'
 import { truckContact } from './convoy.js'
 import { isVisit } from './free-drive.js'
 import { ordersFor } from './crew-roles.js'
@@ -6,6 +8,7 @@ import { crewUrl } from './lobby.js'
 import { CrewLink } from './crew-link.js'
 import { nearby, inspection } from './workshop.js'
 import { weathering } from './weathering.js'
+import { fieldBlocked, fieldAction } from './interventions.js'
 import { Recorder } from './recorder.js'
 import { pipeline } from './render.js'
 import { Resolution, FrameTimes } from './resolution.js'
@@ -108,6 +111,7 @@ export function createScene(canvas, prefs, mapId = 'orne') {
   const scene = new T.Scene()
   const world = createWorld(scene, { low, mapId })
   const tank = createTank(scene, { low })
+  let other
   const patina = weathering(tank)
   const post = pipeline(renderer, scene, camera, { low, cinematic })
   const adaptive = new Resolution()
@@ -160,6 +164,7 @@ export function createScene(canvas, prefs, mapId = 'orne') {
     resize,
     canvas,
     panelAction,
+    prepareBoarding: tank.prepareBoarding,
     quality: prefs.quality,
     cadence,
     diagnostics() {
@@ -206,7 +211,12 @@ export function createScene(canvas, prefs, mapId = 'orne') {
         fence = null
       }
       const rear = role === 'driver' && view.optic
-      camera.fov = view.fov || (rear ? 62 : view.optic ? 21 : role === 'outside' ? 59 : 73)
+      camera.fov =
+        view.boarding != null
+          ? camera.aspect < 1
+            ? 79
+            : 53
+          : view.fov || (rear ? 62 : view.optic ? 21 : role === 'outside' ? 59 : 73)
       if (camera.aspect < 1) camera.fov = Math.min(106, camera.fov / Math.sqrt(camera.aspect))
       camera.updateProjectionMatrix()
       if (walker) {
@@ -242,6 +252,12 @@ export function createScene(canvas, prefs, mapId = 'orne') {
           s.z - lead * Math.cos(s.yaw + s.turret),
         )
       }
+      if (view.boarding != null) boardCamera(camera, s, view.boarding)
+      if (s.platoon?.other) {
+        other ??= createTank(scene, { low: true, exterior: true })
+        other.root.visible = true
+        other.update({ ...s, ...s.platoon.other, platoon: null })
+      } else if (other) other.root.visible = false
       patina.update(s)
       tank.update(s, role, view, dt, camera)
       if (rear) {
@@ -315,11 +331,21 @@ export class Play {
     this.autoTime = this.s.time
     this.seat(saved?.role ?? setup.role)
     if (setup.net) await this.connect(setup)
-    this.recorder.add(this.s)
+    this.recorder.add(this.s, this.role)
     if (walk) {
       this.walker = { x: 6.1, z: 812.7, stride: 0, eyes: PROFILES[this.role].eyes }
       this.view.yaw = Math.atan2(-6.1, -6.62)
       this.view.pitch = -0.024
+    }
+    if (!setup.net) this.base = new Base(this, !!walk)
+    if (!setup.net && !saved && !walk && setup.mode === 'mission' && this.prefs.boarding) {
+      await this.scene.prepareBoarding(this.s.vehicle)
+      if (this.ended) return
+      this.view.boarding = 0
+      this.boardingSteps = {}
+      this.boardingLine = null
+      $('#skipBoard').hidden = false
+      $('#scene').dataset.boarding = 'true'
     }
     this.bindGestures()
     this.introUntil = this.s.time + 9
@@ -337,11 +363,14 @@ export class Play {
     vehicle,
     custom,
     duel,
+    platoon,
     team,
     mapId,
     branch,
   }) {
     this.socket = new CrewLink(crewUrl(), {
+      signal: this.events.signal,
+      canTalk: () => !this.paused && !this.ended && this.s.phase === 'playing',
       notify: this.notify,
       status: (text) => {
         const label = $('#crewLink')
@@ -366,6 +395,18 @@ export class Play {
         const next = decodeSnapshot(this.s, msg)
         if (next === this.s) return
         this.s = next
+        const remote = next.walkers?.[this.role]
+        if (remote && !this.walker) {
+          this.walker = { ...remote, eyes: PROFILES[this.role].eyes }
+          this.view.optic = false
+          this.view.yaw = remote.yaw
+          this.view.pitch = 0
+          this.introUntil = next.time + 6
+          this.resetKeys()
+        } else if (!remote && this.walker) {
+          this.seat(this.role)
+          this.snapshots = new SnapshotBuffer()
+        }
         this.snapshots.push(next, performance.now())
         if (Object.keys(msg.occupants).length > 1) this.cooperated = true
         this.crew = msg.occupants
@@ -374,11 +415,13 @@ export class Play {
         if (next.phase !== 'playing' && this.paused && this.last !== undefined) this.finish()
       },
     })
+    this.voice = this.socket.voice
     return this.socket
       .connect({
         mapId: join ? undefined : mapId,
         branch: join ? undefined : branch,
         duel: join ? undefined : duel,
+        platoon: join ? undefined : platoon,
         team: join ? team : 'A',
         code: join ? code : '',
         role,
@@ -396,6 +439,7 @@ export class Play {
     return this.socket?.label
   }
   send(data) {
+    if (this.paused) this.voice?.release()
     return this.socket?.send(data) ?? false
   }
   get outside() {
@@ -410,6 +454,7 @@ export class Play {
     this.introUntil = this.s.time + 7
   }
   changeRole(role) {
+    if (this.view.boarding != null) return
     if (this.socket && !this.socket.online) return
     if (!rolesFor(this.s.vehicle).includes(role))
       return this.notify('Le Bélier 04 A possède un chargeur automatique.')
@@ -423,6 +468,11 @@ export class Play {
     if (this.outside) this.view.yaw = Math.atan2(this.s.x - this.walker.x, this.walker.z - this.s.z)
   }
   enter() {
+    if (this.socket) {
+      this.send({ type: 'enter' })
+      // Attendre la confirmation avant tout changement de poste.
+      return false
+    }
     if (this.s.workshop) {
       this.notify('Atelier du parc. Ouvrez Échap pour consulter le carnet ou quitter.')
       return false
@@ -441,8 +491,7 @@ export class Play {
   exit() {
     const s = this.s
     if (Math.abs(s.speed) > 0.3) return this.notify('Immobilisez le véhicule pour descendre.')
-    if (this.socket && this.role !== 'driver')
-      return this.notify('Inspection extérieure réservée au conducteur en coopération.')
+    if (this.socket) return this.send({ type: 'exit' })
     for (const side of [1, -1]) {
       const x = s.x + side * Math.cos(s.yaw) * 3.1,
         z = s.z + side * Math.sin(s.yaw) * 3.1
@@ -487,6 +536,7 @@ export class Play {
   }
   end() {
     this.ended = true
+    if (this.view.boarding != null) this.endBoarding()
     this.pause()
     this.events.abort()
     this.socket?.close()
@@ -495,6 +545,11 @@ export class Play {
   }
   command(key) {
     if (this.paused || (this.socket && !this.socket.online)) return
+    if (this.view.boarding != null) {
+      if (key === 'Space' || key === 'Enter' || key === 'E') this.endBoarding()
+      return
+    }
+    if (this.base?.command(key)) return
     if (key === 'E') return this.outside ? this.enter() : this.exit()
     if (key === 'C') return this.center()
     if (key === 'H') {
@@ -505,6 +560,8 @@ export class Play {
     }
     if (this.outside) {
       if (key === 'R') {
+        const result = fieldAction(this.s, this.walker)
+        if (result) return this.notify(result)
         const point = nearby(this.s, this.walker)
         if (!point || (this.s.fault && this.s.fault !== point)) this.notify(inspection(this.s, this.walker))
         else {
@@ -669,6 +726,10 @@ export class Play {
     return data
   }
   walk(dt, { drive, steer }, run) {
+    if (this.socket) {
+      this.footCommand = { drive, steer, run: !!run, yaw: this.view.yaw }
+      return
+    }
     if (this.s.workshop && this.s.incident) return
     const s = this.s,
       w = this.walker
@@ -682,6 +743,7 @@ export class Play {
         d = b * Math.cos(s.yaw) - a * Math.sin(s.yaw)
       return (
         !terrainFor(s.mapId).blocked(x, z, 0.35) &&
+        !fieldBlocked(s, x, z, 0.35) &&
         !truckContact(s, terrainFor(s.mapId), x, z, 0.35) &&
         (Math.abs(u) > 2 || Math.abs(d) > 3.7)
       )
@@ -691,16 +753,69 @@ export class Play {
     w.stride += Math.hypot(dx, dz)
   }
 
+  endBoarding() {
+    delete this.view.boarding
+    delete this.scene.canvas.dataset.boarding
+    $('#skipBoard').hidden = true
+    $('#captions').replaceChildren()
+    this.resetKeys()
+    this.center()
+    this.audio.idle(true)
+    this.scene.cadence?.resume()
+  }
+  board(dt) {
+    const t = (this.view.boarding += Math.min(0.2, dt))
+    if (t >= boardingDuration) return this.endBoarding()
+    const line = boardingLine(t, this.s.vehicle)
+    const [, role, text] = line
+    if (this.boardingLine !== line) {
+      this.boardingLine = line
+      if (this.prefs.captions) $('#captions').innerHTML = '<b>' + PROFILES[role].name + '</b>' + safe(text)
+    }
+    if (!this.audio.ctx || !this.audio.volume) return
+    this.audio.update(
+      { ...this.s, time: t, radio: [{ role, text, id: -line[0] - 1, time: line[0] }] },
+      'outside',
+      dt,
+      { x: this.s.x + 4.4 - Math.min(2.15, t * 0.717), z: this.s.z - 2, stride: t * 0.717 },
+      -2,
+    )
+    for (const seat of rolesFor(this.s.vehicle)) {
+      const pose = boardingPose(seat, t)
+      const port = this.audio.ports[seat]?.input || this.audio.master
+      if (this.boardingSteps[seat] !== pose.step) {
+        if (pose.step > 3) this.audio.clunk(port, 0.29)
+        else if (pose.step && seat !== 'driver') this.audio.pulse(port, 128, 0.27, 0.12)
+      }
+      if (!this.boardingSteps[seat + 'Lid'] && pose.lid > 0) this.audio.clunk(port, 0.49)
+      this.boardingSteps[seat] = pose.step
+      if (this.boardingSteps[seat + 'Lid'] && pose.lid === 0) this.audio.clunk(port, 0.8)
+      this.boardingSteps[seat + 'Lid'] = pose.lid
+    }
+  }
   tick(now) {
     if (this.paused || this.ended) return
     const dt = Math.max(0.001, Math.min(1, (now - this.last) / 1000))
     this.last = now
+    if (this.view.boarding != null) return this.board(dt)
     const s = this.s
     if (this.socket) {
       // Ne comptabiliser ni temps de poste ni relevés pendant la coupure.
       if (!this.socket.online && s.phase === 'playing') return
+      if (this.walker) {
+        // La caméra rejoint la position serveur entre les instantanés, sans
+        // prolonger la marche à travers une paroi ou un véhicule à l'arrêt.
+        const target = s.walkers[this.role]
+        for (const key of ['x', 'z', 'stride']) {
+          this.walker[key] += (target[key] - this.walker[key]) * (1 - Math.exp(-dt * 38))
+        }
+        this.walker.motion = target.motion
+        this.walker.tool = target.tool
+        this.walker.working = target.working
+      }
       if (now - this.sent >= 32 || this.actions.length) {
         const input = this.readInput(Math.max(0.016, Math.min(0.18, (now - this.sent) / 1000)))
+        if (this.walker) input.walk = this.footCommand
         this.send({ type: 'input', ...input })
         this.sent = now
       }
@@ -712,9 +827,14 @@ export class Play {
         const inputs = { [this.role]: input }
         if (this.outside && this.role !== 'driver') inputs.driver = neutral()
         const activeRepair = s.workshop && s.fault
+        if (this.outside) input.outside = true
+        else if (this.role === 'commander' && this.view.optic)
+          input.binoculars = { yaw: this.view.yaw, pitch: this.view.pitch }
+        this.base?.before(inputs)
         step(s, inputs, worldStep)
+        this.base?.after()
         if (activeRepair && !s.incident) this.onService?.(activeRepair)
-        this.recorder.add(s)
+        this.recorder.add(s, this.role)
         if (s.phase !== 'playing') break
         this.budget -= worldStep
       }
@@ -751,7 +871,13 @@ export class Play {
     this.view.shake = this.prefs.shake ? pose.recoil : 0
     this.view.stable = !this.prefs.shake
     this.view.vacant = this.outside ? this.role : null
-    this.scene.render(pose, this.outside ? 'outside' : this.role, this.view, dt, this.walker)
+    this.scene.render(
+      pose,
+      this.outside || this.view.boarding != null ? 'outside' : this.role,
+      this.view,
+      dt,
+      this.walker,
+    )
     this.animation = requestAnimationFrame(this.frame)
   }
 
@@ -770,7 +896,8 @@ export class Play {
     optic.classList.toggle('binoculars', this.role === 'commander')
     optic.classList.toggle('rear', this.role === 'driver')
     const msg = s.radio.at(-1)
-    const visible = this.prefs.captions && msg && s.time - msg.time < 5.5 && !this.outside
+    const visible =
+      !this.base?.blind && this.prefs.captions && msg && s.time - msg.time < 5.5 && !this.outside
     const key = visible ? msg.id : 0
     if (this.radioKey !== key) {
       this.radioKey = key

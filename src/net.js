@@ -70,18 +70,43 @@ const continuous = [
 ]
 const wrapped = ['yaw', 'turret']
 
-function interpolate(a, b, time) {
-  if (time <= a.time) return a
-  if (time >= b.time) return b
-  const fraction = (time - a.time) / (b.time - a.time)
-  const pose = { ...a, time }
+function motion(pose, a, b, fraction) {
   for (const k of continuous) {
     // Les chenilles et le camion d’escorte sont absents des anciennes trames.
     if (Number.isFinite(a[k]) && Number.isFinite(b[k])) pose[k] += (b[k] - a[k]) * fraction
   }
   for (const k of wrapped) {
+    if (!Number.isFinite(a[k]) || !Number.isFinite(b[k])) continue
     const delta = b[k] - a[k]
     pose[k] += Math.atan2(Math.sin(delta), Math.cos(delta)) * fraction
+  }
+  if (a.walkers && a.walkers !== b.walkers) {
+    pose.walkers = { ...a.walkers }
+    for (const [role, w] of Object.entries(a.walkers)) {
+      const next = b.walkers?.[role]
+      if (!next || next.stride < w.stride) continue
+      const angle = next.yaw - w.yaw
+      pose.walkers[role] = {
+        ...w,
+        x: w.x + (next.x - w.x) * fraction,
+        z: w.z + (next.z - w.z) * fraction,
+        stride: w.stride + (next.stride - w.stride) * fraction,
+        yaw: w.yaw + Math.atan2(Math.sin(angle), Math.cos(angle)) * fraction,
+      }
+    }
+  }
+}
+
+function interpolate(a, b, time) {
+  if (time <= a.time) return a
+  if (time >= b.time) return b
+  const fraction = (time - a.time) / (b.time - a.time)
+  const pose = { ...a, time }
+  motion(pose, a, b, fraction)
+  if (a.platoon?.other && b.platoon?.other) {
+    const other = { ...a.platoon.other, time }
+    motion(other, a.platoon.other, b.platoon.other, fraction)
+    pose.platoon = { ...a.platoon, other }
   }
   // Ne pas anticiper un tir ou rembobiner une intervention déjà terminée.
   if (a.shots === b.shots) pose.recoil += (b.recoil - a.recoil) * fraction

@@ -1,3 +1,4 @@
+import { baseRooms } from './base-rooms.js'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { grain, paint, rng } from './world-art.js'
@@ -175,7 +176,7 @@ function dustBeams(scene) {
 // Schéma de liaison du garage, une bande par halte pour garder lisibles
 // les quatre premières stations rapprochées. Le kilométrage est mesuré
 // le long de la chaussée principale et ne dépend pas de cet espacement.
-function routeBoard({ name, roadX, route, branches, garage }) {
+function routeBoard({ name, roadX, route, branches, garage, bounds }) {
   return paint(1024, 640, (c, w, h) => {
     c.fillStyle = '#192e2a'
     c.fillRect(0, 0, w, h)
@@ -195,7 +196,14 @@ function routeBoard({ name, roadX, route, branches, garage }) {
       c.fillText(t, x, y, limit)
     }
     text('SECTEUR   /   ' + name.toUpperCase(), 35, 68, 46, '#ffecbc', 730)
-    text('8 × 8 km', 814, 68, 40, '#efaa5a')
+    text(
+      (bounds.maxX - bounds.minX) / 1000 + ' × ' + (bounds.maxZ - bounds.minZ) / 1000 + ' km',
+      774,
+      68,
+      40,
+      '#efaa5a',
+      224,
+    )
     const sites = [garage, ...route]
     const X = (x) => 265 + x * 0.08
     const Y = (i) => 563 - i * 53
@@ -218,8 +226,8 @@ function routeBoard({ name, roadX, route, branches, garage }) {
         c.stroke()
         return metres
       }
-      const fork = branches.find((p) => p.start <= a && p.end >= b)
-      if (fork) line(fork.start, fork.end, fork.xAt, '#efa342')
+      for (const fork of branches.filter((p) => p.start <= a && p.end >= b))
+        line(fork.start, fork.end, fork.xAt, '#efa342')
       distances.push(distances.at(-1) + line(a, b, roadX, '#ecede0'))
     }
     for (const [i, p] of sites.entries()) {
@@ -238,9 +246,51 @@ function routeBoard({ name, roadX, route, branches, garage }) {
   })
 }
 
+// Les deux cartes partagent une texture dynamique. Une seule réécriture lors
+// d’un changement de destination, y compris au retour en arrière d’un replay.
+function itinerary(map, terrain) {
+  let previous = '',
+    blank
+  return (state) => {
+    const selected = state.visit && state.visit !== 'range' && terrain.route[state.visit]
+    const key = selected ? state.visit + '/' + state.branch : ''
+    if (previous === key) return
+    const canvas = map.image
+    const c = canvas.getContext('2d')
+    if (!blank) {
+      blank = document.createElement('canvas')
+      blank.width = canvas.width
+      blank.height = canvas.height
+      blank.getContext('2d').drawImage(canvas, 0, 0)
+    }
+    c.drawImage(blank, 0, 0)
+    if (selected) {
+      const i = Number(state.visit) + 1
+      c.save()
+      c.strokeStyle = '#ffcb6e'
+      c.lineWidth = 5
+      c.strokeRect(526, 118 + i * 53, 481, 47)
+      c.beginPath()
+      c.arc(265 + selected.x * 0.08, 563 - i * 53, 25, 0, Math.PI * 2)
+      c.stroke()
+      c.fillStyle = '#192e2a'
+      c.fillRect(25, 590, 534, 46)
+      c.fillStyle = '#ffcf81'
+      c.font = 'bold 23px sans-serif'
+      c.fillText(state.branch ? 'TRACÉ   /   VOIES SECONDAIRES' : 'TRACÉ   /   ROUTE PRINCIPALE', 35, 617)
+      c.restore()
+    }
+    map.needsUpdate = true
+    previous = key
+  }
+}
+
 export function workshop(scene, { detail, drum, light, box, plaque, textures }, tape, terrain) {
   box(-9.56, 2.52, 821.83, 0.16, 2.34, 3.8, 0x927951)
-  plaque(-9.47, 2.52, 821.83, 3.62, 2.23, routeBoard(terrain), Math.PI / 2)
+  const map = routeBoard(terrain)
+  const mark = itinerary(map, terrain)
+  plaque(-9.47, 2.52, 821.83, 3.62, 2.23, map, Math.PI / 2)
+  const controls = baseRooms({ detail, drum, light, box, plaque }, map)
   const rand = rng(203)
   const lines = wires(scene, textures.low)
   const lightBeams = dustBeams(scene)
@@ -336,6 +386,8 @@ export function workshop(scene, { detail, drum, light, box, plaque, textures }, 
   }
   plaque(-4, 3.9, 824.78, 1.06, 0.34, tape, Math.PI)
   return (camera, state) => {
+    controls(state)
+    mark(state)
     const { x, z } = camera.position
     lines.visible = Math.abs(x) < 60 && Math.abs(z - 820) < 65
     for (const [mat, color] of panes)

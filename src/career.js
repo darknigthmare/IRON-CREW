@@ -1,3 +1,4 @@
+import { validInterventionSave } from './interventions.js'
 import { components, registerSortie, seatTimes, vehicleRecord } from './fleet.js'
 import { MAPS, isMapId, terrainFor } from './terrain.js'
 import { OPERATIONS, CUSTOM, validateCustom } from './missions.js'
@@ -50,9 +51,10 @@ export function readLog(raw) {
   const log = freshLog()
   if (!raw) return log
   for (const k of ['wins', 'best', 'distance']) if (nonnegative(raw[k])) log[k] = raw[k]
+  if (['Iris', 'Atlas'].includes(raw.waitingTeam)) log.waitingTeam = raw.waitingTeam
   log.tours = toursOf(raw.tours)
   if (log.best && !log.tours.iris) log.tours.iris = { best: log.best, wins: log.wins }
-  for (const { id } of MAPS) {
+  for (const { id } of [...MAPS, { id: 'chaine' }]) {
     const tours = toursOf(raw.sectors?.[id])
     if (Object.keys(tours).length) log.sectors[id] = tours
     const keys = raw.surveys?.[id]
@@ -109,7 +111,9 @@ export function record(log, run) {
     local: !run.code && !s.duel && s.operation !== 'custom',
     duty: { ...duty },
     repairs: s.repairs ?? 0,
-    deliveries: s.deliveries,
+    ...(s.interventions
+      ? { interventions: true, evacuated: s.evacuated, recovered: s.recovered }
+      : { deliveries: s.deliveries }),
     breaks: s.breaks,
     op: id,
     mapId,
@@ -124,6 +128,11 @@ export function record(log, run) {
   log.history.length = Math.min(24, log.history.length)
   log.distance += s.distance
   if (!won || id === 'custom' || s.duel) return []
+  if (s.interventions) {
+    log.waitingTeam = s.waitingTeam
+    log.wins++
+    return []
+  }
   log.sectors ??= {}
   if (!Object.keys(log.sectors).length) log.sectors.orne = structuredClone(log.tours)
   const sector = (log.sectors[mapId] ??= {})
@@ -131,6 +140,7 @@ export function record(log, run) {
   local.best = Math.min(local.best, s.time)
   local.wins++
   log.wins++
+  if (mapId === 'chaine') return []
   if (id === 'iris') log.best = Math.min(log.best || Infinity, s.time)
   const tour = (log.tours[id] ||= { best: s.time, wins: 0 })
   tour.best = Math.min(tour.best, s.time)
@@ -170,7 +180,9 @@ export function readCheckpoint(value) {
     (s.vehicle === 'belierA' && value.role === 'loader')
   )
     return
-  if (s.duel || s.workshop || s.drill) return
+  if (s.interventions && !validInterventionSave(s)) return
+  if (s.mapId === 'chaine' && op !== 'endurance') return
+  if (s.duel || s.platoon || s.workshop || s.drill) return
   const initial = createSim('mission', s.weather, s)
   if (
     !Number.isInteger(s.stage) ||
@@ -221,7 +233,7 @@ export function readCheckpoint(value) {
       !Number.isInteger(s.truckLanes) ||
       s.truckLanes < 0 ||
       s.truckLanes > 7 ||
-      s.deliveries !== (s.stage >= 3 ? 1 : 0) ||
+      s.deliveries !== (!s.interventions && s.stage >= 3 ? 1 : 0) ||
       (s.unloading !== undefined && (!nonnegative(s.unloading) || s.unloading > 8))
     )
       return

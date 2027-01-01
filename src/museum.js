@@ -6,6 +6,7 @@ import catalog from '../assets/vehicles/catalog.json'
 import { icon } from './art.js'
 import { hasEmbeddedModels, loadModel } from './model-data.js'
 import { turretControl } from './turret-control.js'
+import { launchTrial } from './ft-drive.js'
 import './museum.css'
 
 const escapeText = (value) =>
@@ -165,6 +166,7 @@ function layout() {
     <div class="mu-space">
       <canvas tabindex="0" aria-label="Modèle 3D. Faites glisser pour tourner, utilisez la molette ou pincez pour zoomer."></canvas>
       <div class="mu-loading" role="status"><span></span><button hidden data-m="retry">Réessayer</button></div>
+      <button data-m="drive-ft" style="position:absolute;left:var(--mu-gap);top:5%;padding:0 12px;color:#152019;background:#f4c572;font-weight:700" hidden>Essai sur piste</button>
       <span class="mu-scale" hidden></span>
       <span class="mu-gaze" hidden></span>
       <div class="mu-pivot" hidden>
@@ -549,6 +551,7 @@ function viewer(canvas, redraw, contextMessage) {
     turn,
     hollow,
     fence,
+    trial,
     lost = false
   let width = 1,
     height = 1
@@ -587,7 +590,7 @@ function viewer(canvas, redraw, contextMessage) {
   }
   const draw = () => {
     frame = null
-    if (!vehicle || lost) return
+    if (!vehicle || lost || trial) return
     // OrbitControls can emit many pointer events per frame. Never queue
     // another frame on a busy software renderer. Idle exhibits consume no RAF.
     if (fence) {
@@ -760,6 +763,7 @@ function viewer(canvas, redraw, contextMessage) {
     )
     renderer.setSize(width, height, false)
     orbit.aspect = eye.aspect = width / height
+    if (trial) return
     if (state.seat !== null) {
       eye.updateProjectionMatrix()
       request()
@@ -789,6 +793,8 @@ function viewer(canvas, redraw, contextMessage) {
     { signal: events.signal },
   )
   function clear() {
+    trial?.dispose()
+    trial = null
     canvas.style.visibility = 'hidden'
     controls?.dispose()
     controls = null
@@ -810,6 +816,34 @@ function viewer(canvas, redraw, contextMessage) {
     sit,
     zoom,
     clear,
+    get trial() {
+      return trial
+    },
+    drive() {
+      if (trial || !turn || !vehicle || !crew.every(Boolean)) return
+      controls?.dispose()
+      controls = null
+      head.set(null)
+      setShell(false)
+      turn(0)
+      cancelAnimationFrame(frame)
+      frame = null
+      const leave = () => {
+        trial?.dispose()
+        trial = null
+        turn(state.angle)
+        resize()
+        canvas.focus({ preventScroll: true })
+      }
+      try {
+        trial = launchTrial({ renderer, vehicle, soft, disposeTree, leave })
+      } catch (error) {
+        leave()
+        console.error('Essai du Renault FT', error)
+        return false
+      }
+      return true
+    },
     key: head.key,
     stop: head.stop,
     toggleLight() {
@@ -977,6 +1011,7 @@ export async function museum(close) {
       button.setAttribute('aria-pressed', String(state?.seat === index))
       button.title = ready && button.disabled ? 'Caméra indisponible pour ce poste' : ''
     }
+    action('drive-ft').hidden = !ready || selection?.id !== 'renault-ft' || !!station || !viewport.canTurn()
     action('cut').disabled = !ready || !viewport.canCut()
     action('cut').setAttribute('aria-pressed', String(!!state?.cut))
     action('human').disabled = !ready || !!station
@@ -1158,6 +1193,11 @@ export async function museum(close) {
       viewport.fit(view)
     }
     if (seat != null || point != null) visit(Number(seat ?? point))
+    if (m === 'drive-ft' && ready && selection?.id === 'renault-ft') {
+      drawer()
+      pivotPanel(false)
+      if (!viewport.drive()) message('Essai indisponible sur ce modèle.', true)
+    }
     if (m === 'enter') visit(selection.crew.findIndex((_, i) => viewport.canSit(i)))
     if (m === 'leave') leave()
     if (m === 'next-seat' || m === 'prev-seat') cycleSeat(m === 'next-seat' ? 1 : -1)
@@ -1188,6 +1228,7 @@ export async function museum(close) {
     if (m === 'retry') select(selection)
   }
   function keydown(event) {
+    if (viewport?.trial && event.key !== 'Tab') return viewport.trial.keydown(event)
     if (event.key === 'Escape') {
       event.stopImmediatePropagation()
       event.preventDefault()

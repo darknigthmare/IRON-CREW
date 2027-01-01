@@ -30,7 +30,7 @@ const { join } = require('node:path')
       Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
       localStorage.setItem(
         'iron04.options',
-        JSON.stringify({ quality: 1, help: 0, mute: true, shake: false }),
+        JSON.stringify({ boarding: false, quality: 1, help: 0, mute: true, shake: false }),
       )
       const p = WebGL2RenderingContext.prototype
       window.metrics = []

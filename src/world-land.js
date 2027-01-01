@@ -1,3 +1,4 @@
+import { groundGrid } from './ground-grid.js'
 import { skyBlend } from './sky-cycle.js'
 import * as THREE from 'three'
 import { distantTerrain, alpineSky, estuarySky } from './world-horizon.js'
@@ -40,7 +41,7 @@ function roadTexture() {
 }
 
 function terrain(scene, noise, low, weather, maps, ao, time, direction, region) {
-  const { id, height, roadX, alternateX, roadScale, waterLevel } = region
+  const { id, waterLevel } = region
   const alpine = id === 'cimes',
     delta = id === 'delta'
   const road = roadTexture()
@@ -212,20 +213,7 @@ function terrain(scene, noise, low, weather, maps, ao, time, direction, region) 
         )
     }
   }
-  // A single continuous, non-uniform grid: samples every 3 m in the
-  // foreground, then 6/12/24/48 m out to the horizon. Refresh only on crossing
-  // a 12 m boundary; overlapping samples still use the same height field.
-  const cells = low ? 52 : 100
-  const grid = new THREE.PlaneGeometry(1, 1, cells, cells).rotateX(-Math.PI / 2)
-  const { position, normal, uv } = grid.attributes
-  const offsets = [0]
-  for (let i = 1; i <= cells / 2; i++) {
-    const m = i / (cells / 2)
-    offsets.push(
-      offsets[i - 1] + (low ? 6 : 3) * (m <= 0.32 ? 1 : m <= 0.56 ? 2 : m <= 0.76 ? 4 : m <= 0.92 ? 8 : 16),
-    )
-  }
-  const span = (i) => offsets[Math.abs(i - cells / 2)] * Math.sign(i - cells / 2)
+  const { grid, update } = groundGrid(region, low)
   const mesh = new THREE.Mesh(grid, soil)
   mesh.name = 'Terrain ' + id
   const water = delta ? estuary(scene, grid, waterLevel, noise, direction, time, weather) : null
@@ -233,52 +221,11 @@ function terrain(scene, noise, low, weather, maps, ao, time, direction, region) 
   mesh.receiveShadow = !low
   mesh.renderOrder = 20
   scene.add(mesh)
-  let gx,
-    gz,
-    flooded = false
+  let flooded = false
   return (camera, indoors) => {
     mesh.visible = !indoors
+    if (!indoors) flooded = update(camera) ?? flooded
     water?.(!indoors && flooded)
-    if (indoors) return
-    const cx = Math.round(camera.position.x / 12) * 12,
-      cz = Math.round(camera.position.z / 12) * 12
-    if (gx === cx && gz === cz) return
-    gx = cx
-    gz = cz
-    flooded = false
-    for (let i = 0; i <= cells; i++) {
-      const z = cz + span(i),
-        center = roadX(z),
-        alternate = alternateX(z),
-        mainWidth = roadScale(z),
-        otherWidth = roadScale(z, true)
-      for (let j = 0; j <= cells; j++) {
-        const k = i * (cells + 1) + j,
-          x = cx + span(j)
-        const y = height(x, z, center, alternate)
-        if (delta && y < waterLevel) flooded = true
-        position.setXYZ(k, x, y, z)
-        uv.setXY(k, (x - center) / mainWidth, (x - alternate) / otherWidth)
-      }
-    }
-    water?.(flooded)
-    // Each height is evaluated once. Derive centred differences from the
-    // adjacent vertices, accounting for the changing cell size at each ring.
-    const stride = cells + 1
-    for (let i = 0; i <= cells; i++) {
-      for (let j = 0; j <= cells; j++) {
-        const k = i * stride + j
-        const l = j ? k - 1 : k,
-          r = j < cells ? k + 1 : k
-        const a = i ? k - stride : k,
-          b = i < cells ? k + stride : k
-        const dx = (position.getY(l) - position.getY(r)) / (position.getX(r) - position.getX(l))
-        const dz = (position.getY(a) - position.getY(b)) / (position.getZ(b) - position.getZ(a))
-        const m = 1 / Math.sqrt(dx * dx + dz * dz + 1)
-        normal.setXYZ(k, dx * m, m, dz * m)
-      }
-    }
-    position.needsUpdate = normal.needsUpdate = uv.needsUpdate = true
   }
 }
 

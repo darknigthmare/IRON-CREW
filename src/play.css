@@ -224,3 +224,18 @@
   letter-spacing: 0.08em;
   white-space: pre;
 }
+
+#skipBoard {
+  position: absolute;
+  bottom: 3vh;
+  right: 3vw;
+  padding: 0.55rem 0.92rem;
+  color: #efeada;
+  background: #0e1516c9;
+  border: 1px solid #e8dfbf66;
+  font-size: 0.92rem;
+  z-index: 4;
+}
+#scene[data-boarding] ~ #captions {
+  bottom: 11vh;
+}

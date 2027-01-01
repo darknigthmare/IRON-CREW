@@ -1,5 +1,7 @@
 // Simulation partagée entre le joueur solo et le serveur. Mètres, secondes,
 // angles en radians. Les valeurs sont des règles de jeu fictives.
+import { hullBlocked } from './hulls.js'
+import { fieldBlocked, interventionState, pullTow } from './interventions.js'
 import { halfGauge } from './suspension.js'
 import { advanceConvoy, truckContact, convoyState } from './convoy.js'
 import { requestStop } from './free-drive.js'
@@ -7,6 +9,7 @@ import { isMapId, terrainFor } from './terrain.js'
 
 import {
   OPERATIONS,
+  INTERVENTION_MINUTES,
   LIVERIES,
   DEFAULT_CUSTOM,
   getRoute,
@@ -66,7 +69,15 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
   if (!rolesFor(vehicle).length) throw new RangeError('Véhicule invalide.')
   const livery = options.livery ?? 'olive'
   if (!LIVERIES.includes(livery)) throw new RangeError('Livrée invalide.')
-  const stops = free ? [{ ...trainingGoal }] : getRoute(operation, custom, mapId)
+  const interventions = operation === 'escorte' && options.interventions === true
+  const stops = free ? [{ ...trainingGoal }] : getRoute(operation, custom, mapId, interventions)
+  const minutes = interventions
+    ? INTERVENTION_MINUTES
+    : mapId === 'chaine' && operation === 'endurance'
+      ? 135
+      : custom
+        ? customMinutes(custom, mapId, stops)
+        : spec.minutes
   const course = free ? trainingTargets : makeTargets(operation, stops, mapId)
   const s = {
     mode,
@@ -79,7 +90,7 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
     livery,
     custom,
     route: stops,
-    deadline: free ? 0 : 60 * (custom ? customMinutes(custom, mapId, stops) : spec.minutes),
+    deadline: free ? 0 : 60 * minutes,
     systems: { engine: 1, tracks: 1, radio: 1 },
     fault: null,
     repairs: 0,
@@ -107,6 +118,7 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
     trackLeft: 0,
     trackRight: 0,
     ...(operation === 'escorte' ? convoyState(terrainFor(mapId)) : {}),
+    ...(interventions ? interventionState(terrainFor(mapId), options.waitingTeam) : {}),
     engine: false,
     hold: free,
     slow: false,
@@ -154,6 +166,12 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
           '.'
         : (spec?.title ?? 'Exercice libre') + ' • première halte au nord, ' + s.goal.label + '.',
   )
+  if (interventions && s.priorityTeam)
+    say(
+      s,
+      'radio',
+      s.priorityTeam + ' attend depuis la dernière rotation. Cette fois, réservez-leur les deux places.',
+    )
   syncCrew(s, {})
   return s
 }
@@ -253,6 +271,7 @@ function driveAI(s, terrain) {
 function moveHull(s, input, dt, terrain) {
   const { onRoad, blocked, height } = terrain
   const previousZ = s.z
+  const previousYaw = s.yaw
   if (input) {
     s.detour = null
     s.checkRoad = 0
@@ -265,29 +284,45 @@ function moveHull(s, input, dt, terrain) {
   const { drive = 0, steer = 0 } = input || ai
   s.brake = has(input, 'brake') || !!ai?.brake || (s.brake && !parked(s))
   const road = onRoad(s.x, s.z)
-  const power = s.engine && !s.incident && !s.brake
+  // Aucune rotation sur place pendant qu'un équipier ou le câble se
+  // trouve à l'extérieur. Le frein ne survit pas à la fin de la manœuvre.
+  const secured =
+    s.interventions && (s.truckFault || (s.hooked && !s.towing) || (s.evacOrder && !s.truckParked))
+  if (secured) s.speed = s.steering = 0
+  const power = s.engine && !s.incident && !s.brake && !secured
   const traction = Math.min(1, s.systems.tracks + 0.15)
   const powerRatio = Math.min(1, s.systems.engine + 0.1) * traction
   // Le tangage filtré des chenilles donne la pente longitudinale. Garder
   // le frein de stationnement à vitesse nulle, même dans une descente.
   const incline = Math.sin(s.pitch)
   const climb = clamp(1 - 2 * (Math.sign(drive) * incline - 0.12), 0, 1)
-  const targetSpeed = power ? drive * powerRatio * climb * (drive < 0 ? 6 : road ? 17 : 10) : 0
+  // Remorque sur timon. Effort de traction limité en côte et davantage
+  // d'inertie, y compris au freinage dans les descentes.
+  const towing = s.towing && !s.recovered
+  const load = towing ? 0.58 / (1 + 3 * Math.max(0, Math.sign(drive) * incline)) : 1
+  const targetSpeed = power ? drive * powerRatio * climb * load * (drive < 0 ? 6 : road ? 17 : 10) : 0
   const braking = !targetSpeed || s.speed * targetSpeed < 0 || Math.abs(targetSpeed) < Math.abs(s.speed)
   // En montagne les précipitations sont des chutes de neige.
   const grip = s.weather !== 'rain' ? 1 : s.mapId === 'cimes' ? (road ? 0.79 : 0.64) : road ? 0.87 : 0.73
-  const effort = grip * (s.brake ? 10 : braking ? 5.2 : road ? 3.9 : 2.6)
+  const effort = grip * (towing ? 0.66 : 1) * (s.brake ? 10 : braking ? 5.2 : road ? 3.9 : 2.6)
   const gravity = 9.81 * incline * (braking ? Math.sign(s.speed) : -Math.sign(drive))
   const acceleration = clamp(effort + clamp(gravity, -3, 3), 0.7, 10)
   s.speed = approach(s.speed, targetSpeed, acceleration * dt)
   s.steering = approach(s.steering, power ? steer : 0, dt * 5)
-  const deltaYaw = s.steering * traction * steeringRate(s.speed) * dt
+  let deltaYaw = s.steering * traction * steeringRate(s.speed) * dt
   s.yaw = angle(s.yaw + deltaYaw)
-  const sin = Math.sin(s.yaw),
-    cos = Math.cos(s.yaw)
-  const x = s.x + sin * s.speed * dt,
-    z = s.z - cos * s.speed * dt
-  if (!blocked(x, z, 2.1) && !truckContact(s, terrain, x, z, 3.6)) {
+  const x = s.x + Math.sin(s.yaw) * s.speed * dt,
+    z = s.z - Math.cos(s.yaw) * s.speed * dt
+  if (hullBlocked(s, x, z)) {
+    s.speed = 0
+    s.yaw = previousYaw
+    s.steering = deltaYaw = 0
+  } else if (
+    !blocked(x, z, 2.1) &&
+    !truckContact(s, terrain, x, z, 3.6) &&
+    !fieldBlocked(s, x, z, 2.1) &&
+    (!towing || pullTow(s, x, z, terrain))
+  ) {
     s.x = x
     s.z = z
     const meters = Math.abs(s.speed * dt)
@@ -298,6 +333,10 @@ function moveHull(s, input, dt, terrain) {
     s.systems.tracks = Math.max(0.25, s.systems.tracks - meters * wear)
     s.systems.engine = Math.max(0.4, s.systems.engine - meters * (road ? 0.0000034 : 0.000017))
   } else {
+    if (towing) {
+      s.yaw = previousYaw
+      s.steering = deltaYaw = 0
+    }
     if (Math.abs(s.speed) > 9) breakdown(s, 'engine')
     else if (Math.abs(s.speed) > 2) say(s, 'driver', 'Obstacle. Il faut dégager les chenilles.')
     s.speed = 0
@@ -306,6 +345,8 @@ function moveHull(s, input, dt, terrain) {
       s.routeRetry = s.time + 2
     }
   }
+  const sin = Math.sin(s.yaw),
+    cos = Math.cos(s.yaw)
   s.trackLeft += s.speed * dt + halfGauge * deltaYaw
   s.trackRight += s.speed * dt - halfGauge * deltaYaw
   followRoad(s, terrain, previousZ, input)

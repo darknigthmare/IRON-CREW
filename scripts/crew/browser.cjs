@@ -34,7 +34,7 @@ const assert = require('node:assert/strict')
     await page.addInitScript(() => {
       localStorage.setItem(
         'iron04.options',
-        JSON.stringify({ quality: 1, touch: false, help: 2, mute: true, shake: false }),
+        JSON.stringify({ boarding: false, quality: 1, touch: false, help: 2, mute: true, shake: false }),
       )
       const gl = WebGL2RenderingContext.prototype
       const old = gl.fenceSync

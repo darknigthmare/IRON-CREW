@@ -25,6 +25,19 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
 
+## Embarquement · 0.9.0
+
+Dans **Jouer en solo**, choisissez votre poste puis **Embarquer**. L’équipage grimpe sur le Bélier et rejoint ses sièges. **Espace** passe la scène. L’option **Embarquement animé** dans Paramètres règle les départs suivants.
+
+[![Le chef s’installe dans le Bélier, image prise en jeu](docs/images/embarquement-09.jpg)](docs/EMBARQUEMENT.md)
+
+- **Secours Aurore** propose dépannage, choix de passage, observation aux jumelles, évacuation et remorquage dans le Delta. Prenez le poste du chef et donnez le départ avec **O**. Utilisez **M** pour les ordres.
+- **Grande traversée** ouvre la Chaîne des Marches sur 256 km². Comptez plus de 42 km pour l’aller-retour. **B** modifie le choix à la prochaine bifurcation.
+- Le **Garage** accueille les salles de briefing et de radio, l’instructeur, le diagnostic et les exercices de guidage au sol. **Carrière → Archives** permet de revoir les séquences conservées en solo.
+- **Musée → Renault FT → Essai sur piste** donne accès aux postes pilote et chef en alternance. **Paramètres → Banc graphique** mesure les trois réglages de rendu sur la machine locale.
+
+[Guide des vingt chantiers et limites](docs/EMBARQUEMENT.md) · [Vingt propositions pour la suite](docs/PRIORITES_09.md)
+
 ## Convoi Aurore · 0.8.0
 
 Dans **Jouer en solo → Convoi Aurore**, escortez le camion jusqu’au dépôt. Au volant, utilisez **V** pour surveiller l’arrière et **M** pour vérifier l’écart. À la place du chef, ouvrez l’écoutille pour le relevé, puis confirmez chaque livraison avec **Espace** quand le camion s’est arrêté. Attendez huit secondes avant de repartir.
@@ -73,9 +86,9 @@ Le **Musée des blindés** présente trente études 3D de variantes réelles, av
 
 Les GLB du musée utilisent Git LFS. Après clonage, lancez `git lfs pull` avant la compilation. Avec Blender 4.3.2, `blender --background --python scripts/vehicles/build.py` régénère les trente fichiers natifs dans `build/vehicles`. Ils sont aussi fournis dans l’archive de livraison.
 
-## Jouer à IRON CREW 0.8.0
+## Jouer à IRON CREW 0.9.0
 
-L’académie propose **six opérations, un terrain d’essai, un atelier et un éditeur** sur trois cartes distinctes de 64 km² chacune. Le Bélier 04 embarque quatre personnes. Sur le 04 A, le chargement automatique ramène l’équipage à trois. Les deux véhicules sont fictifs. L’IA occupe chaque siège libre.
+L’académie propose **six opérations, un terrain d’essai, un atelier et un éditeur** sur trois cartes distinctes de 64 km² chacune. Deux opérations spéciales complètent la campagne, dont une sur une quatrième carte de 256 km². Le Bélier 04 embarque quatre personnes. Sur le 04 A, le chargement automatique ramène l’équipage à trois. Les deux véhicules sont fictifs. L’IA occupe chaque siège libre.
 
 ![Bélier 04 dans le hangar de l’académie, rendu du jeu en mode Cinéma](docs/images/hangar-02.jpg)
 
@@ -123,7 +136,7 @@ Sur écran tactile, faites glisser la vue et utilisez le joystick et les boutons
 - **Carrière** conserve séparément les records des six opérations de chaque secteur, les qualifications, les distinctions et le journal. **Éditeur** permet d’ordonner les haltes, de choisir un exercice, des cibles, un délai, une panne et un trajet de retour. Consultez [le guide des opérations](docs/OPERATIONS.md).
 - **Échap** ouvre le menu. En mission solo, **Sauvegarder** crée un point de reprise accessible depuis **Jouer en solo**. Au-delà de l’académie, **Reprise auto** utilise un emplacement distinct à chaque étape et après deux minutes de trajet. Un échec préserve les points de reprise. Une victoire libère ceux de cette sortie. Le stockage est local au navigateur. Les modes **Photo** et **Replay** permettent de choisir la caméra, y compris la vue aérienne, le zoom et d’enregistrer un PNG. Le replay en mémoire couvre environ les deux dernières minutes de jeu.
 
-### Coopération et duel
+### Coopération, duel et peloton
 
 Chaque participant doit pouvoir atteindre le même serveur HTTP et sa route WebSocket `/crew`. Réservez ce serveur à un groupe de confiance.
 
@@ -131,7 +144,9 @@ Chaque participant doit pouvoir atteindre le même serveur HTTP et sa route WebS
 2. Chaque autre joueur choisit **Rejoindre**, saisit le code et choisit un poste libre. Le serveur vérifie la disponibilité à l’embarquement. Pour écrire sur l’interphone, ouvrez le menu d’équipage ou la carte. La partie continue pendant leur consultation.
 3. En **Duel chronométré**, l’hôte pilote avec l’équipe A. Un adversaire choisit **Duel · B**. Le décompte démarre à partir d’une personne par équipe. Les deux chars effectuent le même parcours sur des terrains séparés. Le premier équipage à terminer gagne.
 
-Lors d’une coupure, le poste reste réservé vingt secondes et le même onglet tente de le reprendre automatiquement sur la même instance. L’IA assure le relais tant que la partie avance. Quitter volontairement libère la place. Au-delà du délai, revenez avec le code et un siège libre. La sortie à pied en réseau est réservée au conducteur et reste locale. Le serveur suspend un salon vide pendant quinze minutes. Son redémarrage efface les salons.
+4. En **Peloton**, deux chars partagent le terrain d’essai. L’interphone vocal est facultatif. Maintenez **P** pour émettre après activation du micro.
+
+Lors d’une coupure, le poste reste réservé vingt secondes et le même onglet tente de le reprendre automatiquement sur la même instance. L’IA assure le relais tant que la partie avance. Quitter volontairement libère la place. Au-delà du délai, revenez avec le code et un siège libre. Chaque équipier peut descendre. Les autres voient ses déplacements et ses interventions. Voir [Peloton et interphone](docs/PELOTON.md). Le serveur suspend un salon vide pendant quinze minutes. Son redémarrage efface les salons.
 
 ### Vérification et périmètre
 

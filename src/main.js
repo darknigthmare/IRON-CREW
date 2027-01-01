@@ -1,6 +1,9 @@
+import { issueIntervention } from './interventions.js'
 import { prepareVehicle, serviceComponent } from './fleet.js'
 import { Survey, surveyCount } from './survey.js'
-import { isMapId } from './terrain.js'
+import { archiveFilm, listFilms, readFilm } from './archive.js'
+import { duration, roles, safe, runName } from './ui.js'
+import { terrainFor, isMapId } from './terrain.js'
 import { hasEmbeddedModels } from './model-data.js'
 import { boarding, lookupSeats } from './lobby.js'
 import { exercise } from './workshop.js'
@@ -43,6 +46,7 @@ const touch = matchMedia('(pointer:coarse)').matches
 const prefs = {
   quality: touch ? 0 : 3,
   captions: true,
+  boarding: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   voice: false,
   radioPriority: true,
   mono: false,
@@ -68,10 +72,10 @@ if (Number.isFinite(options.sensitivity)) prefs.sensitivity = Math.min(2, Math.m
 if (['belier', 'belierA'].includes(options.vehicle)) prefs.vehicle = options.vehicle
 if (typeof options.livery === 'string' && Object.hasOwn(liveries, options.livery))
   prefs.livery = options.livery
-prefs.mapId = isMapId(options.mapId) ? options.mapId : 'orne'
+prefs.mapId = options.mapId !== 'chaine' && isMapId(options.mapId) ? options.mapId : 'orne'
 const stats = readLog(read('stats'))
 let draft, returnFromFilm, film
-let museumCleanup
+let museumCleanup, benchmarkCleanup
 async function openMuseum() {
   if (location.protocol === 'file:' && !hasEmbeddedModels()) {
     screen = 'info'
@@ -103,10 +107,80 @@ async function openMuseum() {
     notify('Le musée n’a pas pu démarrer. Vérifiez WebGL 2 et les fichiers de l’archive.')
   }
 }
+async function showArchives() {
+  screen = 'archives'
+  dialog('Carrière · Journal', 'Archives', '<div class="load"></div>')
+  try {
+    const films = await listFilms()
+    if (screen !== 'archives') return
+    const rows = films.map((item) => {
+      const mark = item.events[item.focus]
+      const title = item.mode === 'training' ? 'Académie' : runName(item)
+      const date = new Date(item.id).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })
+      return btn(
+        'film:' + Number(item.id),
+        title +
+          ' · ' +
+          terrainFor(item.mapId).name +
+          '<small>' +
+          date +
+          ' · ' +
+          duration(item.end - item.start) +
+          ' · ' +
+          safe(mark.label) +
+          ' · ' +
+          roles[mark.role][0] +
+          '</small>',
+        'replay',
+        'saved',
+      )
+    })
+    dialog(
+      'Carrière · Journal',
+      'Archives',
+      '<p>La pause et le bilan solo permettent d’archiver les deux dernières minutes. Cet appareil garde les six extraits les plus récents. La lecture se place sur la dernière panne.</p>' +
+        (rows.join('') || '<p>Aucun extrait conservé.</p>') +
+        btn('back', 'Journal', 'back', 'flat'),
+    )
+  } catch {
+    if (screen === 'archives')
+      dialog(
+        'Journal',
+        'Archives indisponibles',
+        '<p>Autorisez le stockage local du navigateur pour retrouver vos extraits.</p>',
+      )
+  }
+}
+async function watchFilm(id) {
+  screen = 'film-loading'
+  dialog('Archives', 'Ouverture de l’extrait', '<div class="load"></div>')
+  try {
+    const [record, { createScene }] = await Promise.all([readFilm(id), import('./play.js')])
+    if (screen !== 'film-loading') return
+    sceneBuilder = createScene
+    refreshScene(record.s.mapId)
+    $('#cover').hidden = true
+    $('#game').hidden = false
+    returnFromFilm = 'archives'
+    film = cinema({ ...record, scene }, true, closeFilm, notify)
+    screen = 'cinema'
+  } catch {
+    if (screen !== 'film-loading') return
+    $('#game').hidden = true
+    $('#cover').hidden = false
+    showArchives()
+    notify('Lecture impossible. Vérifiez le stockage local et WebGL 2.')
+  }
+}
 function closeFilm() {
   film?.()
   film = null
   screen = returnFromFilm
+  if (screen === 'archives') {
+    $('#game').hidden = true
+    $('#cover').hidden = false
+    showArchives()
+  }
 }
 function refreshBriefing() {
   const top = $('.panel')?.scrollTop || 0
@@ -139,6 +213,8 @@ const notify = (message) => {
   messageTimer = setTimeout(() => (box.hidden = true), 3200)
 }
 function leave() {
+  benchmarkCleanup?.()
+  benchmarkCleanup = null
   museumCleanup?.()
   museumCleanup = null
   if (film) closeFilm()
@@ -175,10 +251,12 @@ function previewGroup() {
 function setBriefing() {
   const { free } = boarding(setup)
   if (!free.includes(setup.role)) setup.role = free.includes('gunner') ? 'gunner' : free[0] || null
+  setup.standardMap = prefs.mapId
   screen = 'briefing'
   briefing(setup, prefs.touch, checkpoint(), stats, checkpoint('expedition-v1'))
 }
 function togglePause(map = false) {
+  if (session?.view.boarding != null) session.endBoarding()
   if (!session) return
   screen = map ? 'map' : 'pause'
   session.pause()
@@ -217,7 +295,7 @@ function disconnected(message) {
   if (!session) return
   const code = session.code
   if (code) {
-    setup.team = session.s.duel?.team || 'A'
+    setup.team = session.s.duel?.team || session.s.platoon?.team || 'A'
     setup.lobby = null
     setup.code = code
     setup.role = session.role
@@ -278,7 +356,7 @@ async function deploy(outside = false, saved = null) {
         )
     }
     const condition = !saved && prepareVehicle(stats, setup, prefs.persistentWear)
-    await session.start({ ...setup, condition }, outside, saved)
+    await session.start({ ...setup, condition, waitingTeam: stats.waitingTeam }, outside, saved)
     if (screen !== 'loading') return
     $('#cover').hidden = true
     $('#game').hidden = false
@@ -299,7 +377,12 @@ async function deploy(outside = false, saved = null) {
   }
 }
 function back() {
-  if (screen === 'museum') leave()
+  if (screen === 'benchmark') {
+    benchmarkCleanup?.()
+    benchmarkCleanup = null
+    action('settings')
+  } else if (screen === 'archives') action('tab:journal')
+  else if (screen === 'museum') leave()
   else if (screen === 'cinema') closeFilm()
   else if (screen === 'custom') setBriefing()
   else if (screen === 'play') togglePause()
@@ -307,9 +390,49 @@ function back() {
   else if (screen === 'map' || screen === 'pause') resume()
   else if (screen !== 'home') leave()
 }
+function regularOperation() {
+  setup.interventions = false
+  if (setup.mapId === 'chaine') setup.mapId = prefs.mapId
+}
 function action(value) {
   const [a, arg] = value.split(':')
   switch (a) {
+    case 'benchmark':
+      if (session) break
+      screen = 'benchmark'
+      scene?.dispose()
+      scene = null
+      import('./benchmark.js')
+        .then(({ openBenchmark }) => {
+          if (screen === 'benchmark') benchmarkCleanup = openBenchmark()
+        })
+        .catch(() => {
+          if (screen === 'benchmark') {
+            back()
+            notify('Banc graphique indisponible.')
+          }
+        })
+      break
+    case 'field':
+      if (session && issueIntervention(session.s, arg)) resume()
+      break
+    case 'interventions':
+    case 'traverse':
+      if (setup.net || setup.mode !== 'mission') break
+      setup.interventions = a === 'interventions'
+      setup.operation = setup.interventions ? 'escorte' : 'endurance'
+      setup.mapId = setup.interventions ? 'delta' : 'chaine'
+      setup.weather = operationFor(setup.operation).weather
+      setup.branch = false
+      refreshBriefing()
+      break
+    case 'skipBoard':
+      if (session?.view.boarding != null) session.endBoarding()
+      break
+    case 'base':
+      if (session?.base?.action(arg)) resume()
+      else if (session) pause(session)
+      break
     case 'museum':
       openMuseum()
       break
@@ -319,7 +442,7 @@ function action(value) {
     case 'settings':
       parent = screen
       screen = 'settings'
-      settings(prefs)
+      settings(prefs, !session)
       $('#profileName').value = read('name') || ''
       break
     case 'volume':
@@ -350,6 +473,18 @@ function action(value) {
         Object.assign(session.s, { incident: false, repair: 0, drill: null, fault: null })
         resume()
       }
+      break
+    case 'archives':
+      showArchives()
+      break
+    case 'film':
+      watchFilm(Number(arg))
+      break
+    case 'archive':
+      if (session && !session.code && session.recorder.length > 2)
+        archiveFilm(session)
+          .then(() => notify('Extrait enregistré dans Carrière → Archives.'))
+          .catch(() => notify('Archivage impossible. Vérifiez l’espace et le stockage local.'))
       break
     case 'photo':
     case 'replay':
@@ -395,6 +530,7 @@ function action(value) {
         career(stats, read('name'), 'campaign', arg)
       } else if ((screen === 'briefing' || screen === 'custom') && !setup.join) {
         configure('mapId', arg)
+        setup.interventions = false
         setup.mapId = arg
         if (screen === 'briefing') refreshBriefing()
         else edit()
@@ -445,11 +581,13 @@ function action(value) {
       }
       break
     case 'longRoute':
+      regularOperation()
       setup.operation = arg
       setup.weather = operationFor(arg).weather
       refreshBriefing()
       break
     case 'custom':
+      regularOperation()
       draft = validateCustom(setup.custom)
       edit()
       break
@@ -486,7 +624,7 @@ function action(value) {
       action('garage:workshop')
       break
     case 'chapter':
-      if (screen === 'report' && session) configure('mapId', session.s.mapId)
+      if (screen === 'report' && session && session.s.mapId !== 'chaine') configure('mapId', session.s.mapId)
     // fall through
     case 'aim':
     case 'solo':
@@ -557,6 +695,7 @@ function action(value) {
         setup = {
           ...setup,
           mapId: saved.s.mapId,
+          interventions: !!saved.s.interventions,
           branch: saved.s.branch,
           vehicle: saved.s.vehicle,
           operation: saved.s.operation,
@@ -611,6 +750,7 @@ document.addEventListener('fullscreenchange', () => {
 })
 document.addEventListener('input', ({ target: t }) => {
   if (t.id === 'operation') {
+    regularOperation()
     setup.operation = t.value
     setup.weather = operationFor(t.value).weather
     refreshBriefing()
@@ -623,8 +763,9 @@ document.addEventListener('input', ({ target: t }) => {
     edit()
   }
   if (t.id === 'mode') {
+    setup.platoon = t.value === 'platoon'
     setup.duel = t.value === 'duel'
-    setup.mode = setup.duel ? 'mission' : t.value
+    setup.mode = setup.duel ? 'mission' : setup.platoon ? 'training' : t.value
     setBriefing()
   }
   if (t.id === 'team') {
@@ -672,6 +813,10 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (!e.repeat) audio.unlock()
   if (screen === 'cinema' || screen === 'museum') return
+  if (screen === 'play' && session?.view.boarding != null && e.code === 'Escape') {
+    session.endBoarding()
+    return
+  }
   if (e.code === 'Escape') {
     if (!e.repeat) back()
     return

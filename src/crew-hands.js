@@ -328,7 +328,7 @@ const arm = 0.309,
   forearm = 0.273
 const cache = new WeakMap()
 
-function models(f) {
+export function models(f) {
   if (!cache.has(f)) {
     const hand = gauntlet(f, false)
     const cargo = gauntlet(f, true)

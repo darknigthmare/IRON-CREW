@@ -195,6 +195,7 @@ function finishes(low) {
 // Sections horizontales convexes avec pans coupés. Chaque face possède ses
 // propres normales et coordonnées locales pour préserver le pli de la tôle.
 export function loft(sections, opening) {
+  const apertures = opening ? (Array.isArray(opening[0][0]) ? opening : [opening]) : []
   const verts = [],
     uvs = [],
     indices = []
@@ -221,9 +222,9 @@ export function loft(sections, opening) {
     if (opening) {
       const start = verts.length / 3
       const outer = ring.map(([x, , z]) => new T.Vector2(x, z))
-      const inner = opening.map(([x, z]) => new T.Vector2(x, z))
-      const faces = T.ShapeUtils.triangulateShape(outer, [inner])
-      for (const p of [...outer, ...inner]) {
+      const inner = apertures.map((ring) => ring.map(([x, z]) => new T.Vector2(x, z)))
+      const faces = T.ShapeUtils.triangulateShape(outer, inner)
+      for (const p of [...outer, ...inner.flat()]) {
         verts.push(p.x, ring[0][1], p.y)
         uvs.push(p.x, p.y)
       }
@@ -261,25 +262,26 @@ export function loft(sections, opening) {
   if (opening) {
     const bottom = sections[0][0],
       top = sections.at(-1)[0]
-    for (let i = 0; i < opening.length; i++) {
-      const [x, z] = opening[i],
-        [u, v] = opening[(i + 1) % opening.length]
-      const w = Math.hypot(u - x, v - z)
-      face(
-        [
-          [x, bottom, z],
-          [u, bottom, v],
-          [u, top, v],
-          [x, top, z],
-        ],
-        [
-          [0, 0],
-          [w, 0],
-          [w, top - bottom],
-          [0, top - bottom],
-        ],
-      )
-    }
+    for (const opening of apertures)
+      for (let i = 0; i < opening.length; i++) {
+        const [x, z] = opening[i],
+          [u, v] = opening[(i + 1) % opening.length]
+        const w = Math.hypot(u - x, v - z)
+        face(
+          [
+            [x, bottom, z],
+            [u, bottom, v],
+            [u, top, v],
+            [x, top, z],
+          ],
+          [
+            [0, 0],
+            [w, 0],
+            [w, top - bottom],
+            [0, top - bottom],
+          ],
+        )
+      }
   }
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(verts, 3))

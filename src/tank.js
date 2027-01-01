@@ -1,3 +1,6 @@
+import { personalize } from './base-personal.js'
+import { handholds, crowd, signalHands } from './boarding.js'
+import { terrainFor } from './terrain.js'
 import { seats } from './seats.js'
 import * as T from 'three'
 import { colors, forge, group, makeHull, makeTurret, paintSurface, quarter } from './armor.js'
@@ -348,7 +351,28 @@ export function createTank(scene, options = {}) {
   const turret = group(root)
   const f = forge(options)
   const tracks = makeHull(root, f)
+  handholds(f, root)
+  const updatePersonal = options.exterior ? null : personalize(f, root, turret)
   const { gun, pitch, hatch, markings } = makeTurret(turret, f)
+  if (options.exterior) {
+    f.finish()
+    return {
+      root,
+      update(s) {
+        root.position.set(s.x, s.y, s.z)
+        root.rotation.set(s.pitch, -s.yaw, s.roll, 'YXZ')
+        turret.rotation.y = -s.turret
+        pitch.rotation.x = s.elevation
+        gun.position.z = 0.254 * s.recoil
+        hatch.rotation.x = s.hatch * 1.965
+        markings(s.vehicle === 'belierA')
+        f.coating(s.livery)
+        tracks(s, true)
+      },
+    }
+  }
+  const march = crowd(f, root, scene, hatch)
+  const hands = signalHands(f, scene)
   const optics = sensor(f, turret)
   const mechanism = group(turret)
   basket(f, mechanism)
@@ -377,6 +401,7 @@ export function createTank(scene, options = {}) {
   function update(s, role, view, dt, camera) {
     f.coating(s.livery)
     optics(s)
+    updatePersonal?.(s, role)
     markings(s.vehicle === 'belierA')
     root.position.set(s.x, s.y, s.z)
     root.rotation.set(s.pitch, -s.yaw, s.roll, 'YXZ')
@@ -386,8 +411,11 @@ export function createTank(scene, options = {}) {
     hatch.rotation.x = s.hatch * 1.965
     // Le simulateur filtre déjà le braquage. Inférer la consigne à partir du
     // dernier cap faisait bouger les mains du conducteur en pause et au rembobinage.
+    const vacantRoles = march(s, view, terrainFor(s.mapId).height)
+    if (s.truckFault && s.inspectorTime > 0) vacantRoles.add('gunner')
     const steer = 0.32 * clamp(s.steering ?? 0, -1, 1)
     const outside = role === 'outside'
+    hands(camera, outside && view.vacant && s.handSignal, s.time)
     const optic = role === 'gunner' && view.optic
     tracks(s, outside)
     // Les cloisons isolent le conducteur et les postes de tourelle. Leur
@@ -399,7 +427,7 @@ export function createTank(scene, options = {}) {
         (role === 'commander' && view.pitch < -0.55) ||
         (outside && camera.position.distanceToSquared(root.position) < 70))
     mechanism.visible = crewBay
-    const grasp = load(s, dt, view.vacant === 'loader')
+    const grasp = load(s, dt, view.vacant === 'loader' || vacantRoles.has('loader'))
     let lift = 0
     for (const cabin of cabins) {
       const active = cabin.role === role
@@ -417,7 +445,7 @@ export function createTank(scene, options = {}) {
           active && !view.portrait,
           steer,
           camera.aspect < 1,
-          cabin.role === view.vacant,
+          cabin.role === view.vacant || vacantRoles.has(cabin.role),
           grasp,
         )
       }
@@ -462,5 +490,5 @@ export function createTank(scene, options = {}) {
     relative.set(tilt + bob * 0.48, -look, Math.cos(s.time * 17) * jolt * 0.44, 'YXZ')
     camera.quaternion.copy(q).multiply(pivot.quaternion.setFromEuler(relative))
   }
-  return { root, update, orbit }
+  return { root, update, orbit, prepareBoarding: march.prepare }
 }

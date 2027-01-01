@@ -1,6 +1,7 @@
+import { baseBlocked } from './base-layout.js'
 // Référentiel métrique partagé par le serveur, la cabine, la carte et le paysage.
 // Les fonctions d'un terrain ne dépendent jamais du salon actif dans la page.
-import { bounds, extendedRoad, expandSettlements, relief } from './highlands.js'
+import { bounds as standardBounds, extendedRoad, expandSettlements, relief } from './highlands.js'
 
 const garage = { x: 0, z: 820 }
 const trainingGoal = { x: 0, z: 720, label: 'Pas de tir' }
@@ -74,7 +75,9 @@ function interpolate(z, points, before, after) {
 // Maintenir un plateau devant chaque disque, même pour les étapes inversées
 // de l'éditeur et les disques mobiles. Le fond des chenaux reste infranchissable.
 function sculpt(id, route, roadX, alternateX) {
-  const elevations = [0, 24, 55, 33, 7, 86, 155, 94, 182].map((x, i) => ({
+  const elevations = (
+    id === 'chaine' ? [0, 5, 14, 34, 11, 118, 46, 216, 132] : [0, 24, 55, 33, 7, 86, 155, 94, 182]
+  ).map((x, i) => ({
     x,
     z: i ? route[i - 1].z : trainingGoal.z,
   }))
@@ -107,7 +110,7 @@ function sculpt(id, route, roadX, alternateX) {
       verge = Math.min(verge, Math.sqrt(dx * dx + offset * offset))
       if (id === 'delta') flats = Math.max(flats, Math.min(76 - Math.abs(dx), p.z + 45 - z, z - p.z + 185))
     }
-    if (id === 'cimes') {
+    if (id === 'cimes' || id === 'chaine') {
       let ridge =
         168 + 63 * Math.cos(z / 95 + x / 151) + 35 * Math.sin(x / 47 - z / 75) + 9 * Math.sin(x / 23 + z / 19)
       if (backcountry && verge > 72) {
@@ -189,6 +192,8 @@ function settlements(id, route, roadX, branch, height) {
   return buildings
 }
 function createTerrain({ id, name, subtitle, sites, fork, features }) {
+  const bounds =
+    id === 'chaine' ? Object.freeze({ minX: -8000, maxX: 8000, minZ: -15000, maxZ: 1000 }) : standardBounds
   const route = sites.map(([x, z, label]) => ({ x, z, label }))
   const roads = [{ x: 0, z: 649 }, ...route]
   const academyX = (z) => interpolate(z, roads, 42, 42)
@@ -263,6 +268,7 @@ function createTerrain({ id, name, subtitle, sites, fork, features }) {
       z > bounds.maxZ - margin
     )
       return true
+    if (baseBlocked(x, z, radius)) return true
     if (
       z > 805 - radius &&
       z < 834 + radius &&
@@ -310,6 +316,23 @@ function createTerrain({ id, name, subtitle, sites, fork, features }) {
   }
 }
 const terrains = new Map(regions.map((region) => [region.id, createTerrain(region)]))
+// L'expédition a son propre tableau de marche, séparé des chapitres de campagne.
+terrains.set(
+  'chaine',
+  createTerrain({
+    ...regions[0],
+    id: 'chaine',
+    name: 'Chaîne des Marches',
+    subtitle: 'Quatre vallées · 16 × 16 km',
+    sites: [
+      [-98, 404, 'Val des Saules'],
+      [93, 48, 'La Tannerie'],
+      [-105, -366, 'Pont des Érables'],
+      [47, -820, 'Les Épinettes'],
+    ],
+    fork: ['Chemin du gué', -86],
+  }),
+)
 export const isMapId = (id) => terrains.has(id)
 export function terrainFor(mapId = 'orne') {
   if (!isMapId(mapId)) throw new RangeError('Carte invalide')

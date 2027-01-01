@@ -8,6 +8,12 @@ export const areaKm2 = (side * (bounds.maxZ - bounds.minZ)) / 1e6
 // Chaque segment a des tangentes nord–sud à ses deux extrémités. Les voies
 // partagent un plateau de part et d'autre des haltes et des champs de tir.
 const districts = {
+  chaine: [
+    [-2000, -3930, 'Col des Pins', 'Balcon des pins', 1060, 195],
+    [-3900, -7260, 'Atelier des gorges', 'Lacets des gorges', -1290, -165],
+    [720, -10800, 'Grand cirque', 'Route des cèdres', 1490, 198],
+    [4470, -14520, 'Refuge boréal', 'Passe du nord', -1320, -190],
+  ],
   orne: [
     [-740, -2290, 'Château d’eau', 'Route des haies', 560, 145],
     [-1810, -3670, 'Scierie', 'Bois du Cerf', -635, -86],
@@ -45,9 +51,35 @@ export function extendedRoad(id, route, academyX, branch) {
         curve * (bend * Math.sin(2 * Math.PI * u) + (alternate ? offset : 0))
       )
     }
-    return { start, end, name, centre, xAt: (at) => centre(at, true) }
+    return { start, end, name, centre, offset, xAt: (at) => centre(at, true) }
   })
-  const branches = [branch, ...segments]
+  // Les vallées des Marches font jusqu’à six kilomètres de piste chacune.
+  // Une jonction commune permet de revoir son choix entre deux cols.
+  const spurs = [
+    ['Trouée des sapins'],
+    ['Balmes'],
+    ['La combe', 'Sentier du lac'],
+    ['Versant rouge', 'Corniche du nord'],
+  ]
+  const variants =
+    id !== 'chaine'
+      ? segments
+      : segments.flatMap((leg, i) => {
+          const names = [leg.name, ...spurs[i]]
+          const length = (leg.start - leg.end) / names.length
+          return names.map((name, j) => {
+            const start = leg.start - length * j,
+              end = start - length + 115
+            const xAt = (z) =>
+              roadX(z) +
+              (z >= start || z <= end
+                ? 0
+                : ((leg.offset * (j % 2 ? -1 : 1)) / names.length) *
+                  Math.sin((Math.PI * (start - z)) / (start - end)) ** 2)
+            return { start, end, name, xAt }
+          })
+        })
+  const branches = [branch, ...variants]
   function branchAt(z) {
     for (const b of branches) if (z <= b.start && z >= b.end) return b
   }
@@ -78,7 +110,7 @@ export function expandSettlements(id, buildings, { branches, roadX, alternateX, 
       d = 9 + (i % 4),
       h = 4.1 + (i % 3) * 1.6
     const y = height(x, z)
-    if ((coast && y < -0.5) || Math.abs(x) > 3900) return
+    if ((coast && y < -0.5) || Math.abs(x) > (id === 'chaine' ? 7890 : 3900)) return
     if (Math.abs(x - roadX(z)) < 27 * roadScale(z) || Math.abs(x - alternateX(z)) < 27 * roadScale(z, true))
       return
     for (const a of [-0.5, 0.5])
@@ -92,8 +124,9 @@ export function expandSettlements(id, buildings, { branches, roadX, alternateX, 
       buildings.push({ x, z, w, d, h })
   }
   for (const b of branches.slice(1)) {
-    for (let i = 1; i < 7; i++) {
-      const z = b.start + ((b.end - b.start) * i) / 7
+    const count = id === 'chaine' ? Math.round((b.start - b.end) / 170) : 7
+    for (let i = 1; i < count; i++) {
+      const z = b.start + ((b.end - b.start) * i) / count
       const bis = i % 2 === 0
       const lane = bis ? b.xAt : roadX
       const dir = (bis ? 1 : -1) * Math.sign(b.xAt(z) - roadX(z))
