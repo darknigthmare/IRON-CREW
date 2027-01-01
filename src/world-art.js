@@ -55,7 +55,14 @@ export function foliage(kind) {
       }
       if (n <= 1 && x2 > 42 && x2 < 470 && y2 > 50 && y2 < 340) clusters.push([x2, y2])
     }
-    branch(256, 512, -Math.PI / 2, 135, 17, 5)
+    branch(256, 512, -Math.PI / 2, 135, tall ? 32 : 21, 5)
+    c.fillStyle = '#50453a'
+    c.beginPath()
+    c.moveTo(tall ? 233 : 241, 512)
+    c.lineTo(252, 182)
+    c.lineTo(264, 158)
+    c.lineTo(tall ? 279 : 271, 512)
+    c.fill()
     for (let i = 0; i < 17; i++) {
       const y = 380 - i * 16
       const dir = i % 2 ? -1 : 1
@@ -68,41 +75,17 @@ export function foliage(kind) {
       const shade = Math.floor(rand() * 3) + (y < 145 ? 1 : 0)
       for (let i = 0; i < 55; i++) {
         const a = rand() * Math.PI * 2
-        const r = Math.pow(rand(), 0.7) * (tall ? 28 : 35)
+        const r = Math.pow(rand(), 0.7) * (tall ? 35 : 40)
         const dy = Math.sin(a) * r
         const px = x + Math.cos(a) * r
         const py = y + dy
-        const s = 1.7 + rand() * 3
+        const s = 1.3 + rand() * 3.82
         c.fillStyle = palette[Math.max(0, Math.min(6, Math.floor(shade + rand() * 2 - dy * 0.064)))]
         c.beginPath()
         c.ellipse(px, py, s, s * 0.66, a, 0, Math.PI * 2)
         c.fill()
       }
     }
-  })
-}
-
-export function grass() {
-  const rand = rng(4872)
-  return paint(256, 128, (c) => {
-    for (let i = 0; i < 370; i++) {
-      const x = rand() * 222 + 17
-      const y = 86 + rand() * 57 - Math.sin((x / 256) * Math.PI) * 70
-      const lean = 30 * rand() - 11
-      c.fillStyle = ['#667136', '#a2a349', '#cbbe6d', '#f1cd7b', '#808849'][i % 5]
-      c.beginPath()
-      c.moveTo(x, 128)
-      c.lineTo(x - 3, 128)
-      c.quadraticCurveTo(x, y + 17, x + lean, y)
-      c.fill()
-      if (rand() < 0.13) c.fillRect(x + lean, y, 2, 7)
-    }
-    c.globalCompositeOperation = 'source-atop'
-    const shade = c.createLinearGradient(0, 0, 0, 128)
-    shade.addColorStop(0.45, '#2e2c1500')
-    shade.addColorStop(1, '#2e2c1599')
-    c.fillStyle = shade
-    c.fillRect(0, 0, 256, 128)
   })
 }
 

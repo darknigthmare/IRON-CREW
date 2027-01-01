@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from '../server.js'
 import { WebSocket } from 'ws'
+import { boarding } from '../src/lobby.js'
 
 async function connect(url) {
   const ws = new WebSocket(url)
@@ -139,4 +140,176 @@ test('validation du salon, changement de rôle et gel de la partie vide', { time
   const next = await second.wait('state', (m) => m.state.engine && m.state.speed > 0)
   assert.ok(next.state.speed < 17 && !next.state.shots)
   second.close()
+})
+
+test(
+  'salle personnalisée • validation, deux protocoles compatibles et configuration imposée aux arrivants',
+  { timeout: 8000 },
+  async (t) => {
+    const service = await createServer()
+    t.after(() => service.close())
+    service.server.listen(0, '127.0.0.1')
+    await once(service.server, 'listening')
+    const url = 'ws://127.0.0.1:' + service.server.address().port + '/crew'
+    const first = await connect(url)
+    const custom = {
+      sites: [2, 0],
+      task: 'defense',
+      minutes: 18,
+      count: 3,
+      incident: true,
+      returnHome: false,
+    }
+    const join = {
+      type: 'join',
+      role: 'driver',
+      mode: 'mission',
+      operation: 'custom',
+      custom,
+      livery: 'sable',
+      delta: true,
+    }
+    for (const bad of [
+      { custom: null },
+      { custom: { ...custom, sites: [10] } },
+      { operation: 42 },
+      { livery: [] },
+    ]) {
+      first.send({ ...join, ...bad })
+      await first.wait('error')
+    }
+    first.send(join)
+    const welcome = await first.wait('joined')
+    const snapshot = await first.wait('state')
+    assert.equal(snapshot.state.livery, 'sable')
+    assert.equal(snapshot.state.route.length, 2)
+    assert.equal(snapshot.state.operation, 'custom')
+    const patch = await first.wait('patch')
+    assert.equal(patch.base, snapshot.state.time)
+    assert.equal(patch.state.route, undefined)
+    const second = await connect(url)
+    second.send({ type: 'join', code: welcome.code, role: 'commander', operation: 'echo', livery: 'ardoise' })
+    const identity = await second.wait('joined')
+    assert.deepEqual(identity.custom, custom)
+    assert.equal(identity.livery, 'sable')
+    const sync = await first.wait('state', (m) => m.occupants.commander)
+    const complete = await second.wait('state')
+    assert.deepEqual(sync, complete)
+    const after = await first.wait('patch', (m) => m.base === sync.state.time)
+    const legacy = await second.wait('state', (m) => m.state.time === after.state.time)
+    assert.equal(legacy.state.deadline, 1080)
+    assert.deepEqual(after.occupants, legacy.occupants)
+    first.close()
+    second.close()
+  },
+)
+
+test(
+  'duel en réseau • affectation autoritaire, départ synchronisé et isolation des contrôles',
+  { timeout: 14000 },
+  async (t) => {
+    const service = await createServer()
+    t.after(() => service.close())
+    service.server.listen(0, '127.0.0.1')
+    await once(service.server, 'listening')
+    const url = 'ws://127.0.0.1:' + service.server.address().port + '/crew'
+    const [a, b] = await Promise.all([connect(url), connect(url)])
+    a.send({ type: 'join', duel: true, role: 'driver', team: 'B', name: 'Alpha' })
+    const start = await a.wait('joined')
+    assert.equal(start.team, 'A')
+    assert.equal(start.duel, true)
+    const { code } = start
+    await a.wait('state', (m) => m.state.duel.status === 'waiting')
+    a.send({ type: 'input', actions: ['engine'], drive: 1 })
+    b.send({ type: 'join', code, team: 'C', role: 'driver' })
+    assert.match((await b.wait('error')).message, /Équipe/)
+    b.send({ type: 'join', code, team: 'B', role: 'driver', name: 'Bravo' })
+    assert.equal((await b.wait('joined')).team, 'B')
+    const countdown = await b.wait('state', (m) => m.state.duel.status === 'countdown')
+    assert.deepEqual(countdown.occupants, { driver: 'Bravo' })
+    assert.equal(countdown.state.duel.rival.players, 1)
+    b.send({ type: 'input', actions: ['engine'], drive: 1 })
+    a.send({ type: 'role', team: 'B', role: 'gunner' })
+    assert.match((await a.wait('error')).message, /équipe/)
+    await a.wait('state', (m) => m.state.duel.remaining === 2)
+    const racing = await a.wait('state', (m) => m.state.duel.status === 'racing')
+    assert.deepEqual(racing.occupants, { driver: 'Alpha' })
+    assert.equal(racing.state.engine, false)
+    a.send({ type: 'input', team: 'B', role: 'driver', actions: ['engine'], drive: 1 })
+    const moved = await a.wait('state', (m) => m.state.speed > 0)
+    assert.equal(moved.state.duel.team, 'A')
+    const stationary = await b.wait('state', (m) => m.state.time >= moved.state.time)
+    assert.equal(stationary.state.engine, false)
+    assert.equal(stationary.state.distance, 0)
+    a.close()
+    b.close()
+  },
+)
+
+test(
+  'Bélier 04 A • identité du véhicule, refus du chargeur et cycle à la relève du tireur',
+  { timeout: 10000 },
+  async (t) => {
+    const service = await createServer()
+    t.after(() => service.close())
+    service.server.listen(0, '127.0.0.1')
+    await once(service.server, 'listening')
+    const url = 'ws://127.0.0.1:' + service.server.address().port + '/crew'
+    const [pilot, gunner] = await Promise.all([connect(url), connect(url)])
+    pilot.send({ type: 'join', role: 'driver', vehicle: 'incorrect' })
+    assert.match((await pilot.wait('error')).message, /Véhicule/)
+    pilot.send({ type: 'join', role: 'loader', vehicle: 'belierA' })
+    assert.match((await pilot.wait('error')).message, /chargeur/)
+    pilot.send({ type: 'join', role: 'driver', vehicle: 'belierA' })
+    const { code, vehicle } = await pilot.wait('joined')
+    assert.equal(vehicle, 'belierA')
+    gunner.send({ type: 'join', role: 'loader', code, vehicle: 'belier' })
+    assert.match((await gunner.wait('error')).message, /chargeur/)
+    gunner.send({ type: 'join', role: 'gunner', code, vehicle: 'belier', name: 'Camille' })
+    assert.equal((await gunner.wait('joined')).vehicle, 'belierA')
+    gunner.send({ type: 'role', role: 'loader', vehicle: 'belier' })
+    assert.match((await gunner.wait('error')).message, /chargeur/)
+    gunner.send({ type: 'input', actions: ['he', 'fire'] })
+    const cycling = await pilot.wait('state', (m) => m.state.loading > 0)
+    assert.equal(cycling.state.vehicle, 'belierA')
+    assert.equal(cycling.state.carried, 'HE')
+    assert.equal(cycling.occupants.gunner, 'Camille')
+    assert.equal(cycling.occupants.loader, undefined)
+    gunner.close()
+    const ready = await pilot.wait('state', (m) => !m.occupants.gunner && m.state.round === 'HE')
+    assert.equal(ready.state.ammo, 17)
+    assert.equal(ready.state.loading, 0)
+    pilot.close()
+  },
+)
+
+test('consultation des postes par code et par camp avant embarquement', async (t) => {
+  const service = await createServer()
+  t.after(() => service.close())
+  service.server.listen(0, '127.0.0.1')
+  await once(service.server, 'listening')
+  const url = 'ws://127.0.0.1:' + service.server.address().port + '/crew'
+  const [pilot, guest] = await Promise.all([connect(url), connect(url)])
+  pilot.send({ type: 'join', role: 'driver', vehicle: 'belierA', duel: true, operation: 'echo', name: 'Lou' })
+  const { code } = await pilot.wait('joined')
+  guest.send({ type: 'seats', code: '?????' })
+  assert.match((await guest.wait('error')).message, /introuvable/)
+  guest.send({ type: 'seats', code: code.toLowerCase() })
+  const lobby = await guest.wait('seats')
+  assert.deepEqual(lobby, {
+    type: 'seats',
+    vehicle: 'belierA',
+    operation: 'echo',
+    mode: 'mission',
+    custom: null,
+    occupied: { A: ['driver'], B: [] },
+  })
+  const setup = { vehicle: 'belier', join: true, lobby, team: 'A' }
+  assert.deepEqual(boarding(setup).free, ['gunner', 'commander'])
+  assert.deepEqual(boarding({ ...setup, team: 'B' }).free, ['driver', 'gunner', 'commander'])
+  assert.deepEqual(boarding({ ...setup, join: false }).free, ['driver', 'gunner', 'loader', 'commander'])
+  guest.send({ type: 'join', code, role: 'driver', team: 'B' })
+  assert.equal((await guest.wait('joined')).team, 'B')
+  pilot.close()
+  guest.close()
 })

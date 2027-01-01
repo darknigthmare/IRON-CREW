@@ -1,5 +1,10 @@
+import { boarding } from './lobby.js'
+import { stations, inspection } from './workshop.js'
+import { getRoute } from './missions.js'
+import { badges, operationFor, nextMission } from './career.js'
+import { missionPicker, paintPicker, tasks, service } from './academy.js'
 import { icon, wordmark, tankIcon } from './art.js'
-import { ROLES, hint } from './sim.js'
+import { ROLES, rolesFor, hint } from './sim.js'
 import { drawMap } from './map.js'
 
 export const $ = (sel) => document.querySelector(sel)
@@ -61,6 +66,7 @@ const items = [
   ['crew', 'Coopération'],
   ['aim', 'Terrain d’essai'],
   ['garage', 'Garage'],
+  ['career', 'Carrière'],
   ['settings', 'Paramètres'],
 ]
 export function home(prefs) {
@@ -71,8 +77,8 @@ export function home(prefs) {
       <div class="strap"><i class="slash"></i>Simulateur de blindés</div>
       <nav aria-label="Menu principal">${items.map(([a, label]) => btn(a, label + icon('next'), a, 'choice')).join('')}</nav>
     </div>
-    <div class="edition"><i class="slash"></i> v0.1.0 <span></span> Prototype</div>
-    <button class="spec" data-act="spec">${tankIcon}<span><small>VBC-04</small>Bélier</span>${icon('plus')}</button>`
+    <div class="edition"><i class="slash"></i> v0.2.0 <span></span> Prototype</div>
+    <button class="spec" data-act="spec">${tankIcon}<span><small>VBC-04${prefs.vehicle === 'belierA' ? ' A' : ''}</small>Bélier</span>${icon('plus')}</button>`
   $('#menu').hidden = false
   $('#cover').hidden = false
   $('#game').hidden = true
@@ -95,41 +101,73 @@ export function settings(p) {
     'Options de jeu',
     'Paramètres',
     `
+    <label class="row">Indicatif<input type="text" id="profileName" placeholder="Pilote" maxlength="20"></label>
     <label class="row">Volume général<input type="range" min="0" max="1" step=".05" value="${p.mute ? 0 : p.volume}" data-pref="volume"></label>
     ${check('captions', 'Sous-titres radio')}
     ${window.speechSynthesis ? check('voice', 'Lecture vocale de la radio') : ''}
     <label class="row">Aide aux commandes<select data-pref="help">${['Non', 'À l’entrée', 'Toujours'].map((m, i) => `<option value="${i}" ${p.help === i ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
     ${check('shake', 'Vibrations de la caméra')}
     ${check('touch', 'Commandes tactiles')}
-    <label class="row">Résolution 3D<select data-pref="quality">${['Économie', 'Normale', 'Élevée'].map((m, i) => `<option value="${i}" ${p.quality === i ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+    ${check('controller', 'Manette standard')}
+    <label class="row">Rendu 3D<select data-pref="quality">${['Économie', 'Équilibré', 'Cinéma', 'Auto'].map((m, i) => `<option value="${i}" ${p.quality === i ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+    ${check('adaptive', 'Résolution adaptative')}
+    <small>Le mode Cinéma active les effets avancés sur matériel compatible. Sur un appareil peu puissant, privilégiez le mode Économie.</small>
     <label class="row">Sensibilité<input type="range" min=".25" max="2" step=".05" value="${p.sensitivity}" data-pref="sensitivity"></label>
     <div class="actions">${btn('back', 'Terminé', 'check', 'primary')}</div>`,
   )
 }
-export function spec(stats) {
+function fleet(value) {
+  return `<div class="fleet" role="group" aria-label="Blindé">${[
+    ['belier', '04', '4 postes · Manuel'],
+    ['belierA', '04 A', '3 postes · Automatique'],
+  ]
+    .map(
+      ([key, id, label]) =>
+        `<button aria-pressed="${key === value}" data-act="vehicle:${key}"><strong>Bélier ${id}</strong><small>${label}</small></button>`,
+    )
+    .join('')}</div>`
+}
+export function spec(stats, livery, vehicle) {
+  const automated = vehicle === 'belierA'
   dialog(
     'Fiche du blindé',
-    'Bélier 04',
+    automated ? 'Bélier 04 A' : 'Bélier 04',
     `
-    <div class="blueprint">${tankIcon}</div>
-    <p>Véhicule blindé fictif de l’académie. Quatre membres d’équipage, chargement manuel et tourelle indépendante.</p>
+    ${fleet(vehicle)}<div class="blueprint ${livery}">${tankIcon}</div>${paintPicker(livery)}
+    <p>Véhicule blindé fictif de l’académie. ${automated ? 'Trois membres d’équipage. Le tireur sélectionne la prochaine munition et le convoyeur la charge.' : 'Quatre membres d’équipage, chargement manuel et tourelle indépendante.'}</p>
     <div class="row">Châssis <b>7,0 × 3,6 m</b></div>
     <div class="row">Munitions d’exercice <b>AP · HE</b></div>
     <div class="row">Missions réussies <b>${stats.wins}</b></div>
-    <div class="row">Meilleur temps <b>${stats.best ? duration(stats.best) : '—'}</b></div>
+    <div class="row">Record Iris <b>${stats.best ? duration(stats.best) : '—'}</b></div>
     <div class="actions">${btn('garage', 'Explorer le garage', 'garage', 'primary')}</div>`,
   )
 }
-const selectSeats = (selected, crew = {}) =>
-  `<div class="seats">${ROLES.map((r, i) => {
-    const busy = crew[r] && selected !== r
-    return `<button data-act="role:${r}" aria-pressed="${selected === r}" ${busy ? 'disabled' : ''}>${icon(r)}${roles[r][0]}<small>${busy ? crew[r] : selected === r ? '●' : '0' + (i + 1)}</small></button>`
-  }).join('')}</div>`
-export function briefing({ mode, role, net, join, name, code, weather }, touch, saved) {
+const selectSeats = (selected, crew = {}, vehicle) =>
+  `<div class="seats ${vehicle === 'belierA' ? 'automatic' : ''}">${rolesFor(vehicle)
+    .map((r) => {
+      const i = ROLES.indexOf(r)
+      const busy = crew[r] && selected !== r
+      return `<button data-act="role:${r}" aria-pressed="${selected === r}" ${busy ? 'disabled' : ''}>${icon(r)}${roles[r][0]}<small>${busy ? crew[r] : selected === r ? '●' : '0' + (i + 1)}</small></button>`
+    })
+    .join('')}</div>`
+export function briefing(setup, touch, saved) {
+  const { role, net, join, name, code, weather, livery, duel, team, lobby } = setup
+  const { mode, operation, custom } = lobby || setup
+  const { vehicle, occupied } = boarding(setup)
+  const crew = Object.fromEntries(occupied.map((seat) => [seat, 'Pris']))
+  const mission = operationFor(operation)
+  const manual = operation === 'custom'
+  const minutes = manual ? custom.minutes : mission.minutes
   const free = mode === 'training'
-  const title = join ? 'Rejoindre un équipage' : free ? 'Terrain d’essai' : 'Opération Iris'
+  const title = join ? 'Rejoindre un équipage' : free ? 'Terrain d’essai' : mission.title
   dialog(
-    net ? 'Coopération · 1 à 4 joueurs' : free ? 'Académie · Libre' : 'Mission solo · 12 min',
+    net
+      ? duel && !join
+        ? 'Duel · 2 équipages'
+        : 'Réseau · 1 à 4 par équipage'
+      : free
+        ? 'Académie · Libre'
+        : 'Campagne solo · ' + minutes + ' min',
     title,
     `
     <div class="split">
@@ -140,16 +178,27 @@ export function briefing({ mode, role, net, join, name, code, weather }, touch, 
           <div class="fields"><label>Indicatif<input type="text" id="playerName" maxlength="20" placeholder="Pilote" autocomplete="off"></label>${join ? '<label>Code du groupe<input type="text" maxlength="5" autocomplete="off" id="code" placeholder="ABCDE"></label>' : ''}</div>`
             : ''
         }
+        ${join ? `<label class="row">Équipage<select id="team"><option value="A">${lobby?.occupied.B ? 'Duel · A' : 'Coopération / A'}</option>${!lobby || lobby.occupied.B ? `<option value="B" ${team === 'B' ? 'selected' : ''}>Duel · B</option>` : ''}</select></label>` : ''}
+        ${missionPicker(setup)}
         <p>${
           join
-            ? 'Entrez le code affiché dans le menu de pause du chef de groupe. Choisissez un poste libre.'
+            ? lobby
+              ? `Bélier 04${vehicle === 'belierA' ? ' A' : ''} · ${free ? 'Terrain d’essai' : mission.title}`
+              : 'Entrez le code du groupe pour voir le véhicule et les places disponibles.'
             : free
               ? 'Explorez les 4 km² de l’académie. Au nord du garage, trois cibles réarmables vous attendent. Munitions illimitées.'
-              : 'Rétablissez le contact au Belvédère, validez les cibles de la Carrière et ramenez l’équipage du convoi Iris au poste de secours.'
+              : manual
+                ? tasks[custom.task] +
+                  ' ' +
+                  custom.sites.length * custom.count +
+                  ' disques · ' +
+                  custom.minutes +
+                  ' min.'
+                : mission.brief
         }</p>
         ${
           !join
-            ? `<div class="conditions">${net ? `<select aria-label="Mode" id="mode"><option value="mission">Mission</option><option value="training" ${free ? 'selected' : ''}>Académie</option></select>` : 'Conditions'}
+            ? `<div class="conditions">${net ? `<select aria-label="Mode" id="mode"><option value="mission">Coopération</option><option value="duel" ${duel ? 'selected' : ''}>Duel chronométré</option><option value="training" ${free ? 'selected' : ''}>Académie</option></select>` : 'Conditions'}
         <select id="weather" aria-label="Conditions">${Object.entries({
           clear: 'Temps clair',
           rain: 'Pluie',
@@ -159,19 +208,21 @@ export function briefing({ mode, role, net, join, name, code, weather }, touch, 
           .join('')}</select></div>`
             : ''
         }
-        <h3>Choisissez votre poste</h3>${selectSeats(role)}
-        <p class="roleDesc">${roles[role][1]}</p>${touch ? '' : keyRow(free && ['loader', 'gunner'].includes(role) ? [['O', 'Départ'], ...keys[role]] : keys[role])}
+        ${net && duel && !join ? '<p>Vous pilotez le char A. Un adversaire rejoint le char B avec votre code. Le premier équipage qui termine sa mission sur le parcours parallèle l’emporte.</p>' : ''}
+        ${join ? '' : fleet(setup.vehicle) + paintPicker(livery)}
+        <h3>Choisissez votre poste</h3>${selectSeats(role, crew, vehicle)}
+        <p class="roleDesc">${!role ? 'Équipage complet. Vérifiez les places ou changez d’équipe.' : vehicle === 'belierA' && role === 'gunner' ? 'Visez les disques à la lunette. A et D sélectionnent AP ou HE pour le prochain cycle automatique.' : roles[role][1]}</p>${touch || !role ? '' : keyRow(free && ['loader', 'gunner'].includes(role) ? [['O', 'Départ'], ...keys[role]] : keys[role])}
         <small>Les postes libres sont tenus par l’IA.</small>
       </div>
       <canvas class="map" width="510" height="640"></canvas>
     </div>
-    ${saved && !net && !free ? btn('restore', 'Reprendre · ' + duration(saved.s.time) + ' · ' + roles[saved.role][0], 'solo', 'saved') : ''}
-    <div class="actions">${btn('back', 'Retour', 'back', 'flat')}${btn('deploy', net ? (join ? 'Rejoindre' : 'Créer et embarquer') : 'Embarquer', 'next', 'primary')}</div>`,
+    ${saved && !net && !free ? btn('restore', 'Reprendre ' + operationFor(saved.s.operation).title + ' · ' + duration(saved.s.time) + ' · ' + roles[saved.role][0], 'solo', 'saved') : ''}
+    <div class="actions">${btn('back', 'Retour', 'back', 'flat')}${btn('deploy', net ? (join ? (role ? 'Rejoindre' : 'Actualiser') : 'Créer et embarquer') : 'Embarquer', 'next', 'primary')}</div>`,
     true,
   )
   if (net) $('#playerName').value = name
   if (join) $('#code').value = code
-  drawMap($('.map'), mode)
+  drawMap($('.map'), mode, null, getRoute(operation, custom))
 }
 
 export function duration(seconds) {
@@ -184,46 +235,78 @@ export function pause(session, map = false) {
   const screenRole = outside ? 'outside' : role
   const training = s.mode === 'training'
   const title = map ? 'Carte de bord' : code ? 'Équipage' : 'Pause'
-  const tag = training ? 'Académie' : 'Opération Iris'
+  const tag = training ? 'Académie' : operationFor(s.operation).title
   dialog(
-    tag + ' · ' + duration(s.time),
+    tag + ' · ' + duration(s.time) + (training ? '' : ' / ' + duration(s.deadline)),
     title,
     `
     ${code ? `<div class="groupCode">Code du groupe <b>${code}</b> ${btn('copy', 'Copier')}<small>Partie en cours</small></div>` : ''}
     <div class="split ${map ? 'chart' : ''}">
       <div class="brief">
-        <h3>${s.goal?.label || tag}</h3>
-        <p>${s.objective}. ${outside ? 'Approchez du véhicule pour embarquer.' : hint(s, role)}</p>
+        <h3>${safe(s.goal?.label || tag)}</h3>
+        <p>${safe(s.objective)}. ${outside ? 'Approchez du véhicule pour embarquer.' : hint(s, role)}</p>
+        ${s.duel ? `<h3>Duel · Char ${s.duel.team}</h3><p>Adversaire · ${s.duel.rival.players} à bord · ${s.duel.rival.hits} cibles · ${Math.round(s.duel.rival.distance)} m</p>` : ''}
+        ${service(s)}
+        ${!map && training && !code ? paintPicker(s.livery) : ''}
+        ${
+          outside && !map && training && !code
+            ? `<h3>Atelier mécanique</h3>${
+                s.drill
+                  ? btn('cancelDrill', 'Interrompre le contrôle', '', 'flat')
+                  : s.incident
+                    ? 'Panne en cours.'
+                    : `<small>Simulez une panne, rejoignez le composant à pied et utilisez R pour le remettre en état.</small><div class="drills">${Object.entries(
+                        stations,
+                      )
+                        .map(([v, n]) => btn('exercise:' + v, n.label, '', 'flat'))
+                        .join('')}</div>`
+              }`
+            : ''
+        }
         ${
           map
             ? `<h3>Journal radio</h3><div class="log">${s.radio
                 .slice(-4)
-                .map((m) => `<p><b>${roles[m.role]?.[0] || 'Iris'}</b> ${safe(m.text)}</p>`)
+                .map((m) => `<p><b>${roles[m.role]?.[0] || 'Radio'}</b> ${safe(m.text)}</p>`)
                 .join('')}</div>`
-            : `${selectSeats(role, crew)}${keyRow(keys[screenRole])}
-          ${keyRow([['M', 'Carte'], ['H', 'Aide'], ['E', outside ? 'Entrer' : 'Sortir à l’arrêt'], ['R', 'Réparer'], ['1–4', 'Postes'], ['C', 'Recentrer'], ...(training ? [['T', 'Réarmer']] : [])])}
+            : `${selectSeats(role, crew, s.vehicle)}${keyRow(keys[screenRole])}
+          ${keyRow([['M', 'Carte'], ['H', 'Aide'], ['E', outside ? 'Entrer' : 'Sortir à l’arrêt'], ['R', 'Réparer'], [s.vehicle === 'belierA' ? '1, 2, 4' : '1–4', 'Postes'], ['C', 'Recentrer'], ...(training ? [['T', 'Réarmer']] : [])])}
           <small>Faites glisser la vue pour regarder ou viser. Touchez les instruments pour les actionner.</small>`
         }
       </div>
       <canvas class="map" width="510" height="640"></canvas>
     </div>
     ${code ? `<form id="radio"><input aria-label="Interphone" placeholder="Message à l’équipage" maxlength="100" required autocomplete="off"><button>Envoyer</button></form>` : ''}
-    <div class="actions wrap">${btn('leave', 'Quitter', '', 'flat')}${!code && !training ? btn('save', 'Sauvegarder', '', 'flat') : ''}${btn('settings', 'Options', 'settings', 'flat')}${btn(map ? 'pause' : 'map', map ? 'Équipage' : 'Carte', map ? 'crew' : 'map', 'flat')}${btn('resume', 'Reprendre', 'solo', 'primary')}</div>`,
+    <div class="actions wrap">${btn('leave', 'Quitter', '', 'flat')}${!code && !training ? btn('save', 'Sauvegarder', '', 'flat') : ''}${!code ? btn('photo', 'Photo', 'photo', 'flat') + (session.recorder.length > 2 ? btn('replay', 'Replay', 'replay', 'flat') : '') : ''}${btn('settings', 'Options', 'settings', 'flat')}${btn(map ? 'pause' : 'map', map ? 'Équipage' : 'Carte', map ? 'crew' : 'map', 'flat')}${btn('resume', 'Reprendre', 'solo', 'primary')}</div>`,
     true,
   )
   drawMap($('.map'), s.mode, s)
 }
-export function report({ s, code }) {
+export function report({ s, code, recorder }, log, awards = []) {
+  const next = nextMission(log)
+  const nextButton = !code && s.phase === 'won' && next && s.operation !== 'custom'
   dialog(
-    'Opération Iris · Débriefing',
-    s.phase === 'won' ? 'Mission accomplie' : 'Mission échouée',
+    operationFor(s.operation).title + ' · Débriefing',
+    s.duel
+      ? s.duel.winner === 'draw'
+        ? 'Match nul'
+        : s.phase === 'won'
+          ? 'Duel remporté'
+          : 'Duel perdu'
+      : s.phase === 'won'
+        ? 'Mission accomplie'
+        : 'Mission échouée',
     `
-    <p>${s.outcome}</p>
+    <p>${safe(s.outcome)}</p>
+    ${s.duel ? `<div class="row">Char adverse <b>${s.duel.rival.hits} cibles · ${Math.round(s.duel.rival.distance)} m</b></div>` : ''}
     <div class="row">Durée <b>${duration(s.time)}</b></div>
     <div class="row">Distance parcourue <b>${Math.round(s.distance)} m</b></div>
     <div class="row">Cibles atteintes <b>${s.hits} / ${s.targets.length}</b></div>
     <div class="row">Tirs effectués <b>${s.shots}</b></div>
-    <div class="actions">${btn('leave', 'Menu', 'back', 'flat')}${btn(code ? 'crew' : 'solo', 'Rejouer', 'solo', 'primary')}</div>`,
+    <div class="row">Réparations <b>${s.repairs || 0}</b></div>
+    ${awards.map((id) => `<p class="earned">${icon('medal')} ${badges[id][0]}</p>`).join('')}
+    ${!next && s.phase === 'won' && s.operation !== 'custom' ? '<h3>Campagne terminée</h3>' : ''}
+    <div class="actions wrap">${btn('leave', 'Menu', 'back', 'flat')}${recorder.length > 2 ? btn('replay', 'Replay', 'replay', 'flat') : ''}${btn('again', 'Rejouer', 'solo', nextButton ? 'flat' : 'primary')}${nextButton ? btn('chapter:' + next.id, next.title, 'next', 'primary') : ''}</div>`,
     false,
     false,
   )
@@ -231,11 +314,19 @@ export function report({ s, code }) {
 export function guide(session) {
   const { role, outside, s, code } = session
   const screenRole = outside ? 'outside' : role
-  const instruction = outside ? 'Approchez du blindé et embarquez.' : hint(s, role)
+  const instruction = outside ? inspection(s, session.walker) : hint(s, role)
+  if (s.duel && (s.duel.status !== 'racing' || s.duel.eliminated))
+    return (
+      `<div><b>Groupe ${code} · Char ${s.duel.team}</b> ${instruction}</div>` +
+      keyRow([['Échap', 'Équipage']])
+    )
   const controls = [...keys[screenRole]]
   if (!outside && role !== 'commander' && role !== 'driver' && s.hold) controls.unshift(['O', 'Départ'])
+  if (!outside && role === 'gunner' && s.vehicle === 'belierA')
+    controls.unshift(['A / D', 'AP / HE · ' + s.nextRound])
+  if (s.drill) controls.pop()
   if (s.incident) controls.unshift(['R', 'Réparer'])
-  if (s.mode === 'training' && s.targets.every((t) => t.down)) controls.unshift(['T', 'Réarmer'])
+  if (!outside && s.mode === 'training' && s.targets.every((t) => t.down)) controls.unshift(['T', 'Réarmer'])
   return `<div>${code ? `<b>Groupe ${code}</b> · ` : ''}${instruction}</div>${keyRow([...controls, ['M', 'Carte'], ['Échap', 'Menu'], ['H', 'Masquer']])}`
 }
 export function touchControls({ role, outside, s }) {
@@ -263,9 +354,10 @@ export function touchControls({ role, outside, s }) {
     outside: [],
   }[screenRole]
   if (!outside && role !== 'commander' && role !== 'driver' && s.hold) buttons.push(['O', 'Départ'])
-  if (s.incident) buttons.push(['R', 'Réparer'])
-  if (s.mode === 'training' && s.targets.every((t) => t.down)) buttons.push(['T', 'Réarmer'])
+  if (!outside && role === 'gunner' && s.vehicle === 'belierA') buttons.push(['A', 'AP'], ['D', 'HE'])
+  if (s.incident || outside) buttons.push(['R', 'Réparer'])
+  if (!outside && s.mode === 'training' && s.targets.every((t) => t.down)) buttons.push(['T', 'Réarmer'])
   return `<div class="touch-top">${tool('map', 'Carte', 'map')}${tool('pause', 'Pause', 'pause')}</div>
     ${outside || role === 'driver' ? '<div id="stick"><i></i></div>' : ''}
-    <div class="touch-bottom">${[...buttons, ['E', outside ? 'Entrer' : 'Sortir']].map(([key, title]) => btn('tap:' + key, title)).join('')}</div>`
+    <div class="touch-bottom">${(s.drill ? buttons : [...buttons, ['E', outside ? 'Entrer' : 'Sortir']]).map(([key, title]) => btn('tap:' + key, title)).join('')}</div>`
 }

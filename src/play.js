@@ -1,7 +1,14 @@
+import { crewUrl } from './lobby.js'
+import { nearby, inspection } from './workshop.js'
+import { weathering } from './weathering.js'
+import { Recorder } from './recorder.js'
+import { pipeline } from './render.js'
+import { Resolution } from './resolution.js'
+import { decodeSnapshot } from './net.js'
 import * as T from 'three'
 import { createTank } from './tank.js'
 import { createWorld } from './world.js'
-import { createSim, step, ROLES, TURN_RATE, LIFT_RATE } from './sim.js'
+import { createSim, step, ROLES, rolesFor, TURN_RATE, LIFT_RATE } from './sim.js'
 import { blocked, height } from './terrain.js'
 import { $, roles, guide, touchControls, safe } from './ui.js'
 
@@ -84,13 +91,19 @@ export function createScene(canvas, prefs) {
   if (!gl) throw Error('WebGL 2 indisponible')
   const debug = gl.getExtension('WEBGL_debug_renderer_info')
   const soft = debug && /swiftshader|llvmpipe|software/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL))
+  const quality = prefs.quality === 3 ? (soft ? 1 : 2) : prefs.quality
+  const cinematic = quality === 2
+  const low = quality === 0 || (soft && !cinematic)
   const renderer = new T.WebGLRenderer({ canvas, context: gl })
-  renderer.shadowMap.enabled = !soft && prefs.quality > 0
+  renderer.shadowMap.enabled = !low
   renderer.shadowMap.type = T.PCFShadowMap
   const camera = new T.PerspectiveCamera(73, 1, 0.022, 2400)
   const scene = new T.Scene()
-  const world = createWorld(scene, { low: soft || prefs.quality === 0 })
-  const tank = createTank(scene)
+  const world = createWorld(scene, { low })
+  const tank = createTank(scene, { low })
+  const patina = weathering(tank)
+  const post = pipeline(renderer, scene, camera, { low, cinematic })
+  const adaptive = new Resolution()
   const fx = effects(scene)
   const displays = {}
   tank.root.traverse((object) => {
@@ -108,30 +121,26 @@ export function createScene(canvas, prefs) {
     return 'V'
   }
   let fence
-  if (soft) {
-    const simple = new Map()
-    scene.traverse((obj) => {
-      const m = obj.material
-      if (!m) return
-      if (m.map) m.map.anisotropy = 1
-      if (!m.isMeshPhongMaterial) return
-      if (!simple.has(m))
-        simple.set(
-          m,
-          new T.MeshLambertMaterial({
-            color: m.color,
-            map: m.map,
-            emissive: m.emissive,
-            side: m.side,
-          }),
-        )
-      obj.material = simple.get(m)
-    })
+  let lost = false
+  const interrupt = () => {
+    lost = true
+    fence = null
   }
+  const restore = () => {
+    post.restore()
+    lost = false
+    resize()
+  }
+  canvas.addEventListener('webglcontextlost', interrupt)
+  canvas.addEventListener('webglcontextrestored', restore)
   function resize() {
     const scale = soft
-      ? Math.min(1, [480, 720, 1160][prefs.quality] / Math.max(innerWidth, innerHeight))
-      : Math.min(devicePixelRatio, [0.72, 1.15, 1.8][prefs.quality])
+      ? Math.min(1, [520, 720, 1600][quality] / Math.max(innerWidth, innerHeight))
+      : Math.min(
+          devicePixelRatio,
+          [0.78, 1.3, 1.85][quality],
+          Math.sqrt([1150000, 2600000, 4200000][quality] / (innerWidth * innerHeight)),
+        ) * (prefs.adaptive ? adaptive.scale : 1)
     renderer.setSize(innerWidth * scale, innerHeight * scale, false)
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
@@ -141,13 +150,36 @@ export function createScene(canvas, prefs) {
     resize,
     canvas,
     panelAction,
+    quality: prefs.quality,
+    dispose() {
+      window.removeEventListener('resize', resize)
+      canvas.removeEventListener('webglcontextlost', interrupt)
+      canvas.removeEventListener('webglcontextrestored', restore)
+      if (fence) gl.deleteSync(fence)
+      post.dispose()
+      patina.dispose()
+      scene.traverse((obj) => {
+        obj.geometry?.dispose()
+        obj.shadow?.dispose()
+        if (obj.material)
+          for (const m of [obj.material].flat()) {
+            for (const value of Object.values(m)) if (value?.isTexture) value.dispose()
+            m.dispose()
+          }
+        if (obj.isInstancedMesh) obj.dispose()
+      })
+      renderer.dispose()
+    },
     render(s, role, view, dt, walker) {
+      if (lost) return false
+      if (!soft && prefs.adaptive && !view.orbit && adaptive.observe(dt)) resize()
       // Do not queue more geometry while a software renderer is still busy.
       if (fence) {
         if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) return
         gl.deleteSync(fence)
+        fence = null
       }
-      camera.fov = view.optic ? 21 : role === 'outside' ? 65 : 73
+      camera.fov = view.fov || (view.optic ? 21 : role === 'outside' ? 59 : 73)
       if (camera.aspect < 1) camera.fov = Math.min(106, camera.fov / Math.sqrt(camera.aspect))
       camera.updateProjectionMatrix()
       if (walker) {
@@ -158,14 +190,36 @@ export function createScene(canvas, prefs) {
         )
         camera.rotation.set(view.pitch, -view.yaw, 0, 'YXZ')
       }
+      if (view.orbit && role === 'outside') {
+        const { rotation, tilt, zoom } = view.orbit
+        const heading = rotation - s.yaw
+        const dist = zoom * Math.cos(tilt)
+        const x = s.x + dist * Math.sin(heading),
+          z = s.z - dist * Math.cos(heading)
+        const y = Math.max(height(x, z) + 0.37, s.y + 1.6 + zoom * Math.sin(tilt))
+        camera.position.set(x, y, z)
+        const lead = 0.72 * Math.abs(Math.sin(rotation + s.turret))
+        camera.lookAt(
+          s.x + lead * Math.sin(s.yaw + s.turret),
+          s.y + 1.53,
+          s.z - lead * Math.cos(s.yaw + s.turret),
+        )
+      }
+      patina.update(s)
       tank.update(s, role, view, dt, camera)
       world.update(s, camera, dt)
       fx(s)
-      renderer.render(scene, camera)
+      post.render(s)
+      if (canvas.dataset.pipeline !== post.name) {
+        canvas.dataset.pipeline = post.name
+        canvas.dataset.shadows = String(renderer.shadowMap.enabled)
+        canvas.dataset.reflections = String(!!scene.environment)
+      }
       if (soft) {
         fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
         gl.flush()
       }
+      return true
     },
   }
 }
@@ -196,6 +250,7 @@ export class Play {
     Object.assign(this, { scene, prefs, audio, ...callbacks })
     this.keys = new Set()
     this.crew = {}
+    this.recorder = new Recorder()
     this.events = new AbortController()
     this.resetKeys()
     this.paused = true
@@ -205,25 +260,41 @@ export class Play {
   }
 
   async start(setup, walk, saved) {
-    this.s = saved?.s ?? createSim(setup.mode, setup.weather)
+    this.runId = saved?.runId || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)
+    this.duty = saved?.duty || {}
+    this.s = saved?.s ?? createSim(setup.mode, setup.weather, setup)
     this.seat(saved?.role ?? setup.role)
     if (setup.net) await this.connect(setup)
+    this.recorder.add(this.s)
     if (walk) {
       this.walker = { x: 6.1, z: 812.7, stride: 0 }
-      this.view.yaw = Math.atan2(-6.1, -7.3)
+      this.view.yaw = Math.atan2(-6.1, -6.62)
       this.view.pitch = -0.024
     }
     this.bindGestures()
     this.introUntil = this.s.time + 9
   }
 
-  connect({ code, role, mode, join, name, weather }) {
+  connect({ code, role, mode, join, name, weather, operation, livery, vehicle, custom, duel, team }) {
     return new Promise((resolve, reject) => {
-      const url = new URL('/crew', location.href)
-      url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-      const socket = (this.socket = new WebSocket(url))
+      const socket = (this.socket = new WebSocket(crewUrl()))
       const timeout = setTimeout(() => reject(Error('Le serveur ne répond pas.')), 10000)
-      socket.onopen = () => this.send({ type: 'join', code: join ? code : '', role, mode, name, weather })
+      socket.onopen = () =>
+        this.send({
+          type: 'join',
+          delta: true,
+          duel: join ? undefined : duel,
+          team: join ? team : 'A',
+          code: join ? code : '',
+          role,
+          mode,
+          name,
+          weather,
+          operation,
+          livery,
+          vehicle,
+          custom: operation === 'custom' ? custom : undefined,
+        })
       socket.onmessage = (event) => {
         const msg = JSON.parse(event.data)
         if (msg.type === 'error') {
@@ -234,10 +305,12 @@ export class Play {
           this.code = msg.code
           this.seat(msg.role)
         }
-        if (msg.type === 'state') {
+        if (msg.type === 'state' || msg.type === 'patch') {
           this.previous = this.connected ? this.s : null
           this.receivedAt = performance.now()
-          this.s = msg.state
+          this.s = decodeSnapshot(this.s, msg)
+          if (Object.keys(msg.occupants).length > 1) this.cooperated = true
+          if (this.connected) this.recorder.add(this.s)
           this.crew = msg.occupants
           if (!this.connected) {
             clearTimeout(timeout)
@@ -270,6 +343,8 @@ export class Play {
     this.introUntil = this.s.time + 7
   }
   changeRole(role) {
+    if (!rolesFor(this.s.vehicle).includes(role))
+      return this.notify('Le Bélier 04 A possède un chargeur automatique.')
     if (this.crew[role] && role !== this.role) return this.notify('Poste déjà occupé.')
     if (this.socket) this.send({ type: 'role', role })
     else this.seat(role)
@@ -280,6 +355,10 @@ export class Play {
     if (this.outside) this.view.yaw = Math.atan2(this.s.x - this.walker.x, this.walker.z - this.s.z)
   }
   enter() {
+    if (this.s.drill) {
+      this.notify('Terminez le contrôle ou interrompez-le depuis le menu de pause.')
+      return false
+    }
     if (this.outside && Math.hypot(this.walker.x - this.s.x, this.walker.z - this.s.z) > 5.6) {
       this.notify('Rapprochez-vous du blindé pour embarquer.')
       return false
@@ -306,6 +385,7 @@ export class Play {
     this.notify('Pas de place pour descendre ici.')
   }
   resetKeys() {
+    this.pad = null
     this.actions = []
     this.keys.clear()
     this.aimX = this.aimY = 0
@@ -336,6 +416,7 @@ export class Play {
     this.pause()
     this.events.abort()
     this.socket?.close()
+    $('#optic').hidden = true
     for (const id of ['#captions', '#guidance', '#touch']) $(id).replaceChildren()
   }
   command(key) {
@@ -348,10 +429,21 @@ export class Play {
       this.configure('help', show ? 0 : 2)
       return
     }
-    if (this.outside) return
+    if (this.outside) {
+      if (key === 'R') {
+        const point = nearby(this.s, this.walker)
+        if (!point || (this.s.fault && this.s.fault !== point)) this.notify(inspection(this.s, this.walker))
+        else this.actions.push('repair')
+      }
+      return
+    }
     if (key === 'V' && (this.role === 'gunner' || this.role === 'commander')) {
       this.view.optic = !this.view.optic
       if (this.view.optic && this.role === 'gunner') this.center()
+      return
+    }
+    if (this.s.vehicle === 'belierA' && this.role === 'gunner' && ['A', 'D'].includes(key)) {
+      this.actions.push(key === 'A' ? 'ap' : 'he')
       return
     }
     const act = availableActions[this.role][key] || { R: 'repair', O: 'order', T: 'reset' }[key]
@@ -453,13 +545,21 @@ export class Play {
     const horizontal = down('ArrowRight') - down('ArrowLeft')
     const vertical = down('ArrowUp') - down('ArrowDown')
     const pilot = this.role === 'driver' && !this.outside
-    const axisX = down('KeyD') - down('KeyA', 'KeyQ')
+    const axisX =
+      this.s.vehicle === 'belierA' && this.role === 'gunner' && !this.outside
+        ? 0
+        : down('KeyD') - down('KeyA', 'KeyQ')
     const axisY = down('KeyW', 'KeyZ') - down('KeyS')
+    const gamepad = this.prefs.controller && this.pad
     const data = neutral()
+    if (gamepad && (this.role !== 'gunner' || this.outside)) {
+      this.view.yaw = angle(this.view.yaw + gamepad.turn * dt * 2 * this.prefs.sensitivity)
+      this.view.pitch = clamp(this.view.pitch + gamepad.lift * dt * 1.35 * this.prefs.sensitivity, 1.3)
+    }
     data.actions = this.actions.splice(0)
     if (this.outside || pilot) {
-      data.drive = clamp(axisY + this.drive + (pilot ? vertical : 0))
-      data.steer = clamp(axisX + this.steer + (pilot ? horizontal : 0))
+      data.drive = clamp(axisY + this.drive + (gamepad?.drive || 0) + (pilot ? vertical : 0))
+      data.steer = clamp(axisX + this.steer + (gamepad?.steer || 0) + (pilot ? horizontal : 0))
     }
     if (this.role === 'gunner' && !this.outside) {
       const scale = this.view.optic ? 0.45 : 1
@@ -467,15 +567,15 @@ export class Play {
       const takeY = clamp(this.aimY / (LIFT_RATE * dt))
       this.aimX -= takeX * dt * TURN_RATE
       this.aimY -= takeY * dt * LIFT_RATE
-      data.turn = clamp((horizontal + axisX) * scale + takeX)
-      data.lift = clamp((vertical + axisY) * scale + takeY)
+      data.turn = clamp((horizontal + axisX + (gamepad?.turn || 0)) * scale + takeX)
+      data.lift = clamp((vertical + axisY + (gamepad?.lift || 0)) * scale + takeY)
     } else if (!pilot) {
       this.view.yaw = angle(this.view.yaw + horizontal * dt * 1.65)
       this.view.pitch = clamp(this.view.pitch + vertical * dt, 1.3)
     }
     if (this.outside) {
-      this.walk(dt, data, down('ShiftLeft', 'ShiftRight'))
-      return neutral()
+      this.walk(dt, data, down('ShiftLeft', 'ShiftRight') || gamepad?.run)
+      return { ...neutral(), actions: data.actions }
     }
     return data
   }
@@ -514,11 +614,15 @@ export class Play {
         const input = this.readInput(worldStep)
         // Le véhicule reste immobilisé pendant une inspection à pied.
         const inputs = { [this.role]: input }
-        if (this.outside) inputs.driver = neutral()
+        if (this.outside && this.role !== 'driver') inputs.driver = neutral()
         step(s, inputs, worldStep)
+        this.recorder.add(s)
+        if (s.phase !== 'playing') break
         this.budget -= worldStep
       }
     }
+    if (!this.outside && (!s.duel || s.duel.status === 'racing'))
+      this.duty[this.role] = (this.duty[this.role] || 0) + dt
     if (s.phase !== 'playing') return this.finish()
     const role = this.outside ? 'outside' : this.role
     this.audio.update(s, role, dt, this.walker, this.view.yaw)
@@ -548,7 +652,12 @@ export class Play {
   }
 
   get showGuide() {
-    return this.prefs.help === 2 || (this.prefs.help === 1 && this.s.time < this.introUntil)
+    return (
+      (this.s.drill && this.prefs.help !== 0) ||
+      (this.s.duel && (this.s.duel.status !== 'racing' || this.s.duel.eliminated)) ||
+      this.prefs.help === 2 ||
+      (this.prefs.help === 1 && this.s.time < this.introUntil)
+    )
   }
   refreshUI() {
     const s = this.s
@@ -560,7 +669,7 @@ export class Play {
     const key = visible ? msg.id : 0
     if (this.radioKey !== key) {
       this.radioKey = key
-      $('#captions').innerHTML = visible ? `<b>${roles[msg.role]?.[0] || 'Iris'}</b>${safe(msg.text)}` : ''
+      $('#captions').innerHTML = visible ? `<b>${roles[msg.role]?.[0] || 'Radio'}</b>${safe(msg.text)}` : ''
     }
     const help = this.showGuide ? guide(this) : ''
     if (help !== this.lastGuide) {

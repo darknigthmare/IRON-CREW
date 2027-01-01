@@ -44,3 +44,24 @@ export function contactPatch(scene, w, d, opacity) {
   }
   return set
 }
+
+// On devices without a shadow map, project a soft proxy for the hull, turret
+// and barrel using the same azimuth as the sun and the actual gun heading.
+export function sunProjection(scene) {
+  const hull = contactPatch(scene, 6.12, 10.18, 0.34)
+  const turret = contactPatch(scene, 4.32, 5.83, 0.32)
+  const barrel = contactPatch(scene, 0.56, 6.85, 0.29)
+  return (s) => {
+    if (s.weather === 'rain' || s.weather === 'dusk' || (s.z > 805 && s.z < 834 && Math.abs(s.x) < 10)) {
+      hull.hide()
+      turret.hide()
+      barrel.hide()
+      return
+    }
+    const a = s.yaw + s.turret
+    hull(s.x + 1.35, s.z + 1.43, s.yaw)
+    turret(s.x + 2.72, s.z + 2.89, a)
+    const lift = s.elevation * 5.1
+    barrel(s.x + 2.74 + Math.sin(a) * 4.41 + lift, s.z + 2.91 - Math.cos(a) * 4.41 + lift, a)
+  }
+}

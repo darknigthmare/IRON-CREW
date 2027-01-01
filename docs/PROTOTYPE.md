@@ -1,5 +1,7 @@
 # Académie du Val d’Orne · prototype web 0.1.0
 
+> Ce document conserve les résultats de la version 0.1.0. Consultez aussi [le bilan de la version 0.2](VERSION_02.md).
+
 ## Périmètre du jalon
 
 Cette version met à l’essai les quatre métiers à bord d’un même véhicule et leur coopération. Elle reprend la priorité immédiate de [la feuille de route](ROADMAP.md). L’école fictive occupe un carré de deux kilomètres de côté. Le temps de mission est plafonné à douze minutes. L’exercice libre n'a pas de limite de temps.

@@ -1,9 +1,10 @@
 import * as T from 'three'
 import { colors, forge, group, makeHull, makeTurret, paintSurface, quarter } from './armor.js'
+import { sensor, automaticLoader } from './autoloader.js'
+import { crew, glove } from './crew-mesh.js'
 import { dashboard } from './dashboard.js'
 
-const { cloth, dark, light, black, rubber, steel, steelLight, cream, panel, paint, red, yellow } = colors
-const PI = Math.PI
+const { rim, dark, black, rubber, steel, steelLight, cream, panel, paint, red, yellow } = colors
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
 // Les vues et les corps utilisent la même origine, au niveau des yeux.
@@ -12,89 +13,35 @@ const seats = {
   driver: { x: 0, y: 1.443, z: -2.356, width: 0.954, dash: [0, 1.178, -3.041] },
   gunner: { x: 0.728, y: 2.206, z: -0.856, width: 0.591, dash: [0.726, 1.975, -1.462] },
   loader: { x: -0.746, y: 2.209, z: -0.761, width: 0.494, dash: [-0.808, 1.977, -1.45] },
-  commander: { x: 0.23, y: 2.975, z: 0.826, width: 0.462, dash: [0.23, 2.779, 0.341] },
-}
-
-function crew(f, role, parent) {
-  const { ball, box, round } = f
-  const { x, y, z } = seats[role]
-  const person = group(parent, x, y, z)
-  const head = group(person, 0, 0, 0.071)
-  const helmet = 0x484e38
-  ball(head, 0xac7559, 0, -0.024, -0.036, 0.107, 0.135, 0.111)
-  ball(head, helmet, 0, 0.032, -0.003, 0.13, 0.149, 0.151)
-  box(head, rubber, 0, 0.009, -0.143, 0.208, 0.068, 0.04)
-  box(head, dark, 0, 0.053, -0.147, 0.232, 0.026, 0.089, -0.086)
-  ball(head, cloth, 0, -0.101, -0.081, 0.099, 0.066, 0.076)
-  round(person, dark, 0, -0.172, 0.066, 0.094, 0.109, 0.096)
-  ball(person, cloth, 0, -0.441, 0.118, 0.213, 0.291, 0.136)
-  box(person, dark, 0, -0.386, 0.084, 0.354, 0.311, 0.218)
-  box(parent, rubber, x, y - 0.365, z + 0.279, 0.406, 0.584, 0.093)
-  box(parent, rubber, x, y - 0.717, z + 0.095, 0.418, 0.097, 0.432)
-  for (const side of [-1, 1]) {
-    ball(head, 0x344344, side * 0.054, 0.009, -0.161, 0.044, 0.026, 0.013)
-    round(head, rubber, side * 0.122, -0.013, 0.018, 0.075, 0.066, 0.075, 0, 0, quarter)
-    round(head, dark, side * 0.148, -0.013, 0.018, 0.061, 0.043, 0.061, 0, 0, quarter)
-    box(head, steel, side * 0.132, 0.068, 0.018, 0.017, 0.121, 0.035)
-    box(person, helmet, side * 0.114, -0.383, -0.037, 0.058, 0.328, 0.041)
-    box(person, steel, side * 0.114, -0.372, -0.061, 0.059, 0.037, 0.013)
-    ball(person, cloth, side * 0.226, -0.373, 0.057, 0.092, 0.169, 0.101)
-    box(person, light, side * 0.313, -0.337, 0.049, 0.006, 0.072, 0.084)
-    ball(person, cloth, side * 0.128, -0.631, -0.115, 0.101, 0.112, 0.246)
-    round(person, cloth, side * 0.146, -0.789, -0.318, 0.092, 0.376, 0.09, 0.178)
-    ball(person, rubber, side * 0.146, -0.991, -0.391, 0.095, 0.076, 0.152)
-  }
-  round(head, black, 0.123, -0.052, -0.074, 0.008, 0.22, 0.008, 1.14)
-  ball(head, black, 0.104, -0.097, -0.17, 0.023, 0.017, 0.026)
-  return { person, head }
-}
-
-function glove(f, parent, side, x, y, z, lever = true) {
-  const { box, ball, round, nut } = f
-  const control = group(parent, x, y, z)
-  if (lever) {
-    round(control, steel, 0, -0.164, 0, 0.018, 0.311, 0.018)
-    round(control, rubber, 0, 0, 0, 0.034, 0.181, 0.035)
-    nut(control, steel, 0, 0.095, 0, 0.033, 0.014, 0.033)
-    round(control, side > 0 ? red : black, 0, 0.108, 0, 0.022, 0.016, 0.022)
-    round(control, rubber, 0, -0.214, 0, 0.062, 0.092, 0.062)
-    for (let i = 0; i < 4; i++) {
-      round(control, dark, 0, -0.187 - i * 0.017, 0, 0.071, 0.011, 0.071)
-    }
-  }
-  const grip = group(control)
-  const leather = 0x514839
-  ball(grip, leather, 0.039 * side, -0.011, 0.036, 0.052, 0.071, 0.084)
-  ball(grip, 0x6a6048, -0.029 * side, 0.013, 0.041, 0.023, 0.049, 0.036, 0.29, 0, -0.29 * side)
-  for (let i = 0; i < 4; i++) {
-    ball(
-      grip,
-      leather,
-      0.026 * side,
-      0.037 - i * 0.027,
-      -0.04,
-      0.055 - 0.004 * i,
-      0.017,
-      0.025,
-      0,
-      -0.326 * side,
-    )
-    ball(grip, 0x282821, 0.075 * side, 0.035 - i * 0.027, -0.002, 0.018, 0.014, 0.027)
-  }
-  box(grip, 0x625943, 0.078 * side, -0.024, 0.053, 0.022, 0.074, 0.065, -0.265, 0, -0.076 * side)
-  round(grip, black, side * 0.044, -0.052, 0.116, 0.068, 0.056, 0.064, 1.909)
-  round(grip, cloth, side * 0.053, -0.096, 0.219, 0.082, 0.226, 0.079, 1.945)
-  round(grip, dark, side * 0.05, -0.062, 0.158, 0.086, 0.025, 0.078, 1.945)
-  return { control, grip }
+  commander: { x: 0.23, y: 2.975, z: 0.826, width: 0.403, dash: [0.23, 2.797, 0.391] },
 }
 
 function shell(f, parent, x, y, z, ap) {
-  const { round, cone } = f
+  const { round, turn } = f
   const body = group(parent, x, y, z)
-  round(body, 0x988151, 0, -0.045, 0, 0.059, 0.278, 0.059)
+  turn(body, 0x988151, 0, 0, 0, [
+    [0, -0.183],
+    [0.059, -0.181],
+    [0.059, -0.157],
+    [0.058, 0.061],
+    [0.055, 0.073],
+    [0.055, 0.084],
+    [0.048, 0.088],
+    [0, 0.089],
+  ])
+  for (const y of [-0.154, 0.066, 0.081]) round(body, 0xb9a069, 0, y, 0, 0.059, 0.006, 0.059)
+  round(body, steel, 0, -0.191, 0, 0.015, 0.006, 0.015)
   round(body, 0xb9a069, 0, -0.18, 0, 0.062, 0.022, 0.062)
   round(body, dark, 0, 0.117, 0, 0.056, 0.069, 0.056)
-  cone(body, ap ? 0x494848 : 0xb35e45, 0, 0.201, 0, 0.055, 0.132, 0.055)
+  turn(body, ap ? 0x494848 : 0xb35e45, 0, 0, 0, [
+    [0.055, 0.132],
+    [0.054, 0.17],
+    [0.049, 0.198],
+    [0.041, 0.221],
+    [0.028, 0.244],
+    [0.011, 0.263],
+    [0, 0.267],
+  ])
   round(body, ap ? yellow : cream, 0, 0.12, 0, 0.059, 0.026, 0.059)
   return body
 }
@@ -122,7 +69,8 @@ function loaderMechanism(f, turret) {
   const carriage = group(turret)
   const ap = shell(f, carriage, 0, 0, 0, true)
   const he = shell(f, carriage, 0, 0, 0, false)
-  const { control, grip } = glove(f, carriage, 1, 0.014, -0.06, 0.026, false)
+  const { control, grip } = glove(f, carriage, 1, 0.001, -0.059, 0.002)
+  const automatic = automaticLoader(f, turret, carriage, caution)
   let raised = 0
   return (s, dt, vacant) => {
     reserve.forEach((v, i) => {
@@ -143,8 +91,9 @@ function loaderMechanism(f, turret) {
       -1.168 + 0.021 * a + 1.425 * b - 0.231 * c,
     )
     carriage.rotation.x = -0.35 * a - 1.221 * b
-    control.rotation.x = -carriage.rotation.x
-    grip.visible = !vacant
+    control.rotation.x = b * 0.27
+    automatic(s)
+    grip.visible = !vacant && s.vehicle !== 'belierA'
   }
 }
 
@@ -180,7 +129,7 @@ function windshield(f, parent, x, y, z, width) {
 }
 
 function trim(f, parent, role, x, roof, z) {
-  const { box, round, nut } = f
+  const { bevel: box, round, nut, cable } = f
   const driver = role === 'driver'
   const width = driver ? 0.69 : 0.334
   windshield(f, parent, x, roof - 0.233, z - 0.039, width * 2)
@@ -204,6 +153,28 @@ function trim(f, parent, role, x, roof, z) {
     for (let i = 0; i < 4; i++) {
       box(parent, dark, end - k * 0.011, roof - 0.004, z + 0.12 + i * 0.12, 0.077, 0.081, 0.023)
       box(parent, steel, end - k * 0.011, roof - 0.046, z + 0.12 + i * 0.12, 0.051, 0.009, 0.019)
+    }
+    // Deux faisceaux de part et d'autre du volet supérieur.
+    const inset = x + k * (driver ? 0.481 : 0.296)
+    for (let i = 0; i < 2; i++) {
+      const px = inset - k * i * 0.017
+      cable(
+        parent,
+        i ? steel : rubber,
+        [
+          [px, roof + 0.043, z + 0.592],
+          [px, roof - 0.021, z + 0.431],
+          [px, roof - 0.024, z + 0.182],
+          [px, roof - 0.037, z + 0.093],
+          [px, roof - 0.095, z + 0.072],
+          [end + k * 0.058, roof - 0.123, z + 0.058],
+        ],
+        0.008,
+      )
+    }
+    for (const nz of [0.158, 0.348]) {
+      box(parent, panel, inset - k * 0.008, roof - 0.004, z + nz, 0.069, 0.089, 0.028)
+      nut(parent, steel, inset - k * 0.026, roof - 0.053, z + nz, 0.009, 0.014, 0.009)
     }
     if (driver) {
       const dx = x + k * 0.369
@@ -252,26 +223,39 @@ function trim(f, parent, role, x, roof, z) {
 }
 
 function cabin(f, parent, role) {
-  const { box, nut, round, sign } = f
+  const { bevel: box, nut, round, sign } = f
   const { x, y, z, width, dash } = seats[role]
-  const { head, person } = crew(f, role, parent)
+  const { head, person } = crew(f, parent, seats[role])
   const instruments = dashboard(f, parent, role, ...dash, width)
   const hands = []
+  const plaques = []
   const short = role === 'commander'
   if (!short) {
     const center = { driver: 'PILOTAGE', gunner: 'POINTAGE', loader: 'MAGASIN' }[role]
-    const notice = paintSurface(768, 72, (c) => {
-      c.fillStyle = '#161d1c'
-      c.fillRect(0, 0, 768, 72)
-      c.fillStyle = '#d5d3c7'
-      c.textAlign = 'center'
-      c.font = 'bold 42px monospace'
-      c.fillText('BL-04   /   ' + center, 384, 51)
-    })
+    const notices = ['BL-04', 'BL-04 A'].map((id) =>
+      paintSurface(768, 72, (c) => {
+        c.fillStyle = '#161d1c'
+        c.fillRect(0, 0, 768, 72)
+        c.fillStyle = '#d5d3c7'
+        c.textAlign = 'center'
+        c.font = 'bold 42px monospace'
+        c.fillText(id + '   /   ' + center, 384, 51)
+      }),
+    )
     const roof = role === 'driver' ? 1.71 : 2.447
     box(parent, black, x, roof, dash[2], width, 0.071, 0.121)
     trim(f, parent, role, x, roof, dash[2])
-    sign(parent, notice, x, roof - 0.008, dash[2] + 0.115, 0.452, 0.045)
+    // Plafonnier encastré et carter au-dessus du viseur.
+    box(parent, panel, x, roof + 0.013, dash[2] + 0.281, 0.45, 0.046, 0.179)
+    box(parent, black, x, roof - 0.011, dash[2] + 0.275, 0.301, 0.02, 0.121)
+    for (let i = -3; i <= 3; i++)
+      box(parent, i === 0 ? yellow : steel, x + i * 0.038, roof - 0.022, dash[2] + 0.275, 0.027, 0.009, 0.107)
+    for (const k of [-1, 1]) {
+      nut(parent, steel, x + k * 0.204, roof - 0.012, dash[2] + 0.271, 0.011, 0.029, 0.011)
+      box(parent, panel, x + k * (width / 2 + 0.033), dash[1] - 0.12, dash[2], 0.067, 0.32, 0.115)
+    }
+    for (const notice of notices)
+      plaques.push(sign(parent, notice, x, roof - 0.008, dash[2] + 0.115, 0.452, 0.045))
     for (const side of [-1, 1]) {
       const wall = x + side * (role === 'driver' ? 0.69 : 0.334)
       box(parent, rubber, wall, y, dash[2], 0.064, 0.502, 0.156)
@@ -282,14 +266,15 @@ function cabin(f, parent, role) {
     }
   }
   for (const side of [-1, 1]) {
-    const dx = short ? 0.258 : role === 'driver' ? 0.363 : 0.246
+    const dx = short ? 0.258 : role === 'driver' ? 0.385 : 0.284
     const arm = glove(
       f,
       parent,
       side,
       x + dx * side,
-      y - (short ? 0.239 : 0.264),
+      y - (short ? 0.238 : 0.225),
       z - (short ? 0.271 : 0.384),
+      seats[role],
     )
     hands.push(arm)
     if (!short) {
@@ -303,16 +288,24 @@ function cabin(f, parent, role) {
     }
   }
   return (s, dt, active, steer, compact, vacant) => {
+    if (plaques.length) {
+      plaques[1].visible = s.vehicle === 'belierA'
+      plaques[0].visible = !plaques[1].visible
+    }
     person.visible = !vacant
     head.visible = !active
     head.rotation.y = Math.sin(s.time * 0.8 + x * 7) * 0.112
     const lift = short ? 0.715 * clamp((s.hatch - 0.34) / 0.66, 0, 1) : 0
     person.position.y = y + lift
-    hands.forEach(({ control, grip }, i) => {
+    hands.forEach(({ control, grip, pose }, i) => {
       const angle = role === 'driver' ? 0.118 * clamp(s.speed / 7, -1, 1) + steer * (1 - 2 * i) : 0
       control.rotation.x = -angle
+      grip.position.y = lift * 0.72
+      grip.rotation.x = -s.recoil * 0.19
+      grip.position.z = s.recoil * 0.033
       control.position.z = z - (short ? 0.271 : 0.384) - angle * 0.234
       grip.visible = !vacant && !(role === 'loader' && i === 1 && (s.carried || s.loading))
+      pose(grip, lift)
     })
     instruments(s, dt, active, compact)
     return lift
@@ -321,18 +314,39 @@ function cabin(f, parent, role) {
 
 // Même châssis, mêmes axes et même trappe pour les transitions intérieur/extérieur.
 // Seul le visage du joueur est caché depuis ses propres yeux.
-export function createTank(scene) {
+export function createTank(scene, options = {}) {
   const root = group(scene)
   root.name = 'VBC Bélier 04'
   const turret = group(root)
-  const f = forge()
+  const f = forge(options)
   const tracks = makeHull(root, f)
-  const { gun, pitch, hatch } = makeTurret(turret, f)
-  const load = loaderMechanism(f, turret)
-  const cabins = Object.fromEntries(
-    Object.keys(seats).map((role) => [role, cabin(f, role === 'driver' ? root : turret, role)]),
-  )
+  const { gun, pitch, hatch, markings } = makeTurret(turret, f)
+  const optics = sensor(f, turret)
+  const mechanism = group(turret)
+  // Caillebotis de la couronne et arrêts de course sous la culasse.
+  f.round(mechanism, panel, 0, 1.786, 0, 1.237, 0.025, 1.237)
+  f.rim(mechanism, rubber, 0, 1.791, 0, 0.998, 0.998, 0.244, quarter)
+  for (const k of [-1, 1]) {
+    f.bevel(mechanism, rim, k * 0.46, 1.81, 0, 0.778, 0.024, 1.325)
+    for (let i = 0; i < 15; i++) f.box(mechanism, steel, k * 0.46, 1.827, -0.612 + i * 0.087, 0.623, 0.012, 0.021)
+    for (const u of [-1, 1]) {
+      f.bevel(mechanism, rubber, k * 0.435, 1.825, u * 0.686, 0.727, 0.04, 0.049)
+      for (let i = 0; i < 4; i++)
+        f.nut(mechanism, steel, k * (0.177 + i * 0.168), 1.843, u * 0.686, 0.019, 0.016, 0.019)
+    }
+  }
+  const load = loaderMechanism(f, mechanism)
+  const cabins = Object.keys(seats).map((role) => {
+    const station = group(role === 'driver' ? root : turret)
+    station.name = role
+    return { role, station, update: cabin(f, station, role) }
+  })
   f.finish()
+  const lamp = options.low ? null : new T.PointLight(0xffcc88, 0.18, 1.28)
+  if (lamp) {
+    lamp.name = 'Éclairage de bord'
+    scene.add(lamp)
+  }
   const pivot = new T.Object3D()
   const q = new T.Quaternion()
   const relative = new T.Euler()
@@ -340,6 +354,9 @@ export function createTank(scene) {
   let steer = 0
 
   function update(s, role, view, dt, camera) {
+    f.coating(s.livery)
+    optics(s)
+    markings(s.vehicle === 'belierA')
     root.position.set(s.x, s.y, s.z)
     root.rotation.set(s.pitch, -s.yaw, s.roll, 'YXZ')
     turret.rotation.y = -s.turret
@@ -350,15 +367,36 @@ export function createTank(scene) {
     const turn = Math.atan2(Math.sin(delta), Math.cos(delta))
     prevYaw = s.yaw
     steer = T.MathUtils.damp(steer, clamp(turn / Math.max(dt, 0.005), -0.32, 0.32), 12, dt)
-    tracks(dt, role === 'outside' ? s.speed : 0, role === 'outside' ? turn : 0)
+    const outside = role === 'outside'
+    const optic = role === 'gunner' && view.optic
+    tracks(dt, s.speed, turn, outside)
+    // Les cloisons isolent le conducteur et les postes de tourelle. Leur
+    // intérieur reste visible à pied à travers les sabords et l'écoutille.
+    const crewBay =
+      !optic &&
+      (role === 'gunner' ||
+        role === 'loader' ||
+        (role === 'commander' && view.pitch < -0.55) ||
+        (outside && camera.position.distanceToSquared(root.position) < 70))
+    mechanism.visible = crewBay
     load(s, dt, view.vacant === 'loader')
     let lift = 0
-    for (const seat in cabins) {
-      lift += cabins[seat](s, dt, seat === role, steer, camera.aspect < 1, seat === view.vacant)
+    for (const cabin of cabins) {
+      const active = cabin.role === role
+      cabin.station.visible =
+        cabin.role === 'driver'
+          ? active || outside
+          : cabin.role === 'commander'
+            ? role !== 'driver' && !optic
+            : crewBay
+      if (cabin.role === 'loader' && s.vehicle === 'belierA') cabin.station.visible = false
+      if (cabin.station.visible) {
+        lift += cabin.update(s, dt, active, steer, camera.aspect < 1, cabin.role === view.vacant)
+      }
     }
     const seat = seats[role]
+    if (lamp) lamp.intensity = seat && !view.optic && lift < 0.05 ? 0.192 : 0
     if (!seat) return
-    const optic = role === 'gunner' && view.optic
     const shake = view.shake || 0
     const jolt = view.stable ? 0 : (s.engine ? 0.0008 : 0) + Math.abs(s.speed) * 0.00029 + 0.012 * shake
     const bob = Math.sin(68 * s.time) * jolt
@@ -373,6 +411,8 @@ export function createTank(scene) {
       camera.position.set(seat.x, seat.y + bob + (role === 'commander' ? lift : 0), seat.z)
       camera.position.applyMatrix4(mount.matrixWorld)
     }
+    if (lamp && lamp.intensity)
+      lamp.position.set(seat.x, seat.y + 0.134, seat.z - 0.183).applyMatrix4(mount.matrixWorld)
     const look = optic ? 0 : view.yaw
     const tilt = optic ? 0 : view.pitch
     relative.set(tilt + bob * 0.48, -look, Math.cos(s.time * 17) * jolt * 0.44, 'YXZ')

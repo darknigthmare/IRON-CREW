@@ -79,3 +79,110 @@ test('l’axe de l’optique reste aligné avec la simulation sur 96 poses incli
     assert.ok(Math.hypot(p.x, p.y) < 1e-10 && p.z > -1 && p.z < 1, 'pose ' + i)
   }
 })
+
+test('les trois livrées changent la peinture et préservent les composants du véhicule', () => {
+  const { scene, state, update } = fixture()
+  const paints = new Set()
+  const steel = new Set()
+  const consoles = new Set()
+  for (const livery of ['olive', 'ardoise', 'sable']) {
+    state.livery = livery
+    update('outside')
+    scene.traverse((object) => {
+      if (object.material?.name === 'Peinture du blindage') paints.add(object.material.color.getHex())
+      if (object.material?.name === 'Acier patiné') steel.add(object.material.color.getHex())
+      if (object.userData.console) consoles.add(object.userData.console)
+    })
+  }
+  assert.equal(paints.size, 3)
+  assert.equal(steel.size, 1)
+  assert.deepEqual([...consoles].sort(), ['commander', 'driver', 'gunner', 'loader'])
+})
+
+test('chenilles solidaires en ligne droite, en sens inverse au pivot et immobiles au repos', () => {
+  const { scene, state, update } = fixture()
+  const tracks = scene.getObjectByName('Chenilles')
+  const shoes = tracks.children[0]
+  assert.ok(shoes.isInstancedMesh)
+  function read() {
+    update('outside')
+    // Un patin à mi-longueur du brin au sol sur chaque chenille.
+    return [8, shoes.count / 2 + 8].map((i) => {
+      const matrix = new THREE.Matrix4()
+      shoes.getMatrixAt(i, matrix)
+      return matrix.elements[14]
+    })
+  }
+  const rest = read()
+  assert.deepEqual(read(), rest)
+  state.speed = 3
+  const straight = read()
+  assert.ok(straight[0] > rest[0] && straight[0] === straight[1])
+  state.speed = 0
+  state.yaw = 0.035
+  const pivot = read()
+  assert.ok(pivot[0] > straight[0] && pivot[1] < straight[1])
+  update('driver')
+  assert.equal(tracks.visible, false)
+  assert.deepEqual(read(), pivot)
+})
+
+test('le 04 A substitue le mécanisme au chargeur sans reconstruire la scène', () => {
+  const { scene, state, update } = fixture()
+  const actor = scene.getObjectByName('loader')
+  const sensor = scene.getObjectByName('Bloc optique 04 A')
+  const arm = scene.getObjectByName('Berceau de transfert')
+  const drum = scene.getObjectByName('Barillet')
+  function visibleMeshes() {
+    const meshes = new Set()
+    scene.traverseVisible((object) => meshes.add(object))
+    return meshes
+  }
+  update('gunner')
+  const manual = visibleMeshes()
+  assert.ok(manual.has(actor) && !manual.has(arm) && !manual.has(sensor))
+  state.vehicle = 'belierA'
+  state.carried = 'HE'
+  state.round = ''
+  state.shots = 1
+  state.loading = 0.001
+  update('gunner')
+  const automatic = visibleMeshes()
+  assert.ok(!automatic.has(actor) && automatic.has(arm) && automatic.has(sensor))
+  for (const obj of automatic) assert.notEqual(obj.userData.console, 'loader')
+  const start = arm.position.clone()
+  const angle = drum.rotation.z
+  for (let i = 1; i < 90; i++) {
+    state.loading = i / 100
+    update('gunner')
+    assert.ok(arm.position.toArray().every(Number.isFinite))
+  }
+  assert.ok(start.distanceTo(arm.position) > 1)
+  assert.ok(Math.abs(drum.rotation.z - angle) > 1)
+  state.vehicle = 'belier'
+  state.loading = 0
+  state.carried = ''
+  update('gunner')
+  const restored = visibleMeshes()
+  assert.ok(restored.has(actor) && !restored.has(arm) && !restored.has(sensor))
+})
+
+test('le centre des quatre sabords reste dégagé pour les deux variantes', () => {
+  const { scene, camera, update, state } = fixture()
+  const ray = new THREE.Raycaster()
+  for (const vehicle of ['belier', 'belierA']) {
+    state.vehicle = vehicle
+    for (const role of ['driver', 'commander', 'gunner', 'loader']) {
+      if (vehicle === 'belierA' && role === 'loader') continue
+      update(role)
+      scene.updateMatrixWorld()
+      ray.setFromCamera({ x: 0, y: 0 }, camera)
+      const opaque = []
+      scene.traverseVisible((obj) => {
+        if (obj.isMesh && !obj.material.transparent) opaque.push(obj)
+      })
+      const hits = ray.intersectObjects(opaque, false)
+      assert.equal(hits.length, 0, vehicle + ' • ' + role)
+    }
+  }
+})

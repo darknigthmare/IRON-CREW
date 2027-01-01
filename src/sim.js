@@ -1,21 +1,28 @@
 // Simulation partagée entre le joueur solo et le serveur. Mètres, secondes,
 // angles en radians. Les valeurs sont des règles de jeu fictives.
+import { garage, height, blocked, onRoad, roadX, trainingGoal, trainingTargets } from './terrain.js'
+
 import {
-  garage,
-  height,
-  blocked,
-  onRoad,
-  roadX,
-  route,
-  targets,
-  trainingGoal,
-  trainingTargets,
-} from './terrain.js'
+  OPERATIONS,
+  LIVERIES,
+  DEFAULT_CUSTOM,
+  getRoute,
+  makeTargets,
+  animateTargets,
+  validateCustom,
+} from './missions.js'
+import { say, updateMission, objective, breakdown } from './mission-flow.js'
+export { hint } from './mission-flow.js'
 
 export const ROLES = ['driver', 'gunner', 'loader', 'commander']
+const AUTOMATIC_ROLES = ROLES.filter((role) => role !== 'loader')
+export function rolesFor(vehicle = 'belier') {
+  if (vehicle === 'belier') return ROLES
+  return vehicle === 'belierA' ? AUTOMATIC_ROLES : []
+}
 export const TURN_RATE = 0.56
 export const LIFT_RATE = 0.22
-export const MISSION_SECONDS = 12 * 60
+export const MISSION_SECONDS = OPERATIONS[0].minutes * 60
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 const angle = (x) => Math.atan2(Math.sin(x), Math.cos(x))
@@ -24,30 +31,51 @@ const approach = (a, b, step) => a + clamp(b - a, -step, step)
 const has = (input, key) => input?.actions?.includes(key)
 const isFree = (s) => s.mode === 'training'
 const parked = (s) => Math.abs(s.speed) < 0.5
-const liveTarget = (s) => s.targets.findIndex((t) => t.stage === s.stage && !t.down)
-
-function say(s, role, text) {
-  const last = s.radio.at(-1)
-  if (last?.text === text && s.time - last.time < 3) return
-  s.radio.push({ role, text, id: ++s.messageId, time: s.time })
-  if (s.radio.length > 6) s.radio.shift()
-}
 
 export function intercom(s, role, message) {
-  if (!ROLES.includes(role) || typeof message !== 'string' || s.phase !== 'playing') return
+  if (!rolesFor(s.vehicle).includes(role) || typeof message !== 'string' || s.phase !== 'playing') return
   const clean = message.replace(/\s+/gu, ' ').trim().slice(0, 100)
   if (clean) say(s, role, clean)
 }
 
-export function createSim(mode = 'mission', weather = 'clear') {
+export function createSim(mode = 'mission', weather = 'clear', options = {}) {
   const free = mode === 'training'
+  const operation = free ? 'iris' : (options.operation ?? 'iris')
+  const spec = OPERATIONS.find((item) => item.id === operation)
+  const custom = operation === 'custom' ? validateCustom(options.custom ?? DEFAULT_CUSTOM) : null
+  if (!spec && !custom) throw new RangeError('Mission invalide.')
+  const vehicle = options.vehicle === undefined ? 'belier' : options.vehicle
+  if (!rolesFor(vehicle).length) throw new RangeError('Véhicule invalide.')
+  const livery = options.livery ?? 'olive'
+  if (!LIVERIES.includes(livery)) throw new RangeError('Livrée invalide.')
+  const stops = free ? [trainingGoal] : getRoute(operation, custom)
+  const course = free ? trainingTargets : makeTargets(operation, stops)
   const s = {
     mode,
+    operation,
+    vehicle,
+    ...(vehicle === 'belierA' ? { nextRound: 'AP' } : {}),
+    livery,
+    custom,
+    route: stops,
+    deadline: free ? 0 : (custom ?? spec).minutes * 60,
+    systems: { engine: 1, tracks: 1, radio: 1 },
+    fault: null,
+    repairs: 0,
+    canBypass: false,
+    decision: null,
+    serviced: false,
+    scan: 0,
+    scanned: false,
+    reports: 0,
+    wave: 0,
+    defenseEnd: 0,
+    nextWave: 0,
     weather: ['clear', 'rain', 'dusk'].includes(weather) ? weather : 'clear',
     time: 0,
     phase: 'playing',
     stage: 0,
-    goal: free ? trainingGoal : route[0],
+    goal: stops[0],
     ...garage,
     y: height(garage.x, garage.z),
     yaw: 0,
@@ -71,7 +99,7 @@ export function createSim(mode = 'mission', weather = 'clear') {
     shots: 0,
     hits: 0,
     shot: null,
-    targets: (free ? trainingTargets : targets).map((t) => ({ ...t, y: height(t.x, t.z), down: false })),
+    targets: course.map((t) => ({ active: true, ...t, y: height(t.x, t.z), down: false })),
     marked: -1,
     markTime: 0,
     arrived: false,
@@ -90,60 +118,12 @@ export function createSim(mode = 'mission', weather = 'clear') {
     'radio',
     free
       ? 'Académie en ligne. Cibles réarmables, munitions illimitées.'
-      : 'Bélier 04, ici Iris. Équipage isolé. Rejoignez le Belvédère, plein nord.',
+      : operation === 'iris'
+        ? (vehicle === 'belierA' ? 'Bélier 04 A' : 'Bélier 04') +
+          ', ici Iris. Équipage isolé. Rejoignez le Belvédère, plein nord.'
+        : (spec?.title ?? 'Exercice libre') + ' • première halte au nord, ' + s.goal.label + '.',
   )
   return s
-}
-
-function objective(s) {
-  if (s.phase !== 'playing') return s.outcome
-  if (s.incident) return s.repair ? 'Remise en état en cours' : 'Réparer la transmission à l’arrêt'
-  if (isFree(s))
-    return liveTarget(s) < 0
-      ? 'Série terminée. Réarmer les cibles ou explorer.'
-      : 'Conduite libre et tir sur cibles'
-  if (!s.arrived)
-    return distance(s, s.goal) < 30 ? 'Immobiliser le char sur place' : 'Rejoindre le site et s’arrêter'
-  if (s.stage === 0) return 'Confirmer la liaison radio avec Iris'
-  if (s.stage === 3) return 'Débarquement des rescapés'
-  if (liveTarget(s) < 0) return s.rescued ? 'Embarquement des rescapés' : 'Contacter l’équipage du convoi'
-  const list = s.targets.filter((t) => t.stage === s.stage)
-  return 'Valider les cibles • ' + list.filter((t) => t.down).length + ' / ' + list.length
-}
-
-// Optional guidance for the controls sheet and accessibility overlays.
-export function hint(s, role) {
-  if (s.phase !== 'playing') return s.outcome
-  if (s.incident) return s.repair ? 'Maintenir le char immobile.' : 'Lancer la réparation de la transmission.'
-  if (isFree(s) && liveTarget(s) < 0) return 'Réarmer les cibles pour une nouvelle série.'
-  if (role === 'driver' && s.arrived) return 'Maintenir le char à l’arrêt.'
-  if (role === 'driver' && !s.engine) return 'Démarrer le moteur.'
-  if (s.hold && role !== 'driver' && !s.arrived) {
-    return s.commanderPresent && role !== 'commander'
-      ? 'Attendre l’ordre du chef de char.'
-      : 'Donner l’ordre de départ au conducteur.'
-  }
-  if (role === 'loader') {
-    if (s.loading) return 'Chargement en cours.'
-    if (!s.carried && s.ammo) return 'Saisir une munition AP ou HE.'
-    return s.round ? 'Attendre le tir avant de charger.' : 'Introduire la munition dans la culasse.'
-  }
-  if (role === 'driver') return 'Suivre la route et freiner au point de rendez-vous.'
-  if (role === 'commander' && s.arrived && s.stage !== 3) {
-    if (s.stage === 0 && !isFree(s)) return 'Confirmer le contact radio.'
-    if (liveTarget(s) >= 0)
-      return s.marked < 0
-        ? 'Désigner la prochaine cible.'
-        : 'Cible désignée. Attendre la confirmation du tir.'
-    if (!isFree(s))
-      return s.rescued ? 'Attendre la fin de l’embarquement.' : 'Confirmer le transfert de l’équipage.'
-  }
-  if (role === 'gunner' && (isFree(s) || s.arrived) && liveTarget(s) >= 0) {
-    return s.round ? 'Viser le centre des disques et tirer.' : 'Attendre le chargeur.'
-  }
-  return role === 'commander'
-    ? 'Observer les environs depuis l’écoutille.'
-    : 'Attendre le prochain appel radio.'
 }
 
 // A human may leave the controls on the wrong side of a building, far
@@ -186,7 +166,8 @@ function detour(s) {
 }
 
 function driveAI(s) {
-  if (s.hold || s.arrived || s.incident || s.time < 1.2) return { drive: 0, steer: 0 }
+  if (s.obstructed && distance(s, s.goal) < 6) s.obstructed = false
+  if (s.hold || (s.arrived && !s.obstructed) || s.incident || s.time < 1.2) return { drive: 0, steer: 0 }
   if (!s.engine) {
     s.engine = true
     say(s, 'driver', 'Moteur en marche. Direction ' + s.goal.label + '.')
@@ -217,13 +198,15 @@ function moveHull(s, input, dt) {
   s.brake = has(input, 'brake') || (s.brake && !parked(s))
   const road = onRoad(s.x, s.z)
   const power = s.engine && !s.incident && !s.brake
-  const targetSpeed = power ? drive * (drive < 0 ? 6 : road ? 17 : 10) : 0
+  const traction = Math.min(1, s.systems.tracks + 0.15)
+  const powerRatio = Math.min(1, s.systems.engine + 0.1) * traction
+  const targetSpeed = power ? drive * powerRatio * (drive < 0 ? 6 : road ? 17 : 10) : 0
   const braking = !targetSpeed || s.speed * targetSpeed < 0 || Math.abs(targetSpeed) < Math.abs(s.speed)
   const grip = s.weather === 'rain' ? (road ? 0.87 : 0.73) : 1
   const acceleration = grip * (s.brake ? 10 : braking ? 5.2 : road ? 3.9 : 2.6)
   s.speed = approach(s.speed, targetSpeed, acceleration * dt)
   s.steering = approach(s.steering, power ? steer : 0, dt * 5)
-  s.yaw = angle(s.yaw + s.steering * (0.95 - Math.abs(s.speed) * 0.031) * dt)
+  s.yaw = angle(s.yaw + s.steering * traction * (0.95 - Math.abs(s.speed) * 0.031) * dt)
   const sin = Math.sin(s.yaw),
     cos = Math.cos(s.yaw)
   const x = s.x + sin * s.speed * dt,
@@ -231,9 +214,14 @@ function moveHull(s, input, dt) {
   if (!blocked(x, z, 2.1)) {
     s.x = x
     s.z = z
-    s.distance += Math.abs(s.speed * dt)
+    const meters = Math.abs(s.speed * dt)
+    s.distance += meters
+    const wear = road ? 0.000024 : 0.00018 / grip
+    s.systems.tracks = Math.max(0.25, s.systems.tracks - meters * wear)
+    s.systems.engine = Math.max(0.4, s.systems.engine - meters * 0.000017)
   } else {
-    if (Math.abs(s.speed) > 2) say(s, 'driver', 'Obstacle. Il faut dégager les chenilles.')
+    if (Math.abs(s.speed) > 9) breakdown(s, 'engine')
+    else if (Math.abs(s.speed) > 2) say(s, 'driver', 'Obstacle. Il faut dégager les chenilles.')
     s.speed = 0
     if (!input && (!s.routeRetry || s.time >= s.routeRetry)) {
       s.detour = detour(s)
@@ -272,6 +260,28 @@ function loader(s, input, dt) {
     say(s, 'loader', s.round ? 'Culasse déjà chargée.' : 'Saisir une munition avant de charger.')
 }
 
+// Sur le 04 A, le sélecteur du tireur ne modifie ni l'obus en place
+// ni celui déjà engagé dans l'automate. Le cycle survit à la relève.
+function automaticLoader(s, input, dt) {
+  const selected = has(input, 'he') ? 'HE' : has(input, 'ap') ? 'AP' : s.nextRound
+  if (selected !== s.nextRound) {
+    s.nextRound = selected
+    say(s, 'gunner', 'Prochain cycle • ' + selected + '.')
+  }
+  if (s.round) return
+  if (!s.loading) {
+    if (!s.ammo) return
+    if (!isFree(s)) s.ammo--
+    s.carried = s.nextRound
+  }
+  s.loading += dt / 1.8
+  if (s.loading < 1 - 1e-8) return
+  s.round = s.carried
+  s.carried = ''
+  s.loading = 0
+  say(s, 'gunner', 'Automate prêt • ' + s.round + '.')
+}
+
 // Inverse de la rotation YXZ de la caisse. Toutes les lignes de mire
 // passent par le pivot de l’optique, y compris si le terrain est incliné.
 export function aimAt(s, target) {
@@ -305,7 +315,7 @@ function shotDirection(s) {
   }
 }
 
-function fire(s) {
+function fire(s, automatic = false) {
   if (!s.round || s.recoil) {
     say(s, 'gunner', 'En attente du chargement.')
     return
@@ -317,7 +327,7 @@ function fire(s) {
   let range = 650,
     index = -1
   for (const [i, t] of s.targets.entries()) {
-    if (t.down || t.stage !== s.stage) continue
+    if (t.active === false || t.down || t.stage !== s.stage) continue
     const d = ray.x * (t.x - s.x) + ray.y * (t.y + 2 - s.y - 2.23) + ray.z * (t.z - s.z)
     if (d < 5 || d > range) continue
     const p = point(d)
@@ -334,6 +344,15 @@ function fire(s) {
       break
     }
   }
+  // Un tir IA ne doit pas épuiser le stock contre un obstacle si le
+  // conducteur a choisi une halte masquée par une tente ou un camion.
+  if (automatic && index < 0) {
+    if (!s.obstructed) say(s, 'gunner', 'Vue masquée. Conducteur, recentrez le char sur la route.')
+    s.obstructed = true
+    s.retrySight = s.time + 0.5
+    return
+  }
+  if (s.obstructed) s.obstructed = false
   const impact = point(range)
   s.shot = { id: ++s.shots, ...impact, hit: index >= 0, round: s.round, time: s.time }
   s.round = ''
@@ -357,117 +376,25 @@ function aim(s, input, dt) {
     const { turn, lift } = target ? aimAt(s, target) : { turn: -s.turret, lift: -s.elevation }
     s.turret = angle(s.turret + clamp(turn, -dt * TURN_RATE, dt * TURN_RATE))
     s.elevation = clamp(s.elevation + clamp(lift, -dt * LIFT_RATE, dt * LIFT_RATE), -0.31, 0.48)
-    if (target && s.round && !s.recoil && s.time - s.markTime > 1.3 && Math.hypot(turn, lift) < 0.006) fire(s)
+    if (
+      target &&
+      s.round &&
+      !s.recoil &&
+      s.time >= (s.retrySight ?? 0) &&
+      s.time - s.markTime > 1.3 &&
+      Math.hypot(turn, lift) < 0.006
+    )
+      fire(s, true)
   }
-}
-
-function proceed(s, text) {
-  s.goal = route[++s.stage]
-  s.arrived = false
-  s.atStop = 0
-  s.marked = -1
-  say(s, 'radio', text)
-}
-
-function finish(s, phase, text) {
-  s.phase = phase
-  s.outcome = text
-  s.speed = 0
-  s.engine = false
-  say(s, 'radio', text)
-}
-
-function updateMission(s, inputs, dt) {
-  const d = distance(s, s.goal)
-  const wasThere = s.arrived
-  s.arrived = d < 30 && parked(s)
-  s.atStop = s.arrived ? s.atStop + dt : 0
-  const mark = has(inputs.commander, 'mark')
-  if (isFree(s) && Object.values(inputs).some((input) => has(input, 'reset'))) {
-    for (const t of s.targets) t.down = false
-    s.marked = -1
-    s.atStop = 0
-    say(s, 'radio', 'Cibles réarmées.')
-    return
-  }
-  if (!isFree(s)) {
-    if (s.time >= MISSION_SECONDS) return finish(s, 'lost', 'Délai dépassé. La liaison avec Iris est perdue.')
-    if (s.time >= MISSION_SECONDS - 60 && s.time - dt < MISSION_SECONDS - 60)
-      say(s, 'radio', 'Une minute avant la perte de liaison.')
-    if (!s.ammo && !s.carried && !s.round && s.targets.some((t) => !t.down)) {
-      return finish(s, 'lost', 'Réserve de munitions épuisée. Exercice interrompu.')
-    }
-  }
-  if (!s.arrived) {
-    s.marked = -1
-    if (mark) say(s, 'commander', 'Rejoindre le point de rendez-vous et s’arrêter pour confirmer.')
-    if (!s.warned && d < 63) {
-      s.warned = true
-      say(s, 'commander', s.goal.label + ' en vue. Ralentir puis immobiliser le char.')
-    }
-    return
-  }
-  s.warned = false
-  const confirm = mark || (!inputs.commander && s.atStop > 2.5)
-  if (!isFree(s) && s.stage === 0) {
-    if (!wasThere) say(s, 'radio', 'Belvédère atteint. Chef de char, confirmez la liaison avec Iris.')
-    if (confirm) proceed(s, 'Liaison établie. Continuez vers la Carrière. Deux cibles à valider.')
-    return
-  }
-  if (s.stage === 3) {
-    if (!wasThere) say(s, 'radio', 'Poste de secours atteint. Maintenez l’arrêt pour le transfert.')
-    if (s.atStop >= 4) finish(s, 'won', 'Iris est à l’abri. Équipage au complet.')
-    return
-  }
-
-  const next = liveTarget(s)
-  if (next !== -1) {
-    if (!wasThere) say(s, 'radio', s.goal.label + '. Chef, désignez les disques du parcours.')
-    if (s.marked === -1 && confirm) {
-      s.marked = next
-      s.markTime = s.time
-      const t = s.targets[next]
-      const side = Math.round((angle(Math.atan2(t.x - s.x, s.z - t.z) - s.yaw) * 180) / Math.PI)
-      const bearing = !side ? 'dans l’axe' : Math.abs(side) + '° à ' + (side < 0 ? 'gauche' : 'droite')
-      say(s, 'commander', 'Disque ' + bearing + ', à ' + Math.round(distance(s, t)) + ' m.')
-    }
-    return
-  }
-  if (isFree(s)) return
-  if (s.stage === 1) {
-    proceed(s, 'Parcours validé. Ralliez le convoi Iris plus au nord.')
-    return
-  }
-  if (!s.incident && !s.repair) {
-    s.incident = true
-    s.engine = false
-    s.atStop = 0
-    say(s, 'driver', 'Transmission bloquée. Lancez la réparation avant l’embarquement.')
-  }
-  if (s.incident) {
-    const repair = Object.values(inputs).some((input) => has(input, 'repair'))
-    if (s.repair === 0 && (repair || (s.atStop > 25 && ROLES.some((role) => !inputs[role])))) {
-      s.repair = 0.001
-      say(s, 'loader', 'Je m’occupe de la transmission.')
-    }
-    if (s.repair) s.repair = Math.min(1, s.repair + dt / 5)
-    if (s.repair === 1) {
-      s.incident = false
-      s.atStop = 0
-      say(s, 'radio', 'Transmission rétablie. Chef, confirmez la prise en charge d’Iris.')
-    }
-    return
-  }
-  if (!s.rescued && confirm) {
-    s.rescued = true
-    s.atStop = 0
-    say(s, 'radio', 'Embarquement en cours. Maintenez l’arrêt.')
-  }
-  if (s.rescued && s.atStop > 4) proceed(s, 'Tout le monde à bord. Rejoignez le poste de secours.')
 }
 
 export function step(s, inputs, dt) {
   if (s.phase !== 'playing' || !(dt > 0)) return
+  const automatic = s.vehicle === 'belierA'
+  if (automatic && inputs.loader) {
+    inputs = { ...inputs }
+    delete inputs.loader
+  }
   if (!s.time && inputs.commander && !inputs.driver) s.hold = true
   if (s.commanderPresent && !inputs.commander && !isFree(s)) s.hold = false
   s.commanderPresent = !!inputs.commander
@@ -483,8 +410,10 @@ export function step(s, inputs, dt) {
     say(s, 'commander', s.hold ? 'Conducteur, halte.' : 'Conducteur, en route pour ' + s.goal.label + '.')
   }
   moveHull(s, inputs.driver, dt)
-  loader(s, inputs.loader, dt)
+  if (!automatic) loader(s, inputs.loader, dt)
+  if (s.operation !== 'iris') animateTargets(s)
   aim(s, inputs.gunner, dt)
+  if (automatic) automaticLoader(s, inputs.gunner, dt)
   updateMission(s, inputs, dt)
   s.objective = objective(s)
 }

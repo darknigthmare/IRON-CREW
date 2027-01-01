@@ -45,13 +45,13 @@ function chart() {
   c.strokeRect(12, 12, 486, 616)
   c.fillStyle = c.strokeStyle
   c.font = 'bold 17px monospace'
-  c.fillText('N', 455, 47)
+  c.fillText('N', 48, 47)
   c.fillText('VAL D’ORNE   /   04', 30, 610)
   c.beginPath()
-  c.moveTo(460, 53)
-  c.lineTo(452, 85)
-  c.lineTo(460, 77)
-  c.lineTo(468, 85)
+  c.moveTo(53, 53)
+  c.lineTo(45, 85)
+  c.lineTo(53, 77)
+  c.lineTo(61, 85)
   c.fill()
   c.beginPath()
   for (let z = 820; z >= -820; z -= 2) c.lineTo(cx(roadX(z)), cy(z))
@@ -63,23 +63,25 @@ function chart() {
   return page
 }
 
-export function drawMap(canvas, mode, s) {
+export function drawMap(canvas, mode, s, path = s?.route || route) {
   const c = canvas.getContext('2d')
   relief ??= chart()
   c.drawImage(relief, 0, 0)
-  const points = [{ ...garage, label: 'Garage' }, ...(mode === 'training' ? [trainingGoal] : route)]
+  const points = [{ ...garage, label: 'Garage' }, ...(mode === 'training' ? [trainingGoal] : path)]
   for (const [i, p] of points.entries()) {
     const x = cx(p.x),
       y = cy(p.z)
-    const active = (s?.stage ?? 0) + 1 === i
+    const visits = points.flatMap((point, n) => (point.x === p.x && point.z === p.z ? [n] : []))
+    if (i !== visits[0]) continue
+    const active = visits.includes((s?.stage ?? 0) + 1)
     c.fillStyle = active ? '#a13220' : '#30392c'
     c.beginPath()
     c.arc(x, y, 8, 0, Math.PI * 2)
     c.fill()
     c.font = 'bold 18px monospace'
-    const label = (i ? '0' + i + ' ' : '') + p.label.toUpperCase()
+    const label = (i ? visits.map((n) => '0' + n).join('/') + ' ' : '') + p.label.toUpperCase()
     const width = c.measureText(label).width + 18
-    const l = x < 276 && i > 0 ? x + 18 : x - 18 - width
+    const l = Math.min(495 - width, Math.max(14, x < 280 && i > 0 ? x + 18 : x - 18 - width))
     c.fillRect(l, y - 15, width, 30)
     c.fillStyle = '#fff5d5'
     c.fillText(label, l + 9, y + 6)

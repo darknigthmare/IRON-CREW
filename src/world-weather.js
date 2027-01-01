@@ -96,7 +96,11 @@ export function weather(scene, low) {
     previous = 'clear'
   const vegetation = new Map()
   scene.traverse((mesh) => {
-    if (mesh.isInstancedMesh && mesh.material.isMeshBasicMaterial && mesh.material.alphaTest > 0) {
+    if (
+      mesh.isInstancedMesh &&
+      mesh.material.isMeshBasicMaterial &&
+      (mesh.material.alphaTest > 0 || mesh.material.userData.vegetation)
+    ) {
       vegetation.set(mesh.material, mesh.material.color.clone())
     }
   })

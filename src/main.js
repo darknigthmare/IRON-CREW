@@ -1,8 +1,16 @@
+import { boarding, lookupSeats } from './lobby.js'
+import { exercise } from './workshop.js'
+import { Controller } from './gamepad.js'
+import { customEditor, career } from './academy.js'
+import { readCheckpoint, record, freshLog, operationFor, liveries } from './career.js'
+import { DEFAULT_CUSTOM, validateCustom } from './missions.js'
+import { cinema } from './cinema.js'
 import './style.css'
 import './play.css'
+import './academy.css'
 import { $, home, settings, spec, briefing, pause, report, dialog, btn } from './ui.js'
 import { icon, ink, sparks } from './art.js'
-import { ROLES } from './sim.js'
+import { ROLES, rolesFor } from './sim.js'
 import { AudioRig } from './audio.js'
 
 function read(key) {
@@ -21,23 +29,44 @@ function persist(key, value) {
   }
 }
 function checkpoint() {
-  const saved = read('mission-v1')
-  if (ROLES.includes(saved?.role) && saved?.s?.mode === 'mission' && saved.s.phase === 'playing') return saved
+  return readCheckpoint(read('mission-v1'))
 }
 const touch = matchMedia('(pointer:coarse)').matches
 const prefs = {
-  quality: touch ? 0 : 1,
+  quality: touch ? 0 : 3,
   captions: true,
   voice: false,
   volume: 0.55,
   mute: false,
   help: 1,
-  shake: true,
+  shake: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  controller: true,
+  adaptive: true,
+  livery: 'olive',
+  vehicle: 'belier',
   sensitivity: 1,
   touch,
   ...read('options'),
 }
-const stats = { wins: 0, best: 0, ...read('stats') }
+const stats = { ...freshLog(), ...read('stats') }
+if (stats.best && !stats.tours.iris) stats.tours.iris = { best: stats.best, wins: stats.wins }
+let draft, returnFromFilm, film
+function closeFilm() {
+  film?.()
+  film = null
+  screen = returnFromFilm
+}
+function refreshBriefing() {
+  const top = $('.panel')?.scrollTop || 0
+  setBriefing()
+  $('.panel').scrollTop = top
+}
+function edit() {
+  const top = screen === 'custom' ? $('.panel').scrollTop : 0
+  screen = 'custom'
+  customEditor(draft)
+  $('.panel').scrollTop = top
+}
 const audio = new AudioRig(prefs)
 let screen = 'home',
   parent = 'home',
@@ -54,6 +83,7 @@ const notify = (message) => {
   messageTimer = setTimeout(() => (box.hidden = true), 3200)
 }
 function leave() {
+  if (film) closeFilm()
   session?.end()
   audio.idle()
   session = null
@@ -62,13 +92,31 @@ function leave() {
 }
 function configure(key, value) {
   prefs[key] = value
+  if (key === 'controller' && !value && session) session.pad = null
   if (key === 'volume') prefs.mute = !value
   if (key === 'mute' && !value && !prefs.volume) prefs.volume = 0.55
   persist('options', prefs)
   audio.configure(prefs)
   if (screen === 'home') $('[data-act=volume]').innerHTML = icon(prefs.mute ? 'mute' : 'volume')
 }
+function previewGroup() {
+  const group = setup
+  const code = group.code
+  if (!/^[A-Z0-9]{5}$/.test(code)) return
+  lookupSeats(code, (result) => {
+    if (screen !== 'briefing' || setup !== group || !group.join || code !== group.code) return
+    if (result.type === 'error') return notify(result.message)
+    if (result.type !== 'seats') return
+    setup.lobby = result
+    if (!result.occupied.B) setup.team = 'A'
+    const focus = document.activeElement?.id
+    refreshBriefing()
+    if (focus) document.getElementById(focus)?.focus({ preventScroll: true })
+  })
+}
 function setBriefing() {
+  const { free } = boarding(setup)
+  if (!free.includes(setup.role)) setup.role = free.includes('gunner') ? 'gunner' : free[0] || null
   screen = 'briefing'
   briefing(setup, prefs.touch, checkpoint())
 }
@@ -78,32 +126,45 @@ function togglePause(map = false) {
   session.pause()
   pause(session, map)
 }
+let sceneBuilder
+function refreshScene() {
+  if (scene && scene.quality !== prefs.quality) {
+    scene.dispose()
+    scene = null
+  }
+  scene ??= sceneBuilder($('#scene'), prefs)
+}
 function resume() {
+  refreshScene()
+  session.scene = scene
   overlay.hidden = true
   $('#game').inert = false
   screen = 'play'
   session.resume()
 }
 function finish() {
-  if (session.s.phase === 'won') {
-    stats.wins++
-    stats.best = Math.min(stats.best || Infinity, session.s.time)
-    persist('stats', stats)
-  }
+  if (film) closeFilm()
+  const awards = record(stats, session)
+  if (!persist('stats', stats))
+    notify('Stockage local indisponible. Bilan conservé jusqu’à la fermeture du jeu.')
+  if (checkpoint()?.runId === session.runId) persist('mission-v1', null)
   screen = 'report'
   session.pause()
-  report(session)
+  report(session, stats, awards)
 }
 function disconnected(message) {
   if (!session) return
   const code = session.code
   if (code) {
+    setup.team = session.s.duel?.team || 'A'
+    setup.lobby = null
     setup.code = code
     setup.role = session.role
     setup.join = true
   }
   leave()
   setBriefing()
+  previewGroup()
   notify(message || 'Connexion interrompue. Rejoignez à nouveau le groupe.')
 }
 async function deploy(outside = false, saved = null) {
@@ -111,10 +172,14 @@ async function deploy(outside = false, saved = null) {
     notify('Saisissez les cinq caractères du code de groupe.')
     return
   }
+  if (!setup.role) {
+    previewGroup()
+    return notify('Équipage complet. Vérification des places disponibles…')
+  }
   persist('name', setup.name)
   screen = 'loading'
   dialog(
-    'Bélier 04',
+    boarding(setup).vehicle === 'belierA' ? 'Bélier 04 A' : 'Bélier 04',
     'Embarquement',
     '<div class="load"></div><p>Préparation du terrain et de l’équipage…</p>',
     false,
@@ -124,7 +189,8 @@ async function deploy(outside = false, saved = null) {
     const { Play, createScene } = await import('./play.js')
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     if (screen !== 'loading') return
-    scene ??= createScene($('#scene'), prefs)
+    sceneBuilder = createScene
+    refreshScene()
     session = new Play(scene, prefs, audio, { notify, finish, disconnected, togglePause, configure })
     await session.start(setup, outside, saved)
     if (screen !== 'loading') return
@@ -147,7 +213,9 @@ async function deploy(outside = false, saved = null) {
   }
 }
 function back() {
-  if (screen === 'play') togglePause()
+  if (screen === 'cinema') closeFilm()
+  else if (screen === 'custom') setBriefing()
+  else if (screen === 'play') togglePause()
   else if (screen === 'settings' && session) togglePause(parent === 'map')
   else if (screen === 'map' || screen === 'pause') resume()
   else if (screen !== 'home') leave()
@@ -162,6 +230,7 @@ function action(value) {
       parent = screen
       screen = 'settings'
       settings(prefs)
+      $('#profileName').value = read('name') || ''
       break
     case 'volume':
       configure('mute', !prefs.mute)
@@ -172,8 +241,103 @@ function action(value) {
       break
     case 'spec':
       screen = 'spec'
-      spec(stats)
+      spec(stats, prefs.livery, prefs.vehicle)
       break
+    case 'career':
+    case 'tab':
+      screen = 'career'
+      career(stats, read('name'), arg)
+      break
+    case 'exercise':
+      if (session && !session.code && exercise(session.s, session.walker, arg)) {
+        session.introUntil = session.s.time + 45
+        resume()
+      }
+      break
+    case 'cancelDrill':
+      if (session?.s.drill) {
+        session.s.systems[session.s.drill] = 1
+        Object.assign(session.s, { incident: false, repair: 0, drill: null, fault: null })
+        resume()
+      }
+      break
+    case 'photo':
+    case 'replay':
+      returnFromFilm = screen
+      screen = 'cinema'
+      film = cinema(session, a === 'replay', closeFilm, notify)
+      break
+    case 'exitCinema':
+      closeFilm()
+      break
+    case 'again':
+      setup = {
+        ...setup,
+        lobby: null,
+        vehicle: session.s.vehicle,
+        duel: !!session.s.duel,
+        team: 'A',
+        join: false,
+        code: '',
+        role: session.role,
+        weather: session.s.weather,
+        operation: session.s.operation,
+        livery: session.s.livery,
+        custom: session.s.custom || setup.custom,
+      }
+      leave()
+      setBriefing()
+      break
+    case 'vehicle': {
+      if (!['belier', 'belierA'].includes(arg)) return
+      configure('vehicle', arg)
+      if (screen === 'spec') spec(stats, prefs.livery, arg)
+      else if (screen === 'briefing') {
+        setup.vehicle = arg
+        if (!rolesFor(arg).includes(setup.role)) setup.role = 'gunner'
+        refreshBriefing()
+      }
+      break
+    }
+    case 'paint':
+      if (!Object.hasOwn(liveries, arg)) return
+      configure('livery', arg)
+      if (screen === 'spec') spec(stats, arg, prefs.vehicle)
+      else if (screen === 'pause' && session?.s.mode === 'training' && !session.code) {
+        session.s.livery = arg
+        setup.livery = arg
+        resume()
+      } else if (screen === 'briefing') {
+        setup.livery = arg
+        refreshBriefing()
+      }
+      break
+    case 'custom':
+      draft = validateCustom(setup.custom)
+      edit()
+      break
+    case 'stop': {
+      const i = Number(arg)
+      if (draft.sites.includes(i)) {
+        if (draft.sites.length === 1) return notify('Gardez au moins une halte.')
+        draft.sites = draft.sites.filter((v) => v !== i)
+      } else draft.sites.push(i)
+      edit()
+      break
+    }
+    case 'defaultRules':
+      draft = validateCustom(DEFAULT_CUSTOM)
+      edit()
+      break
+    case 'applyRules':
+      setup.custom = validateCustom(draft)
+      if (!setup.custom) return notify('Parcours invalide.')
+      setup.operation = 'custom'
+      if (!persist('exercise', setup.custom))
+        notify('Stockage indisponible, exercice conservé pour cette session.')
+      setBriefing()
+      break
+    case 'chapter':
     case 'aim':
     case 'solo':
     case 'crew':
@@ -190,23 +354,33 @@ function action(value) {
         break
       }
       setup = {
-        weather: 'clear',
+        weather: operationFor(arg).weather,
+        operation: operationFor(arg).id,
+        livery: prefs.livery,
+        vehicle: prefs.vehicle,
+        custom: validateCustom(read('exercise')) || validateCustom(DEFAULT_CUSTOM),
         mode: ['aim', 'garage'].includes(a) ? 'training' : 'mission',
         role: 'driver',
         net: a === 'crew',
         join: false,
+        team: 'A',
+        duel: false,
         code: '',
         name: read('name') || '',
       }
-      if (a === 'garage') deploy(true)
+      if (a === 'chapter' && arg === 'custom') action('custom')
+      else if (a === 'garage') deploy(true)
       else setBriefing()
       break
     case 'join':
     case 'create':
       setup.join = a === 'join'
+      setup.lobby = null
       setBriefing()
+      if (setup.join) previewGroup()
       break
     case 'role':
+      if (!(session ? rolesFor(session.s.vehicle) : boarding(setup).free).includes(arg)) return
       if (session) {
         if (session.outside && !session.enter()) return
         session.changeRole(arg)
@@ -223,10 +397,28 @@ function action(value) {
       deploy()
       break
     case 'restore':
-      deploy(false, checkpoint())
+      {
+        const saved = checkpoint()
+        if (!saved) return notify('Sauvegarde introuvable.')
+        setup = {
+          ...setup,
+          vehicle: saved.s.vehicle,
+          operation: saved.s.operation,
+          custom: saved.s.custom || setup.custom,
+          weather: saved.s.weather,
+          livery: saved.s.livery,
+          role: saved.role,
+        }
+        deploy(false, saved)
+      }
       break
     case 'save': {
-      const ok = persist('mission-v1', { role: session.role, s: session.s })
+      const ok = persist('mission-v1', {
+        role: session.role,
+        s: session.s,
+        duty: session.duty,
+        runId: session.runId,
+      })
       notify(
         ok
           ? 'Mission sauvegardée. Retrouvez-la dans Jouer en solo.'
@@ -267,12 +459,39 @@ document.addEventListener('fullscreenchange', () => {
   if (button) button.innerHTML = icon(document.fullscreenElement ? 'shrink' : 'expand')
 })
 document.addEventListener('input', ({ target: t }) => {
+  if (t.id === 'operation') {
+    setup.operation = t.value
+    setup.weather = operationFor(t.value).weather
+    refreshBriefing()
+  }
+  if (screen === 'custom') {
+    if (t.dataset.rule) draft[t.dataset.rule] = t.checked
+    else if (['minutes', 'task', 'count'].includes(t.id))
+      draft[t.id] = t.id === 'task' ? t.value : Number(t.value)
+    else return
+    edit()
+  }
   if (t.id === 'mode') {
-    setup.mode = t.value
+    setup.duel = t.value === 'duel'
+    setup.mode = setup.duel ? 'mission' : t.value
     setBriefing()
   }
+  if (t.id === 'team') {
+    setup.team = t.value
+    refreshBriefing()
+    previewGroup()
+  }
   if (t.id === 'weather') setup.weather = t.value
-  if (t.id === 'code') setup.code = t.value.toUpperCase().trim()
+  if (t.id === 'code') {
+    setup.code = t.value.toUpperCase().trim()
+    if (setup.lobby) {
+      setup.lobby = null
+      refreshBriefing()
+      $('#code').focus({ preventScroll: true })
+    }
+    previewGroup()
+  }
+  if (t.id === 'profileName') persist('name', t.value.trim())
   if (t.id === 'playerName') setup.name = t.value
   const key = t.dataset.pref
   if (key) configure(key, t.type === 'checkbox' ? t.checked : Number(t.value))
@@ -296,6 +515,7 @@ document.addEventListener('click', (e) => {
 })
 document.addEventListener('keydown', (e) => {
   if (!e.repeat) audio.unlock()
+  if (screen === 'cinema') return
   if (e.code === 'Escape') {
     if (!e.repeat) back()
     return
@@ -316,9 +536,13 @@ document.addEventListener('keydown', (e) => {
     }
     if (e.code === 'Enter' && document.activeElement.tagName !== 'BUTTON') choices[0].click()
   } else if (screen === 'briefing') {
-    if (ROLES[e.code.slice(5) - 1] && e.code.startsWith('Digit') && e.target.tagName !== 'INPUT')
+    if (
+      ROLES[e.code.slice(5) - 1] &&
+      e.code.startsWith('Digit') &&
+      !['INPUT', 'SELECT'].includes(e.target.tagName)
+    )
       action('role:' + ROLES[e.code.slice(5) - 1])
-    if (e.code === 'Enter' && document.activeElement.tagName !== 'BUTTON') deploy()
+    if (e.code === 'Enter' && !['BUTTON', 'SELECT'].includes(document.activeElement.tagName)) deploy()
   }
 })
 document.addEventListener('keyup', (e) => session?.keyUp(e))
@@ -330,3 +554,79 @@ window.addEventListener('pagehide', () => session?.end())
 ink()
 sparks($('#embers'))
 home(prefs)
+
+// Focus navigation works even before a world is loaded. Poll only while a
+// standard controller is connected, independently of the WebGL frame rate.
+const padReader = new Controller()
+let poll
+function gamepad() {
+  const pad = Array.from(navigator.getGamepads?.() || []).find((p) => p?.mapping === 'standard')
+  if (!pad) {
+    clearInterval(poll)
+    poll = null
+    return
+  }
+  if (!prefs.controller || document.hidden) return
+  const data = padReader.poll(pad)
+  if (screen === 'play') {
+    session.pad = data
+    for (const key of data.press) {
+      if (key === 'M' || key === 'Escape') {
+        togglePause(key === 'M')
+        return
+      }
+      if (key === 'Prev' || key === 'Next') {
+        const available = rolesFor(session.s.vehicle)
+        if (!session.outside || session.enter())
+          session.changeRole(
+            available[
+              (available.indexOf(session.role) + (key === 'Next' ? 1 : -1) + available.length) %
+                available.length
+            ],
+          )
+      } else session.command(key)
+    }
+    return
+  }
+  for (const key of data.press) {
+    if (key === 'E' || key === 'Escape') {
+      back()
+      return
+    }
+    const targets = [...document.querySelectorAll('button:not(:disabled), select, input')].filter(
+      (el) => el.offsetWidth && !el.closest('[inert]'),
+    )
+    const current = document.activeElement
+    const index = targets.indexOf(current)
+    if (key === 'Space') {
+      ;(index < 0 ? targets.find((t) => t.matches('.choice')) || targets[0] : current)?.click()
+      return
+    }
+    if (key === 'R' || key === 'T') {
+      const direction = key === 'T' ? 1 : -1
+      targets[(Math.max(0, index) + direction + targets.length) % targets.length]?.focus()
+    }
+    if (key === 'Prev' || key === 'Next') {
+      const direction = key === 'Next' ? 1 : -1
+      if (current.tagName === 'SELECT') {
+        current.selectedIndex = (current.selectedIndex + direction + current.length) % current.length
+        const id = current.id
+        current.dispatchEvent(new Event('input', { bubbles: true }))
+        if (id) document.getElementById(id)?.focus()
+      } else if (current.type === 'range') {
+        direction > 0 ? current.stepUp() : current.stepDown()
+        current.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+    }
+  }
+}
+function connectPad() {
+  poll ??= setInterval(gamepad, 1000 / 45)
+}
+window.addEventListener('gamepadconnected', connectPad)
+window.addEventListener('gamepaddisconnected', () => {
+  if (session) session.pad = null
+})
+try {
+  if (Array.from(navigator.getGamepads?.() || []).some(Boolean)) connectPad()
+} catch {}

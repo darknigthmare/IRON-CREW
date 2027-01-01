@@ -1,0 +1,28 @@
+import { rolesFor } from './sim.js'
+
+export function crewUrl() {
+  const url = new URL('/crew', location.href)
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return url
+}
+
+// A snapshot helps the player pick a seat. The server still checks the
+// vacancy when the player boards, even if the group has changed since.
+export function lookupSeats(code, receive) {
+  const socket = new WebSocket(crewUrl())
+  const timer = setTimeout(() => socket.close(), 5000)
+  socket.onclose = () => clearTimeout(timer)
+  socket.onopen = () => socket.send(JSON.stringify({ type: 'seats', code }))
+  socket.onmessage = ({ data }) => {
+    socket.close()
+    receive(JSON.parse(data))
+  }
+}
+
+export function boarding(setup) {
+  const lobby = setup.join ? setup.lobby : null
+  const vehicle = setup.join ? lobby?.vehicle || 'belier' : setup.vehicle
+  const occupied = lobby?.occupied[setup.team] || []
+  const free = rolesFor(vehicle).filter((r) => !occupied.includes(r))
+  return { vehicle, occupied, free }
+}

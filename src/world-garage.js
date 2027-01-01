@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { workshop, slab } from './world-workshop.js'
 import { paint, sign, rng, grain } from './world-art.js'
 
 function floor() {
@@ -112,7 +113,8 @@ function hazardTape() {
   })
 }
 
-export function hangar(scene, { box, drum, light, plaque }) {
+export function hangar(scene, kit) {
+  const { box, wall, drum, light, plaque, textures } = kit
   const rand = rng(5999)
   const steel = 0x455353,
     concrete = 0x9b9d91,
@@ -120,17 +122,18 @@ export function hangar(scene, { box, drum, light, plaque }) {
   const tape = hazardTape(),
     number = bayNumber()
   const z0 = 819.5
-  plaque(0, 0.019, z0, 20, 29, floor(), 0, -Math.PI / 2, 0)
-  box(0, 3.8, 834, 20.4, 7.6, 0.24, concrete)
-  box(0, 1.3, 833.86, 20, 2.6, 0.06, paint)
+  slab(plaque(0, 0.019, z0, 20, 29, floor(), 0, -Math.PI / 2, 0), textures)
+  const updateWorkshop = workshop(scene, kit, tape)
+  wall(0, 3.8, 834, 20.4, 7.6, 0.24, concrete)
+  wall(0, 1.3, 833.86, 20, 2.6, 0.06, paint)
   box(0, 2.63, 833.83, 20, 0.14, 0.08, 0xe6b048)
-  box(0, 8.35, 834, 13, 1.5, 0.32, concrete)
-  box(0, 9.23, 834, 5, 0.62, 0.32, concrete)
+  wall(0, 8.35, 834, 13, 1.5, 0.32, concrete)
+  wall(0, 9.23, 834, 5, 0.62, 0.32, concrete)
   for (const s of [-1, 1]) {
     const x = s * 10
     const a = (-s * Math.PI) / 2
-    box(x, 2.43, z0, 0.25, 4.86, 29, concrete)
-    box(x - s * 0.14, 1.3, z0, 0.05, 2.6, 29, paint)
+    wall(x, 2.43, z0, 0.25, 4.86, 29, concrete)
+    wall(x - s * 0.14, 1.3, z0, 0.05, 2.6, 29, paint)
     box(x - s * 0.14, 2.63, z0, 0.07, 0.14, 29, 0xe6b048)
     box(x, 7.06, z0, 0.25, 1.04, 29, steel)
     box(x, 6.54, z0, 0.48, 0.12, 29, steel)
@@ -235,7 +238,7 @@ export function hangar(scene, { box, drum, light, plaque }) {
   for (let i = 0; i < specks.length; i += 3) {
     specks[i] = rand() * 16 - 8
     specks[i + 1] = rand() * 4.88 + 0.72
-    specks[i + 2] = rand() * 14 + 805.8
+    specks[i + 2] = rand() * 26 + 806.8
   }
   particles.setAttribute('position', new THREE.BufferAttribute(specks, 3))
   const dust = new THREE.Points(
@@ -251,7 +254,8 @@ export function hangar(scene, { box, drum, light, plaque }) {
   )
   scene.add(dust)
   let t = 0
-  return (camera, dt) => {
+  return (camera, dt, state) => {
+    updateWorkshop(camera, state)
     dust.visible = Math.abs(camera.position.x) < 13 && camera.position.z > 800 && camera.position.z < 835
     t += dt
     dust.position.x = Math.sin(t * 0.16) * 0.82

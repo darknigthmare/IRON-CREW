@@ -1,5 +1,10 @@
 // SVG line art and the cut metal wordmark drawn for IRON CREW.
 const icons = {
+  career: '<path d="M5 3h14v18l-7-4-7 4zM9 8h6m-6 4h6"/>',
+  medal: '<circle cx="12" cy="15" r="6"/><path d="M8 10 3 2h6l4 7m3 1 5-8h-6l-3 5"/>',
+  edit: '<path d="m4 15 13-13 5 5-13 13-6 1zM14 5l5 5M3 21h18"/>',
+  photo: '<path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/>',
+  replay: '<path d="m6 3-4 5 6 1M3 8a9 9 0 1 1 0 8m7-8 6 4-6 4z"/>',
   solo: '<path fill="currentColor" stroke="none" d="M5 2.8a1 1 0 0 1 1.5-.85l15 9.2a1 1 0 0 1 0 1.7l-15 9.2A1 1 0 0 1 5 21.2Z"/>',
   crew: '<circle cx="9" cy="7" r="4"/><path d="M1 21v-2a6 5 0 0 1 6-5h4a6 5 0 0 1 6 5v2M16 3.4a4 4 0 0 1 0 7.3M18.5 14.5Q23 15.5 23 19v2"/>',
   aim: '<circle cx="12" cy="12" r="8"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/><circle cx="12" cy="12" r="1"/>',

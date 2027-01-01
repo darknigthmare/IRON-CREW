@@ -25,15 +25,15 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
 
-## Prototype jouable 0.1.0
+## Jouer à IRON CREW 0.2.0
 
-Dans cette version web en français, prenez place à bord du **Bélier 04**. L’académie comprend un garage explorable à pied, un terrain d’essai de 4 km² et une mission de sauvetage. Choisissez parmi quatre postes. L’IA occupe chaque siège libre. Les conditions disponibles sont le temps clair, la pluie et le crépuscule.
+L’académie du Val d’Orne propose **trois opérations, un terrain d’essai, un atelier et un éditeur** sur une carte de 4 km². Le Bélier 04 embarque quatre personnes. Sur le 04 A, le chargement automatique ramène l’équipage à trois. Les deux véhicules sont fictifs. L’IA occupe chaque siège libre.
 
-![Poste du conducteur en jeu](docs/images/conduite.jpg)
+![Bélier 04 dans le hangar de l’académie, rendu du jeu en mode Cinéma](docs/images/hangar-02.jpg)
 
-### Lancer le jeu
+### Installation
 
-Avec Node.js 22.12 ou plus récent et un navigateur compatible WebGL 2, lancez depuis la racine du dépôt les commandes suivantes.
+Il faut Node.js 22.12 ou une version ultérieure et un navigateur avec WebGL 2. Depuis la racine du dépôt, lancez les commandes suivantes.
 
 ```sh
 npm ci
@@ -41,31 +41,42 @@ npm run build
 npm start
 ```
 
-Ouvrez le port HTTP **3000** de la machine. En développement, utilisez `npm run dev` après installation. La variable `PORT` permet de changer de port. Pour générer une page autonome qui regroupe le jeu solo et tous ses éléments, lancez `npm run portable` puis ouvrez `build/IRON-CREW.html` dans le navigateur. La coopération demande le serveur Node.
+Ouvrez [le jeu sur cet ordinateur](http://localhost:3000). La variable `PORT` permet de changer de port. Pour le développement, utilisez `npm run dev` après installation. Pour le solo hors ligne, lancez `npm run portable` et ouvrez **build/IRON-CREW.html**. La coopération et le duel nécessitent le serveur Node.
+
+Utilisez un navigateur avec accélération graphique. Sous **Paramètres → Rendu 3D**, choisissez **Cinéma** pour les matériaux détaillés, les ombres et le traitement HDR sur matériel compatible. Préférez **Économie** sur appareil modeste.
 
 ### Première sortie
 
-Choisissez **Jouer en solo → Conducteur → Embarquer**. Démarrez avec **F**. Suivez la route vers le nord, puis freinez à proximité des panneaux **HALTE**. L’écran vert indique la direction et la distance de l’étape. La radio annonce la suite. Restez à l’arrêt pendant les actions de vos coéquipiers.
+Choisissez **Jouer en solo → Conducteur → Embarquer**. Démarrez avec **F**. Suivez la flèche et la distance du pupitre vert, puis freinez à proximité des panneaux **HALTE**. Restez à l’arrêt pendant les actions de vos coéquipiers. La radio annonce la suite.
 
 | Poste | Commandes |
 | --- | --- |
-| Conducteur | F démarre ou coupe le moteur. ZQSD, WASD ou les flèches pilotent le char. Espace freine jusqu’à l’arrêt. |
-| Tireur | V active la lunette. Visez par glissement ou avec les flèches. Espace ou un clic court tire. |
-| Chargeur | A prend une cartouche AP, D une HE. Espace lance le cycle lorsque la culasse est vide. |
-| Chef de char | F manœuvre l’écoutille. V active les jumelles. O donne l’ordre de marche ou de halte à l’IA. Espace confirme la liaison, désigne un disque ou demande le transfert des rescapés selon l’étape. |
+| Conducteur | **F** démarre ou coupe le moteur. **ZQSD**, **WASD** ou les flèches pilotent le char. **Espace** freine. |
+| Tireur | **V** active la lunette. Visez par glissement ou avec les flèches. **Espace** ou un clic court tire. Sur le 04 A, **A** ou **D** sélectionne le prochain AP ou HE. |
+| Chargeur du 04 | **A** prend une cartouche AP, **D** une HE. **Espace** lance le cycle lorsque la culasse est vide. |
+| Chef de char | **F** manœuvre l’écoutille. **V** active les jumelles. **O** donne l’ordre de marche ou de halte à l’IA. **Espace** permet de confirmer par radio, de désigner un disque ou de demander le transfert des rescapés. |
 
-**M** ouvre la carte et le journal radio. **1 à 4** change de siège. **R** lance la réparation après l’incident. **H** affiche ou masque le guide. Maintenez le clic et glissez pour regarder autour de vous, puis appuyez sur **C** pour recentrer la vue. Les cadrans sont interactifs. Touchez par exemple l’écran de navigation du conducteur pour consulter la carte. **Échap** ouvre le menu. En mission solo, **Sauvegarder** enregistre un point de reprise local accessible depuis **Jouer en solo**.
+**M** affiche la carte, le diagnostic et le journal radio. **1, 2, 3 et 4** changent de poste, sauf le **3** sur le 04 A. **R** lance la réparation à l’arrêt. **H** affiche ou masque le guide. Maintenez le clic et glissez pour regarder autour de vous. **C** recentre la vue. Les cadrans sont interactifs. Touchez par exemple l’écran de navigation du conducteur pour consulter la carte.
 
-En essai libre, le conducteur IA attend l’ordre **O**. **T** réarme les trois disques. Pour l’inspection à pied, arrêtez le char, appuyez sur **E**, puis marchez avec ZQSD ou WASD et courez avec Maj. Revenez près du véhicule et appuyez sur **E** pour remonter. En coopération, seul le conducteur peut descendre pour cette inspection locale.
+Sur écran tactile, faites glisser la vue et utilisez le joystick et les boutons de votre poste. Le format paysage laisse plus de place aux instruments. Une manette standard peut aussi commander le véhicule. Le stick gauche pilote, le droit regarde ou vise, la croix gauche/droite change de siège.
 
-Sur écran tactile, faites glisser la vue et utilisez le joystick et les boutons de votre poste. Le format paysage laisse plus de place aux instruments.
+### Explorer l’académie
 
-### Coopération
+- **Garage** démarre à pied. Marchez avec ZQSD ou WASD et courez avec Maj. Ouvrez **Échap → Atelier mécanique** et choisissez une panne. Approchez de l’arrière pour le moteur, d’un flanc pour les chenilles ou de l’avant pour la radio, puis appuyez sur **R**. **E** permet de monter près du véhicule ou de descendre à l’arrêt.
+- **Terrain d’essai** permet de conduire et de tirer librement. Le conducteur IA attend l’ordre **O**. **T** réarme les trois disques.
+- **Carrière** affiche les trois chapitres, les qualifications, les distinctions et le journal. **Éditeur** permet d’ordonner les haltes, de choisir un exercice, des cibles, un délai, une panne et un trajet de retour. Consultez [le guide des opérations](docs/OPERATIONS.md).
+- **Échap** ouvre le menu. En mission solo, **Sauvegarder** crée un point de reprise accessible depuis **Jouer en solo**. Le stockage est local au navigateur. Les modes **Photo** et **Replay** permettent de choisir la caméra, le zoom et d’enregistrer un PNG. Le replay en mémoire couvre environ les deux dernières minutes de jeu.
 
-Chaque joueur doit pouvoir accéder au même serveur HTTP et à sa route WebSocket `/crew`. Créez un groupe depuis **Coopération**, choisissez la mission ou l’académie, puis partagez le code à cinq caractères indiqué dans le menu d’équipage. Les autres joueurs choisissent **Rejoindre** et un poste libre. Saisissez les messages d’interphone dans le menu d’équipage ou la carte. Le temps continue pendant leur consultation.
+### Coopération et duel
 
-Le serveur conserve en mémoire un salon vide pendant 15 minutes. Un joueur déconnecté peut revenir avec le code et choisir un siège libre. Le redémarrage du serveur supprime les salons. Ce prototype est prévu pour un groupe de confiance. Il ne contient ni comptes ni modération de serveur public.
+Chaque participant doit pouvoir atteindre le même serveur HTTP et sa route WebSocket `/crew`. Réservez ce serveur à un groupe de confiance.
+
+1. L’hôte ouvre **Coopération → Créer**, choisit l’opération ou l’académie, le véhicule et le poste, puis partage le code à cinq caractères du menu d’équipage.
+2. Chaque autre joueur choisit **Rejoindre**, saisit le code et choisit un poste libre. Le serveur vérifie la disponibilité à l’embarquement. Pour écrire sur l’interphone, ouvrez le menu d’équipage ou la carte. La partie continue pendant leur consultation.
+3. En **Duel chronométré**, l’hôte pilote avec l’équipe A. Un adversaire choisit **Duel · B**. Le décompte démarre à partir d’une personne par équipe. Les deux chars effectuent le même parcours sur des terrains séparés. Le premier équipage à terminer gagne.
+
+Une déconnexion rend le poste à l’IA. Revenez avec le code et un siège libre. La sortie à pied en réseau est réservée au conducteur et reste locale. Le serveur suspend un salon vide pendant quinze minutes. Son redémarrage efface les salons.
 
 ### Vérification et périmètre
 
-`npm test` exécute les tests de jeu, géométrie, réseau et reprise. Voir [le parcours, les mesures et les limites](docs/PROTOTYPE.md). La bible et la feuille de route décrivent l’objectif de production. Les véhicules historiques, les grandes opérations, le PvP, la campagne complète et le portage Unreal Engine restent à réaliser.
+`npm test` exécute les tests de jeu, géométrie, réseau et reprise. Le [bilan illustré de la version 0.2](docs/VERSION_02.md) compare les résultats à la bible et indique les limites du rendu web. Le [bilan de la version 0.1](docs/PROTOTYPE.md) reste disponible pour comparaison.

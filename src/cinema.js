@@ -1,0 +1,128 @@
+import { $, btn, duration, roles } from './ui.js'
+
+const clamp = (v, min, max) => Math.max(min, Math.min(v, max))
+export function cinema(session, replay, close, notify) {
+  const { scene, s, recorder } = session
+  const game = $('#game')
+  const hud = [...game.children].filter((el) => el !== scene.canvas)
+  const controls = document.createElement('div')
+  controls.id = 'cinema'
+  const opts = { outside: ['Extérieur'], ...roles }
+  if (s.vehicle === 'belierA') delete opts.loader
+  const from = recorder.start
+  let time = replay ? from : s.time,
+    playing = replay,
+    rotation = 0.78,
+    tilt = 0.14,
+    zoom = 9.8
+  let previous = performance.now(),
+    drag,
+    frame,
+    save = false
+  const original = hud.map((el) => el.hidden)
+  const abort = new AbortController()
+  const event = (el, name, cb) => el.addEventListener(name, cb, { signal: abort.signal })
+  hud.forEach((el) => (el.hidden = true))
+  game.inert = false
+  $('#overlay').hidden = true
+  controls.innerHTML = `${btn('exitCinema', 'Retour', 'back', 'flat')}
+ ${
+   replay
+     ? `<button class="flat" id="togglePlay">Pause</button>
+ <span class="readout"></span>
+ <input id="seek" type="range" min="${from}" max="${recorder.end}" step="0.01" value="${from}" aria-label="Temps">
+ <select id="rate" aria-label="Vitesse"><option value=".25">× 0,25</option><option value="1" selected>× 1</option><option value="2">× 2</option><option value="4">× 4</option></select>`
+     : ''
+ }
+ <select id="angle" aria-label="Caméra">${Object.entries(opts)
+   .map(([v, [n]]) => `<option value="${v}">${n}</option>`)
+   .join('')}</select>
+ <label>Zoom <input id="focal" type="range" min="28" max="90" value="49" aria-label="Angle de champ"></label>
+ <button id="still" class="flat">Capturer</button>`
+  document.body.append(controls)
+  const lens = $('#focal'),
+    pov = $('#angle'),
+    seek = $('#seek'),
+    toggle = $('#togglePlay')
+  function setPlay(value) {
+    playing = value
+    toggle.textContent = playing ? 'Pause' : 'Lecture'
+  }
+  if (replay) {
+    event(toggle, 'click', () => {
+      if (time >= recorder.end) time = from
+      setPlay(!playing)
+    })
+    event(seek, 'input', () => {
+      time = Number(seek.value)
+      setPlay(false)
+    })
+  }
+  event($('#still'), 'click', () => (save = true))
+  event(scene.canvas, 'wheel', (e) => {
+    zoom = clamp(zoom + e.deltaY * 0.008, 4.4, 14)
+  })
+  event(scene.canvas, 'pointerdown', (e) => {
+    scene.canvas.setPointerCapture(e.pointerId)
+    drag = [e.clientX, e.clientY]
+  })
+  event(scene.canvas, 'pointermove', (e) => {
+    if (!drag) return
+    rotation += (drag[0] - e.clientX) * 0.006
+    tilt = clamp(tilt + (e.clientY - drag[1]) * 0.005, -0.12, 1.25)
+    drag = [e.clientX, e.clientY]
+  })
+  event(scene.canvas, 'lostpointercapture', () => (drag = null))
+  event(window, 'keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.stopImmediatePropagation()
+      close()
+    }
+    if (e.code === 'Space' && replay && e.target.tagName !== 'BUTTON') {
+      e.preventDefault()
+      toggle.click()
+    }
+  })
+  const render = (now) => {
+    const dt = Math.max(0.001, Math.min((now - previous) / 1000, 0.4))
+    previous = now
+    if (replay) {
+      if (playing) time = Math.min(recorder.end, time + dt * Number($('#rate').value))
+      if (time >= recorder.end) setPlay(false)
+      seek.value = time
+      $('.readout').textContent = duration(time)
+    }
+    const pose = replay ? recorder.pose(time) : s
+    const view = {
+      stable: true,
+      shake: 0,
+      optic: false,
+      yaw: 0,
+      pitch: 0,
+      fov: Number(lens.value),
+      orbit: { rotation, tilt, zoom },
+    }
+    const drawn = scene.render(pose, pov.value, view, playing ? dt : 0.016, null)
+    if (save && drawn) {
+      save = false
+      scene.canvas.toBlob((blob) => {
+        if (!blob) return notify('La capture a échoué.')
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(blob)
+        a.download = 'IRON-CREW-' + Math.round(time * 1000) + '.png'
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+      })
+    }
+    frame = requestAnimationFrame(render)
+  }
+  frame = requestAnimationFrame(render)
+  return () => {
+    cancelAnimationFrame(frame)
+    abort.abort()
+    controls.remove()
+    hud.forEach((el, i) => (el.hidden = original[i]))
+    game.inert = true
+    $('#overlay').hidden = false
+  }
+}

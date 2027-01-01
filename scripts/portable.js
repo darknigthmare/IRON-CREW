@@ -9,7 +9,7 @@ const { output } = await build({
     write: false,
     cssCodeSplit: false,
     modulePreload: false,
-    assetsInlineLimit: 100000,
+    assetsInlineLimit: 4 * 1024 * 1024,
     rollupOptions: { input: 'src/main.js', output: { inlineDynamicImports: true, format: 'iife' } },
   },
 })
@@ -24,8 +24,8 @@ const html = (await readFile('index.html', 'utf8'))
   .replace(/<link rel="preload"[^>]+>/, () => '<style>' + css + '</style>')
   .replace(/<script [^>]+><\/script>/, () => '<script>' + js + '</script>')
   .replace('</body>', () => '<script type="text/plain" id="licences">' + credits() + '</script></body>')
-if (css.includes('/assets/') || output.some((f) => f.fileName.endsWith('woff2')))
-  throw Error('Police externe')
+if (css.includes('/assets/') || output.some((f) => f.type === 'asset' && !f.fileName.endsWith('.css')))
+  throw Error('Ressource externe inattendue')
 await mkdir('build', { recursive: true })
 await writeFile('build/IRON-CREW.html', html)
 console.log('build/IRON-CREW.html')

@@ -3,7 +3,11 @@ import { readFileSync } from 'node:fs'
 
 export function credits() {
   const sources = ['three', '@fontsource/barlow', '@fontsource/barlow-condensed', '@fontsource/ibm-plex-mono']
-  return sources.map((id) => id + '\n' + readFileSync(`node_modules/${id}/LICENSE`, 'utf8')).join('\n\n')
+  return (
+    readFileSync('docs/TEXTURES.txt', 'utf8') +
+    '\n' +
+    sources.map((id) => id + '\n' + readFileSync(`node_modules/${id}/LICENSE`, 'utf8')).join('\n\n')
+  )
 }
 
 export default defineConfig({

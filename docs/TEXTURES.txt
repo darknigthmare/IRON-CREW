@@ -1,0 +1,31 @@
+IRON CREW 0.2 — Matières et feuillage
+
+Les cartes de couleur et de normales OpenGL de src/textures sont des
+adaptations WebP des textures 1K de Poly Haven disponibles sous CC0.
+La texture de feuillage utilise la couleur et le masque alpha du feuillage
+de Jacaranda Tree. Son maillage n’est pas repris.
+
+Licence et conditions
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+soil, soil-normal — Rob Tuytel
+https://polyhaven.com/a/brown_mud_dry
+
+steel, steel-normal — Rob Tuytel
+https://polyhaven.com/a/green_metal_rust
+
+leather, leather-normal — Rob Tuytel
+https://polyhaven.com/a/fabric_leather_01
+
+meadow, meadow-normal — Charlotte Baglioni
+https://polyhaven.com/a/grass_ground
+
+tiles, tiles-normal — Amal Kumar
+https://polyhaven.com/a/clay_roof_tiles
+
+concrete, concrete-normal — Dimitrios Savva
+https://polyhaven.com/a/hangar_concrete_floor
+
+foliage — Rico Cilliers avec les conseils de Rob Tuytel
+https://polyhaven.com/a/jacaranda_tree

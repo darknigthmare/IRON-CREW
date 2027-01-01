@@ -1,0 +1,43 @@
+# Opérations du Val d’Orne
+
+Les trois missions se déroulent sur les 4 km² de l’académie, à bord de deux variantes fictives du Bélier. Chaque poste libre passe à l’IA. Le chef donne le départ avec **O** si le conducteur est automatisé. Le conducteur humain démarre avec **F**. À chaque halte, immobilisez le char à moins de 30 m du fanion. **M** ouvre la carte et le journal radio.
+
+| Opération | Limite | Parcours et décisions |
+| --- | --- | --- |
+| Iris | 12 min | Confirmez le contact au Belvédère, validez deux disques à la Carrière puis trois au convoi. Réparez les chenilles, confirmez l’embarquement et conduisez les rescapés au poste de secours. |
+| Relais Écho | 18 min | Observez au Belvédère, au convoi et au poste de secours. Rétablissez la radio. Validez huit disques sur les deux passages à la Carrière et au convoi. Au retour vers le sud, les disques restent au nord. Rapport final au pas de tir. |
+| Bastion | 12 min | Après deux cibles mobiles, défendez la Carrière puis le convoi. Chaque secteur impose deux vagues en 75 s, même si vous quittez la zone. Après la Carrière, réparez en huit secondes ou confirmez par radio pour repartir immédiatement avec une chenille abîmée. Évacuez ensuite les rescapés. |
+
+En reconnaissance, le chef ouvre l’écoutille avec **F**, observe **quatre secondes** à l’arrêt puis confirme avec **Espace**. L’équipage dispose d’un obus engagé et de dix-huit en réserve. Le terrain d’essai offre une réserve illimitée et **T** réarme ses trois cibles.
+
+| Variante | Équipage | Chargement |
+| --- | --- | --- |
+| Bélier 04 · `belier` | Conducteur, tireur, chargeur, chef | **A** ou **D** permettent au chargeur de préparer un obus AP ou HE. **Espace** engage la munition quand la culasse est vide. En solo, l’IA assure le poste vacant. |
+| Bélier 04 A · `belierA` | Conducteur, tireur, chef | Le tireur sélectionne le prochain AP ou HE avec **A** ou **D**. Le premier tir utilise l’AP déjà en place. Chaque tir démarre un cycle de 1,8 s. Un changement pendant le cycle s’applique au suivant. |
+
+`rolesFor(vehicle)` dans `src/sim.js` renvoie les postes valides. Choisissez `vehicle` dans les options de `createSim` ou le message réseau `join`. Par défaut, le jeu conserve le 04 manuel. La variante de l’hôte s’impose aux arrivants, y compris dans les deux camps d’un duel. Le serveur refuse le poste de chargeur sur le 04 A et poursuit tout cycle engagé si le tireur part.
+
+Le hors-piste accélère l’usure des chenilles, surtout sous la pluie. Les chocs rapides peuvent immobiliser le moteur. Une dégradation importante réduit la vitesse ou la capacité à tourner. **R** à l’arrêt traite une panne ou révise le système le plus usé si son état est inférieur à 95 %. En cas de panne, un poste IA peut intervenir après 25 s.
+
+## Scénarios et réseau
+
+`src/missions.js` expose `OPERATIONS`, `getRoute(operation, custom)` et `validateCustom(custom)`. L’éditeur utilise une liste ordonnée d’un à quatre sites distincts, du Belvédère (0) au poste de secours (3). Les quatre exercices sont `fixed`, `moving`, `recon` et `defense`. Choisissez 2 à 4 disques par site et un délai de 8, 12, 18 ou 25 minutes. Le retour et la panne moteur à mi-parcours sont indépendants.
+
+```js
+import { createSim, step } from './src/sim.js'
+const custom = { sites: [2, 0, 3, 1], task: 'defense', count: 4, minutes: 12, incident: true, returnHome: true }
+const s = createSim('mission', 'rain', { operation: 'custom', livery: 'sable', custom })
+step(s, { driver: { actions: ['engine'], drive: 1 } }, 1 / 60)
+```
+
+Sur WebSocket `/crew`, un message `join` avec `role` et sans code crée une salle. La réponse `joined` contient son code à cinq caractères. Les arrivants fournissent ce code et un poste libre. Le serveur fixe les règles, filtre les commandes et garde la radio privée par équipage. Une salle vide se met en pause quinze minutes au maximum. Un redémarrage efface les salles.
+
+**Duel chronométré.** L’hôte demande `duel: true` et rejoint A. Un adversaire rejoint avec `team: 'B'`. Les deux équipages parcourent des copies identiques du terrain. Dès qu’un joueur par camp est présent, le décompte de cinq secondes commence. Le premier à terminer gagne. Deux arrivées simultanées ou deux échecs donnent une égalité. Si un seul camp se vide, l’IA prend le relais pendant trente secondes avant le forfait.
+
+## Vérification
+
+- **Parcours.** Sous la pluie avec l’IA et déclenchement immédiat des réparations, la simulation à 30 Hz a mesuré environ 1,70 km en 159 s pour Iris, 3,29 km en 286 s pour Écho et 1,70 km en 176 s pour Bastion. Ces temps de référence excluent l’apprentissage humain.
+- **Éditeur.** Un balayage local à 20 Hz a validé 256 parcours sur 256, soit les 64 ordres non vides de sites sans répétition et les quatre exercices. L’IA a roulé sous la pluie avec quatre disques par halte, une réparation immédiate, le retour obligatoire et une limite de huit minutes. Le plus long a pris environ 421 s.
+- **Réplication.** Le serveur simule à 60 Hz et transmet à 20 Hz. Avec `delta: true`, `decodeSnapshot(previous, packet)` applique les messages `patch` entre les états complets. Sur Écho jouée par l’IA, les 6 221 états décodés étaient identiques aux originaux. Les données JSON représentaient 3,13 Mo contre 21,23 Mo en état complet, soit 85 % de moins hors transport.
+- **Duel local à huit clients.** `node --test tests/duel-network.test.js` a validé un duel complet entre deux équipages de quatre clients WebSocket simultanés. Au Belvédère, A a validé 2 disques sur 2 en 28,60 s de simulation, B aucun. Le serveur a refusé un poste déjà occupé. Après le premier tir, l’IA a repris le chargement HE pendant la déconnexion du chargeur A. Celui-ci a rejoint sa place avant le dernier tir. Les huit clients ont reçu le même verdict et le même temps final.
+- **Portée.** Ce test utilise des commandes scriptées sur une machine locale. La latence Internet, la charge de plusieurs salles et les performances de huit navigateurs avec rendu 3D restent à mesurer.

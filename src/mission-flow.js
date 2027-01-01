@@ -1,0 +1,351 @@
+import { DEFENSE_SECONDS } from './missions.js'
+
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
+const has = (input, key) => input?.actions?.includes(key)
+const parked = (s) => Math.abs(s.speed) < 0.5
+const liveTarget = (s) => s.targets.findIndex((t) => t.active !== false && t.stage === s.stage && !t.down)
+const free = (s) => s.mode === 'training'
+const observing = (s) => s.goal.task === 'recon' && !s.scanned
+const handover = (s) => s.goal.task === 'rescue' || (s.operation === 'bastion' && s.stage === 2)
+
+export function say(s, role, text) {
+  const last = s.radio.at(-1)
+  if (last?.text === text && s.time - last.time < 3) return
+  s.radio.push({ role, text, id: ++s.messageId, time: s.time })
+  if (s.radio.length > 6) s.radio.shift()
+}
+
+const names = { engine: 'moteur', tracks: 'chenilles', radio: 'radio' }
+
+export function objective(s) {
+  if (s.phase !== 'playing') return s.outcome
+  if (s.incident) {
+    if (s.repair) return 'Réparation • ' + names[s.fault] + ' • ' + Math.floor(s.repair * 100) + ' %'
+    if (s.canBypass) return 'Réparer les chenilles ou repartir au ralenti'
+    return 'Panne • ' + names[s.fault] + ' • réparer à l’arrêt'
+  }
+  if (free(s))
+    return liveTarget(s) < 0
+      ? 'Série terminée. Réarmer les cibles ou explorer.'
+      : 'Conduite libre et tir sur cibles'
+  const seconds = Math.max(0, Math.ceil(s.defenseEnd - s.time))
+  if (!s.arrived) {
+    if (s.defenseEnd) return 'Reprendre position • ' + seconds + ' s'
+    return distance(s, s.goal) < 30 ? 'Immobiliser le char sur place' : 'Rejoindre le site et s’arrêter'
+  }
+  if (observing(s))
+    return s.scan < 1 ? 'Observation • ' + Math.floor(s.scan * 100) + ' %' : 'Transmettre le relevé par radio'
+  if (s.goal.task === 'signal') return 'Confirmer la liaison radio avec Iris'
+  if (s.goal.task === 'evac') return 'Débarquement des rescapés'
+  if (s.goal.task === 'return') return 'Transmission du rapport'
+  if (s.defenseEnd && s.nextWave) return 'Deuxième vague imminente • ' + seconds + ' s'
+  if (s.defenseEnd) return 'Défense • Vague ' + s.wave + ' sur 2 • ' + seconds + ' s'
+  if (handover(s) && liveTarget(s) < 0)
+    return s.rescued ? 'Embarquement des rescapés' : 'Contacter l’équipage du convoi'
+  const list = s.targets.filter((t) => t.stage === s.stage)
+  return 'Valider les cibles • ' + list.filter((t) => t.down).length + ' / ' + list.length
+}
+
+export function hint(s, role) {
+  if (s.phase !== 'playing') return s.outcome
+  if (s.duel?.status === 'waiting') return 'En attente de l’équipage adverse. Partagez le code du groupe.'
+  if (s.duel?.status === 'countdown') return 'Départ du duel dans ' + s.duel.remaining + ' s.'
+  if (s.duel?.eliminated) return 'Épreuve interrompue. En attente du résultat adverse.'
+  if (s.incident) {
+    if (s.repair) return 'Maintenir le char immobile.'
+    if (s.canBypass)
+      return role === 'commander'
+        ? 'Réparer en huit secondes ou confirmer par radio pour repartir au ralenti.'
+        : 'Réparer ou attendre la décision du chef.'
+    return 'Lancer la réparation à l’arrêt.'
+  }
+  if (free(s) && liveTarget(s) < 0) return 'Réarmer les cibles pour une nouvelle série.'
+  if (role === 'driver' && s.obstructed)
+    return 'Recentrer le char sur la route pour dégager la vue du tireur.'
+  if (role === 'driver' && s.arrived) return 'Maintenir le char à l’arrêt.'
+  if (role === 'driver' && !s.engine) return 'Démarrer le moteur.'
+  if (s.hold && role !== 'driver' && !s.arrived)
+    return s.commanderPresent && role !== 'commander'
+      ? 'Attendre l’ordre du chef de char.'
+      : 'Donner l’ordre de départ au conducteur.'
+  if (role === 'gunner' && s.vehicle === 'belierA') {
+    if (s.loading) return 'Automate en cycle • ' + s.carried + '. Sélection suivante • ' + s.nextRound + '.'
+    return 'Obus en place • ' + (s.round || 'vide') + '. Sélection suivante • ' + s.nextRound + '.'
+  }
+  if (role === 'loader') {
+    if (s.loading) return 'Chargement en cours.'
+    if (!s.carried && s.ammo) return 'Saisir une munition AP ou HE.'
+    return s.round ? 'Attendre le tir avant de charger.' : 'Introduire la munition dans la culasse.'
+  }
+  if (role === 'driver') {
+    const bearing = Math.atan2(s.goal.x - s.x, s.z - s.goal.z)
+    return Math.cos(bearing - s.yaw) < 0
+      ? 'Faire demi-tour vers le prochain fanion.'
+      : 'Suivre la route et freiner au point de rendez-vous.'
+  }
+  if (role === 'commander' && s.arrived) {
+    if (observing(s))
+      return s.scan < 1
+        ? 'Maintenir l’écoutille ouverte pendant quatre secondes.'
+        : 'Confirmer le relevé par radio.'
+    if (s.goal.task === 'signal') return 'Confirmer le contact radio.'
+    if (liveTarget(s) >= 0)
+      return s.marked < 0
+        ? 'Désigner la prochaine cible.'
+        : 'Cible désignée. Attendre la confirmation du tir.'
+    if (handover(s))
+      return s.rescued ? 'Attendre la fin de l’embarquement.' : 'Confirmer le transfert de l’équipage.'
+  }
+  if (role === 'gunner' && (free(s) || s.arrived) && liveTarget(s) >= 0)
+    return s.round ? 'Viser le centre des disques et tirer.' : 'Attendre le chargeur.'
+  return role === 'commander'
+    ? 'Observer les environs depuis l’écoutille.'
+    : 'Attendre le prochain appel radio.'
+}
+
+function finish(s, phase, text) {
+  s.phase = phase
+  s.outcome = text
+  s.speed = 0
+  s.engine = false
+  say(s, 'radio', text)
+}
+
+function nextStop(s) {
+  if (s.stage === s.route.length - 1) {
+    const result = {
+      iris: 'Iris est à l’abri. Équipage au complet.',
+      echo: 'Relais opérationnel. Registre remis à la base.',
+      bastion: 'Défense réussie. Le convoi est en sécurité.',
+      custom: 'Parcours terminé. Tous les contrôles sont validés.',
+    }
+    return finish(s, 'won', result[s.operation])
+  }
+  const old = s.goal
+  s.goal = s.route[++s.stage]
+  s.arrived = false
+  s.atStop = 0
+  s.marked = -1
+  s.serviced = false
+  s.scan = 0
+  s.scanned = false
+  s.wave = 0
+  s.nextWave = 0
+  s.defenseEnd = 0
+  const heading = s.goal.z > old.z ? 'au sud' : 'au nord'
+  const opening =
+    old.task === 'recon' ? 'Relevé reçu.' : s.rescued ? 'Tout le monde à bord.' : 'Étape validée.'
+  say(s, 'radio', opening + ' Prochaine halte ' + heading + ' • ' + s.goal.label + '.')
+}
+
+// Le choix du chef à la Carrière conserve la dégradation des chenilles.
+// Une intervention ultérieure à l’arrêt peut rattraper ce choix.
+export function breakdown(s, fault, choice = false) {
+  s.incident = true
+  s.fault = fault
+  s.systems[fault] = Math.min(s.systems[fault], 0.42)
+  s.repair = 0
+  s.faultTime = s.time
+  s.engine = false
+  s.canBypass = choice
+  s.atStop = 0
+  s.marked = -1
+  say(
+    s,
+    'driver',
+    choice
+      ? 'Chenille abîmée. Réparez en huit secondes ou confirmez par radio pour repartir au ralenti.'
+      : 'Incident • ' + names[fault] + '. Réparation nécessaire à l’arrêt.',
+  )
+}
+
+function maintenance(s, inputs, dt) {
+  const repair = Object.values(inputs).some((input) => has(input, 'repair'))
+  if (!s.incident) {
+    if (!repair) return false
+    if (!parked(s)) {
+      say(s, 'driver', 'Immobilisez le char avant toute intervention.')
+      return false
+    }
+    const worn = Object.keys(names).sort((a, b) => s.systems[a] - s.systems[b])[0]
+    if (s.systems[worn] >= 0.95) {
+      say(s, 'driver', 'Contrôle terminé. Tous les systèmes sont en bon état.')
+      return false
+    }
+    s.incident = true
+    s.fault = worn
+    s.engine = false
+    s.repair = 0
+  }
+  if (!parked(s)) return true
+  if (!s.repair) {
+    if (s.canBypass && has(inputs.commander, 'mark') && !repair) {
+      s.decision = 'bypass'
+      s.incident = s.canBypass = false
+      s.fault = null
+      say(s, 'commander', 'On repart avec la chenille abîmée. Vitesse réduite.')
+      return true
+    }
+    const fullCrew = Object.keys(inputs).length === (s.vehicle === 'belierA' ? 3 : 4)
+    if (!repair && (s.drill || s.time - s.faultTime < 25 || fullCrew)) return true
+    if (s.canBypass) s.decision = 'repair'
+    s.repair = 0.001
+    say(s, s.vehicle === 'belierA' ? 'driver' : 'loader', 'Intervention en cours • ' + names[s.fault] + '.')
+  }
+  s.repair = Math.min(1, s.repair + dt / (s.canBypass ? 8 : 5))
+  if (s.repair === 1) {
+    s.systems[s.fault] = 1
+    s.fault = null
+    s.incident = s.canBypass = false
+    s.repairs++
+    if(s.drill)s.drill=null
+    s.atStop = 0
+    say(
+      s,
+      'radio',
+      handover(s) && liveTarget(s) < 0
+        ? 'Système rétabli. Confirmez la prise en charge du convoi.'
+        : 'Système rétabli. Reprenez la mission.',
+    )
+  }
+  return true
+}
+
+function designate(s, index) {
+  s.marked = index
+  s.markTime = s.time
+  const t = s.targets[index]
+  const error = Math.atan2(t.x - s.x, s.z - t.z) - s.yaw
+  const side = Math.round((Math.atan2(Math.sin(error), Math.cos(error)) * 180) / Math.PI)
+  const bearing = !side ? 'dans l’axe' : Math.abs(side) + '° à ' + (side < 0 ? 'gauche' : 'droite')
+  say(s, 'commander', 'Disque ' + bearing + ', à ' + Math.round(distance(s, t)) + ' m.')
+}
+
+function scan(s, inputs, dt) {
+  if (!inputs.commander) s.hatchOpen = true
+  const done = s.scan === 1
+  if (!done) s.scan = s.hatch > 0.96 ? Math.min(1, s.scan + dt / 4) : Math.max(0, s.scan - dt / 2)
+  if (!done && s.scan === 1) say(s, 'radio', 'Signal acquis. Confirmez le relevé par radio.')
+  if (s.scan < 1) {
+    if (s.atStop <= dt || has(inputs.commander, 'mark'))
+      say(s, 'radio', 'Chef, ouvrez la trappe et observez quatre secondes.')
+    return
+  }
+  if (inputs.commander && !has(inputs.commander, 'mark')) return
+  if (!inputs.commander) s.hatchOpen = false
+  s.scanned = true
+  s.reports++
+  say(s, 'commander', 'Relevé transmis. Vérifiez le secteur de tir.')
+}
+
+// Chronomètre absolu. Sortir de la zone ou changer de poste ne peut pas
+// réinitialiser une défense. Seule la vague courante est accessible.
+function defenseLimit(s, dt) {
+  if (!s.defenseEnd) return
+  const left = s.defenseEnd - s.time
+  if (left <= 0) finish(s, 'lost', 'Défense interrompue • secteur non validé à temps.')
+  for (const n of [30, 10]) {
+    if (left <= n && left + dt > n) say(s, 'radio', 'Défense • encore ' + n + ' secondes.')
+  }
+}
+
+function openWave(s, wave) {
+  s.wave = wave
+  s.nextWave = 0
+  for (const t of s.targets) if (t.stage === s.stage && t.wave === wave) t.active = true
+  if (s.goal.task === 'defense') {
+    if (wave === 1) s.defenseEnd = s.time + DEFENSE_SECONDS
+    say(
+      s,
+      'radio',
+      wave === 1
+        ? 'Deux vagues en 75 secondes. Désignez les premières cibles.'
+        : 'Deuxième vague. Désignez les disques mobiles.',
+    )
+  } else say(s, 'radio', 'Secteur ouvert au nord. Chef, désignez les disques.')
+}
+
+export function updateMission(s, inputs, dt) {
+  const d = distance(s, s.goal)
+  const wasThere = s.arrived
+  s.arrived = d < 30 && parked(s)
+  s.atStop = s.arrived ? s.atStop + dt : 0
+  const mark = has(inputs.commander, 'mark')
+  if (free(s) && Object.values(inputs).some((input) => has(input, 'reset'))) {
+    for (const t of s.targets) t.down = false
+    s.marked = -1
+    s.atStop = 0
+    say(s, 'radio', 'Cibles réarmées.')
+    return
+  }
+  if (!free(s)) {
+    if (s.time >= s.deadline) return finish(s, 'lost', 'Délai dépassé. La liaison radio est perdue.')
+    if (s.time >= s.deadline - 60 && s.time - dt < s.deadline - 60)
+      say(s, 'radio', 'Une minute avant la perte de liaison.')
+    if (!s.ammo && !s.carried && !s.round && s.targets.some((t) => !t.down))
+      return finish(s, 'lost', 'Réserve de munitions épuisée. Exercice interrompu.')
+    defenseLimit(s, dt)
+    if (s.phase !== 'playing') return
+  }
+  if (maintenance(s, inputs, dt)) return
+  if (!s.arrived) {
+    s.marked = -1
+    if (!s.scanned) s.scan = 0
+    if (mark) say(s, 'commander', 'Rejoindre le point de rendez-vous et s’arrêter pour confirmer.')
+    if (!s.warned && d < 63) {
+      s.warned = true
+      say(s, 'commander', s.goal.label + ' en vue. Ralentir puis immobiliser le char.')
+    }
+    return
+  }
+
+  s.warned = false
+  const confirm = mark || (!inputs.commander && s.atStop > 2.5)
+  const { task, fault, count } = s.goal
+  if (task === 'signal') {
+    if (!wasThere) say(s, 'radio', 'Belvédère atteint. Chef de char, confirmez la liaison avec Iris.')
+    if (confirm) nextStop(s)
+    return
+  }
+  if (task === 'evac' || task === 'return') {
+    if (!wasThere) say(s, 'radio', s.goal.label + '. Maintenez l’arrêt pour le transfert.')
+    if (s.atStop >= 4) nextStop(s)
+    return
+  }
+
+  if (fault && !s.serviced && (s.operation === 'echo' || s.operation === 'custom')) {
+    s.serviced = true
+    return breakdown(s, fault)
+  }
+  if (observing(s)) return scan(s, inputs, dt)
+  if (!free(s) && s.operation !== 'iris' && count && !s.wave) return openWave(s, 1)
+  const next = liveTarget(s)
+  if (next !== -1) {
+    if (!wasThere) say(s, 'radio', s.goal.label + '. Chef, désignez les disques du parcours.')
+    if (s.marked === -1 && confirm) designate(s, next)
+    return
+  }
+  if (free(s)) return
+  if (task === 'defense' && s.wave === 1) {
+    if (!s.nextWave) {
+      s.nextWave = s.time + 3
+      say(s, 'radio', 'Première vague validée. Rechargez.')
+    }
+    if (s.time >= s.nextWave) openWave(s, 2)
+    return
+  }
+  s.defenseEnd = 0
+  if (fault && !s.serviced) {
+    s.serviced = true
+    return breakdown(s, fault, s.operation === 'bastion')
+  }
+  if (handover(s)) {
+    if (!s.rescued && confirm) {
+      s.rescued = true
+      s.atStop = 0
+      say(s, 'radio', 'Embarquement en cours. Maintenez l’arrêt.')
+    }
+    if (!s.rescued || s.atStop <= 4) return
+  }
+  nextStop(s)
+}

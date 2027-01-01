@@ -1,5 +1,5 @@
 // Instruments embarqués, texturés sur des pupitres 3D. Aucune superposition écran.
-import { colors, paintSurface, quarter } from './armor.js'
+import { colors, group, paintSurface, quarter } from './armor.js'
 const { dark, panel, rubber, steel, steelLight, paint, black, yellow, red } = colors
 const PI = Math.PI
 const amber = '#ffd083'
@@ -42,10 +42,15 @@ function gauge(c, x, y, name, value, max, digits) {
     c.rotate(a)
     rect(c, color, major ? -2.5 : -1, -101, major ? 5 : 2, major ? 14 : 8)
     c.restore()
-    if (major)
-      label(c, String(Math.round((max * i) / 30)), Math.sin(a) * 70, -Math.cos(a) * 70 + 7, 20, color)
+    if (major) label(c, String(Math.round((max * i) / 30)), Math.sin(a) * 70, -Math.cos(a) * 70 + 7, 20, color)
   }
   label(c, name, 0, -26, 19)
+  const reflection = c.createLinearGradient(-64, -94, 56, 94)
+  reflection.addColorStop(0, '#b8d7e513')
+  reflection.addColorStop(0.45, '#d1e9ff08')
+  reflection.addColorStop(0.5, '#14180511')
+  reflection.addColorStop(1, '#01020933')
+  dot(c, reflection, 0, 0, 108)
   c.save()
   c.rotate((Math.min(value / max, 1) - 0.5) * 1.5 * PI)
   rect(c, '#fb7641', -3, -95, 6, 112)
@@ -105,19 +110,35 @@ function lights(c, x, rows) {
   })
 }
 
+function diagnostic(s) {
+  if (s.incident && s.repair) return ['RÉP. ' + Math.round(100 * s.repair) + '%', amber]
+  if (s.incident) return [{ engine: 'MOTEUR', tracks: 'CHENILLE', radio: 'RADIO' }[s.fault] || 'DÉFAUT', orange]
+  const systems = s.systems || {}
+  for (const [k, name] of [
+    ['engine', 'MOTEUR'],
+    ['tracks', 'CHENILLE'],
+    ['radio', 'RADIO'],
+  ]) {
+    if (systems[k] < 0.6) return [name, amber]
+  }
+  return ['DÉFAUT', false]
+}
+
 function status(c, s) {
   const { carried, round, loading } = s
   const msg = loading ? 'CYCLE' : round ? 'PRÊT' : carried ? 'EN MAIN' : 'VIDE'
   const color = loading || !round ? amber : mint
   monitor(c, 21, 33, 432, 234)
-  label(c, 'CULASSE', 238, 83, 29, mint)
+  label(c, s.vehicle === 'belierA' ? 'AUTO · 04 A' : 'CULASSE', 238, 83, 29, mint)
   label(c, msg + (round || carried ? ' · ' + (round || carried) : ''), 238, 162, 51, color)
   rect(c, '#2f473c', 46, 202, 380, 19)
   rect(c, color, 46, 202, 380 * (loading || (round ? 1 : 0)), 19)
   lights(c, 498, [
     ['RÉSERVE ' + (s.mode === 'training' ? '∞' : s.ammo), s.ammo > 0 && mint],
-    [carried && round ? 'EN MAIN ' + carried : 'RECUL', carried && round ? amber : s.recoil > 0.1 && orange],
-    ['DÉFAUT', s.incident && orange],
+    s.vehicle === 'belierA'
+      ? ['SUIVANT ' + (s.nextRound || 'AP'), amber]
+      : [carried && round ? 'EN MAIN ' + carried : 'RECUL', carried && round ? amber : s.recoil > 0.1 && orange],
+    diagnostic(s),
   ])
 }
 
@@ -128,6 +149,10 @@ function drawPanel(s, role, { ctx: c, w, h }, compact) {
   steel.addColorStop(0.87, '#343937')
   steel.addColorStop(1, '#282b27')
   rect(c, steel, 0, 0, w, h)
+  // Satinage du métal et traces d'usure sous les instruments.
+  for (let i = 0; i < 128; i++) {
+    rect(c, i % 2 ? '#f5ebc40d' : '#0b0c0b21', (i * 977) % w, (i * 31) % h, 2 + ((i * 137) % 57), 1)
+  }
   for (const x of [10, w - 10]) {
     for (const y of [10, h - 10]) {
       dot(c, '#171715', x, y, 9)
@@ -144,14 +169,14 @@ function drawPanel(s, role, { ctx: c, w, h }, compact) {
     lights(c, compact ? 845 : 957, [
       [s.engine ? 'CONTACT' : 'ARRÊT', s.engine ? mint : amber],
       [s.speed < -0.1 ? 'RECUL' : 'MARCHE', Math.abs(s.speed) > 0.1 && amber],
-      ['DÉFAUT', s.incident && orange],
+      diagnostic(s),
     ])
   } else if (role === 'commander') {
     navigation(c, s, 49)
     lights(c, 414, [
       [s.hold ? 'HALTE' : 'EN ROUTE', s.hold ? amber : mint],
       ['TRAPPE', s.hatch > 0.1 && amber],
-      [s.incident ? 'DÉFAUT' : 'PRÊT', s.incident ? orange : s.round && mint],
+      diagnostic(s)[1] ? diagnostic(s) : ['PRÊT', s.round && mint],
     ])
   } else {
     status(c, s)
@@ -170,8 +195,70 @@ function drawPanel(s, role, { ctx: c, w, h }, compact) {
   rect(c, falloff, 0, 0, w, h)
 }
 
+// Couronnes et cadres à la même échelle que les glyphes du pupitre. Leur
+// parent suit l'inclinaison de la face avant, même après redimensionnement.
+function hardware(f, face, role, pixels, width, compact = false) {
+  const scale = width / pixels
+  const dx = (pixel) => (pixel - pixels * 0.5) * scale
+  const dy = (pixel) => (150 - pixel) * scale
+  const { bevel, rim } = f
+  function screen(x, y, w, h) {
+    for (const k of [-1, 1]) {
+      bevel(
+        face,
+        black,
+        dx(x + w * 0.5),
+        dy(y + h * 0.5) + k * (h / 2 + 6) * scale,
+        0.003,
+        (w + 18) * scale,
+        0.009,
+        0.014,
+      )
+      bevel(
+        face,
+        panel,
+        dx(x + w * 0.5),
+        dy(y + h * 0.5) + k * (h / 2 + 7) * scale,
+        0.01,
+        (w + 15) * scale,
+        0.004,
+        0.004,
+      )
+      bevel(
+        face,
+        black,
+        dx(x + w * 0.5) + k * (w / 2 + 6) * scale,
+        dy(y + h * 0.5),
+        0.003,
+        0.009,
+        h * scale,
+        0.014,
+      )
+      bevel(face, panel, dx(x + w * 0.5) + k * (w / 2 + 7) * scale, dy(y + h * 0.5), 0.01, 0.004, h * scale, 0.004)
+    }
+  }
+  if (role === 'driver') {
+    for (const cx of compact ? [337] : [145, 420]) {
+      const r = scale * 117
+      rim(face, rubber, dx(cx), 0, 0.003, r, r, 0.117)
+      rim(face, steel, dx(cx), 0, 0.01, r * 0.967, r * 0.967, 0.044)
+      rim(face, panel, dx(cx), 0, 0.012, r * 0.993, r * 0.993, 0.038)
+    }
+    screen(compact ? 503 : 597, 47, 300, 203)
+  } else if (role === 'commander') {
+    screen(49, 47, 300, 203)
+  } else {
+    screen(21, 33, 432, 234)
+    if (role === 'gunner') screen(752, 33, 295, 234)
+  }
+  const lamp = { driver: compact ? 845 : 957, commander: 414, loader: 498, gunner: 498 }[role]
+  for (let i = 0; i < 3; i++) {
+    rim(face, steel, dx(lamp + 14), dy(81 + i * 70), 0.002, 0.012, 0.012, 0.028)
+  }
+}
+
 export function dashboard(f, parent, role, x, y, z, width) {
-  const { box, round, nut, sign } = f
+  const { bevel: box, round, nut, sign } = f
   const pixels = { driver: 1200, gunner: 1080, loader: 760, commander: 690 }[role]
   const height = (width * 300) / pixels
   const surface = paintSurface(pixels, 300, () => {})
@@ -180,6 +267,15 @@ export function dashboard(f, parent, role, x, y, z, width) {
   box(parent, dark, x, y, z + 0.032, width + 0.024, height + 0.025, 0.074, tilt)
   const display = sign(parent, surface, x, y + 0.014, z + 0.069, width, height, tilt)
   display.userData.console = role
+  const front = group(parent, x, y + 0.014, z + 0.069)
+  front.rotation.x = tilt
+  hardware(f, front, role, pixels, width)
+  const portrait = role === 'driver' && group(parent, x, y + 0.014, z + 0.069)
+  if (portrait) {
+    portrait.rotation.x = tilt
+    hardware(f, portrait, role, pixels, width, true)
+    portrait.visible = false
+  }
   for (const side of [-1, 1]) {
     const bx = x + side * (width * 0.5 + 0.012)
     for (const k of [-1, 1]) {
@@ -213,11 +309,33 @@ export function dashboard(f, parent, role, x, y, z, width) {
         quarter + tilt,
       )
       box(parent, paint, cx + 0.034, cy, z + 0.07 + i * 0.012, 0.045, 0.023, 0.01, tilt)
+      const shield = i === 0 ? red : panel
+      for (const side of [-1, 1]) {
+        box(parent, shield, cx - 0.034 + side * 0.029, cy, z + 0.081 + i * 0.013, 0.006, 0.056, 0.054, tilt)
+      }
+      f.rim(parent, steel, cx - 0.034, cy, z + 0.09 + i * 0.013, 0.02, 0.02, 0.034, tilt)
+      for (let line = 0; line < 2; line++)
+        f.box(
+          parent,
+          black,
+          cx + 0.031,
+          cy + 0.005 - 0.008 * line,
+          z + 0.077 + i * 0.012,
+          0.025 + i * 0.004,
+          0.002,
+          0.001,
+          tilt,
+        )
     }
     box(parent, yellow, cx, y - 0.111, z + 0.092, 0.127, 0.011, 0.009)
   }
   let elapsed = 1
   return (s, dt, visible, compact) => {
+    if (portrait && portrait.visible !== !!compact) {
+      portrait.visible = !!compact
+      front.visible = !compact
+      elapsed = 1
+    }
     elapsed += dt
     if (visible && elapsed > 1 / 12) {
       drawPanel(s, role, surface, compact)
