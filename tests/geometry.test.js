@@ -186,3 +186,46 @@ test('le centre des quatre sabords reste dégagé pour les deux variantes', () =
     }
   }
 })
+
+test('puits conducteur fermé et panier dégagé jusqu’aux repose-pieds sur un tour complet', () => {
+  const { scene, state, update } = fixture()
+  const hull = scene.getObjectByName('VBC Bélier 04')
+  const basket = scene.getObjectByName('Panier de tourelle')
+  const turret = basket.parent
+  const plates = [...hull.children, ...turret.children].filter((obj) => obj.isMesh)
+  const deck = []
+  basket.traverse((obj) => {
+    if (obj.isMesh) deck.push(obj)
+  })
+  const ray = new THREE.Raycaster()
+  function top(frame, x, y, z, surfaces) {
+    ray.set(
+      frame.localToWorld(new THREE.Vector3(x, y, z)),
+      new THREE.Vector3(0, -1, 0).transformDirection(frame.matrixWorld),
+    )
+    const [hit] = ray.intersectObjects(surfaces, false)
+    assert.ok(hit, 'aucune plaque sous les pieds en ' + [x, y, z])
+    return y - hit.distance
+  }
+  update('driver')
+  scene.updateMatrixWorld()
+  for (const x of [-0.54, -0.139, 0, 0.139, 0.54]) {
+    for (const z of [-3.16, -2.84, -2.33, -2.14]) {
+      const footwell = top(hull, x, 1.04, z, plates)
+      assert.ok(footwell >= 0.429 && footwell <= 0.441, 'plancher à ' + footwell)
+    }
+  }
+  for (let i = 0; i < 12; i++) {
+    state.turret = (i * Math.PI) / 6
+    update('gunner')
+    scene.updateMatrixWorld()
+    const edge = top(turret, 1.355, 1.49, 0, plates)
+    assert.ok(Math.abs(edge - 1.022) < 1e-5, 'fond de couronne à ' + edge)
+    for (const k of [-1, 1]) {
+      const chassis = top(turret, k * 0.55, 1.87, -0.905, plates)
+      assert.ok(Math.abs(chassis - 1.008) < 1e-5, 'passage de la couronne obstrué à ' + chassis)
+      const floor = top(turret, k * 0.55, 1.61, -0.905, deck)
+      assert.ok(Math.abs(floor - (k > 0 ? 1.21 : 1.16)) < 0.01, 'appui à ' + floor)
+    }
+  }
+})

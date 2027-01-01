@@ -12,14 +12,11 @@ import {
   validateCustom,
 } from './missions.js'
 import { say, updateMission, objective, breakdown } from './mission-flow.js'
+import { rolesFor } from './crew-roles.js'
+import { crewOrders, guideDriver, pace, prepareRound, syncCrew, tracking, watchHatch } from './crew-ai.js'
 export { hint } from './mission-flow.js'
+export { ROLES, rolesFor } from './crew-roles.js'
 
-export const ROLES = ['driver', 'gunner', 'loader', 'commander']
-const AUTOMATIC_ROLES = ROLES.filter((role) => role !== 'loader')
-export function rolesFor(vehicle = 'belier') {
-  if (vehicle === 'belier') return ROLES
-  return vehicle === 'belierA' ? AUTOMATIC_ROLES : []
-}
 export const TURN_RATE = 0.56
 export const LIFT_RATE = 0.22
 export const MISSION_SECONDS = OPERATIONS[0].minutes * 60
@@ -85,10 +82,14 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
     distance: 0,
     engine: false,
     hold: free,
+    slow: false,
+    holdFire: false,
+    crewAI: {},
     steering: 0,
     brake: false,
     hatch: 0,
     hatchOpen: false,
+    aiHatch: false,
     turret: 0,
     elevation: 0,
     recoil: 0,
@@ -106,6 +107,7 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
     atStop: 0,
     incident: false,
     repair: 0,
+    repairer: null,
     rescued: false,
     radio: [],
     messageId: 0,
@@ -123,11 +125,23 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
           ', ici Iris. Équipage isolé. Rejoignez le Belvédère, plein nord.'
         : (spec?.title ?? 'Exercice libre') + ' • première halte au nord, ' + s.goal.label + '.',
   )
+  syncCrew(s, {})
   return s
 }
 
-// A human may leave the controls on the wrong side of a building, far
-// from the road. Only search this small local grid after an actual block.
+// Une relève peut avoir lieu derrière un bâtiment. L'IA vérifie le couloir
+// devant les chenilles avant de lancer une recherche sur la grille locale.
+function obstacleAhead(s) {
+  const speed = Math.max(0, s.speed)
+  const horizon = 4 + speed * 0.3 + speed ** 2 / (s.weather === 'rain' ? 7.5 : 10.4)
+  const dx = Math.sin(s.yaw)
+  const dz = -Math.cos(s.yaw)
+  for (let d = 2; d <= horizon; d += 2) {
+    if (blocked(s.x + dx * d, s.z + dz * d, 2.5)) return true
+  }
+  return false
+}
+
 function detour(s) {
   const z = s.z + clamp(s.goal.z - s.z, -62, 62)
   const target = { x: roadX(z), z }
@@ -167,16 +181,26 @@ function detour(s) {
 
 function driveAI(s) {
   if (s.obstructed && distance(s, s.goal) < 6) s.obstructed = false
-  if (s.hold || (s.arrived && !s.obstructed) || s.incident || s.time < 1.2) return { drive: 0, steer: 0 }
+  if (s.hold || (s.arrived && !s.obstructed) || s.incident || s.time < 1.2) return { brake: !parked(s) }
   if (!s.engine) {
     s.engine = true
     say(s, 'driver', 'Moteur en marche. Direction ' + s.goal.label + '.')
   }
-  if (s.detour?.length && distance(s, s.detour.at(-1)) < 1.4) s.detour.pop()
+  if (!s.detour?.length && s.time >= (s.checkRoad ?? 0)) {
+    s.checkRoad = s.time + 0.2
+    if (obstacleAhead(s)) {
+      s.detour = detour(s)
+      if (s.detour.length) {
+        say(s, 'driver', 'Passage encombré. Je contourne.')
+        s.brake = !parked(s)
+      }
+    }
+  }
+  if (s.detour?.length && distance(s, s.detour.at(-1)) < 1.4) s.detour = s.detour.slice(0, -1)
   const via = s.detour?.at(-1)
   if (via) {
     const turn = angle(Math.atan2(via.x - s.x, s.z - via.z) - s.yaw)
-    const drive = Math.min(7, distance(s, via) * 1.2) / 17
+    const drive = Math.min(7, pace(s), distance(s, via) * 1.2) / 17
     return { drive: drive * clamp(1 - Math.abs(turn) * 2, 0, 1), steer: clamp(turn * 3, -1, 1) }
   }
   const d = distance(s, s.goal)
@@ -184,18 +208,22 @@ function driveAI(s) {
   const z = s.z + Math.sign(s.goal.z - s.z) * look
   const x = z === s.goal.z ? s.goal.x : roadX(z)
   const turn = angle(Math.atan2(x - s.x, s.z - z) - s.yaw)
-  const drive = d < 6 ? 0 : Math.min(0.94, Math.sqrt(Math.max(0, d - 5) * 7) / 17)
+  const drive = d < 6 ? 0 : Math.min(pace(s), Math.sqrt(Math.max(0, d - 5) * 7)) / 17
   return { drive: drive * clamp(1 - Math.abs(turn), 0, 1), steer: clamp(turn * 3, -1, 1) }
 }
 
 function moveHull(s, input, dt) {
-  if (input) s.detour = null
+  if (input) {
+    s.detour = null
+    s.checkRoad = 0
+  }
   if (has(input, 'engine') && !s.incident) {
     s.engine = !s.engine
     say(s, 'driver', s.engine ? 'Moteur en marche.' : 'Moteur coupé.')
   }
-  const { drive = 0, steer = 0 } = input || driveAI(s)
-  s.brake = has(input, 'brake') || (s.brake && !parked(s))
+  const ai = input ? null : driveAI(s)
+  const { drive = 0, steer = 0 } = input || ai
+  s.brake = has(input, 'brake') || !!ai?.brake || (s.brake && !parked(s))
   const road = onRoad(s.x, s.z)
   const power = s.engine && !s.incident && !s.brake
   const traction = Math.min(1, s.systems.tracks + 0.15)
@@ -250,12 +278,13 @@ function loader(s, input, dt) {
     }
     return
   }
-  const take = has(input, 'he') ? 'HE' : has(input, 'ap') || (!input && !s.round && !s.carried) ? 'AP' : ''
+  const take = input ? (has(input, 'he') ? 'HE' : has(input, 'ap') ? 'AP' : '') : prepareRound(s)
   if (take && (s.carried || s.ammo)) {
     if (!s.carried && !isFree(s)) s.ammo--
     s.carried = take
   }
-  if (s.carried && !s.round && (!input || has(input, 'load'))) s.loading = 0.001
+  const load = input ? has(input, 'load') : !s.incident && !s.recoil
+  if (s.carried && !s.round && load) s.loading = 0.001
   else if (has(input, 'load'))
     say(s, 'loader', s.round ? 'Culasse déjà chargée.' : 'Saisir une munition avant de charger.')
 }
@@ -368,20 +397,25 @@ function fire(s, automatic = false) {
 function aim(s, input, dt) {
   s.recoil = Math.max(0, s.recoil - dt * 1.8)
   if (input) {
+    if (s.obstructed) s.obstructed = false
     s.turret = angle(s.turret + (input.turn || 0) * dt * TURN_RATE)
     s.elevation = clamp(s.elevation + (input.lift || 0) * dt * LIFT_RATE, -0.31, 0.48)
     if (has(input, 'fire')) fire(s)
   } else {
-    const target = s.targets[s.marked]
+    if (s.incident) return
+    const target = tracking(s)
     const { turn, lift } = target ? aimAt(s, target) : { turn: -s.turret, lift: -s.elevation }
     s.turret = angle(s.turret + clamp(turn, -dt * TURN_RATE, dt * TURN_RATE))
     s.elevation = clamp(s.elevation + clamp(lift, -dt * LIFT_RATE, dt * LIFT_RATE), -0.31, 0.48)
     if (
       target &&
+      !s.holdFire &&
       s.round &&
       !s.recoil &&
       s.time >= (s.retrySight ?? 0) &&
       s.time - s.markTime > 1.3 &&
+      (s.crewAI?.gunner?.task === 'track' || s.crewAI?.gunner?.task === 'blocked') &&
+      s.time - s.crewAI.gunner.since > 0.45 &&
       Math.hypot(turn, lift) < 0.006
     )
       fire(s, true)
@@ -399,6 +433,7 @@ export function step(s, inputs, dt) {
   if (s.commanderPresent && !inputs.commander && !isFree(s)) s.hold = false
   s.commanderPresent = !!inputs.commander
   s.time += dt
+  crewOrders(s, inputs, say)
 
   if (has(inputs.commander, 'hatch')) s.hatchOpen = !s.hatchOpen
   s.hatch = approach(s.hatch, s.hatchOpen ? 1 : 0, dt * 1.35)
@@ -410,10 +445,13 @@ export function step(s, inputs, dt) {
     say(s, 'commander', s.hold ? 'Conducteur, halte.' : 'Conducteur, en route pour ' + s.goal.label + '.')
   }
   moveHull(s, inputs.driver, dt)
+  guideDriver(s, inputs, say)
   if (!automatic) loader(s, inputs.loader, dt)
   if (s.operation !== 'iris') animateTargets(s)
   aim(s, inputs.gunner, dt)
   if (automatic) automaticLoader(s, inputs.gunner, dt)
   updateMission(s, inputs, dt)
+  watchHatch(s, inputs)
+  syncCrew(s, inputs)
   s.objective = objective(s)
 }

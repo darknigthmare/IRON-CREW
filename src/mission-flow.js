@@ -1,4 +1,6 @@
 import { DEFENSE_SECONDS } from './missions.js'
+import { mechanic, interventionDelay } from './crew-ai.js'
+import { rolesFor } from './crew-roles.js'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const has = (input, key) => input?.actions?.includes(key)
@@ -16,6 +18,11 @@ export function say(s, role, text) {
 }
 
 const names = { engine: 'moteur', tracks: 'chenilles', radio: 'radio' }
+const offers = {
+  engine: 'Je peux vérifier le moteur.',
+  tracks: 'Je peux m’occuper des chenilles.',
+  radio: 'Je peux rétablir la radio.',
+}
 
 export function objective(s) {
   if (s.phase !== 'playing') return s.outcome
@@ -89,6 +96,7 @@ export function hint(s, role) {
         ? 'Maintenir l’écoutille ouverte pendant quatre secondes.'
         : 'Confirmer le relevé par radio.'
     if (s.goal.task === 'signal') return 'Confirmer le contact radio.'
+    if (s.holdFire && s.marked >= 0) return 'Le tireur suit le disque. Autoriser le tir avec X.'
     if (liveTarget(s) >= 0)
       return s.marked < 0
         ? 'Désigner la prochaine cible.'
@@ -145,6 +153,7 @@ export function breakdown(s, fault, choice = false) {
   s.fault = fault
   s.systems[fault] = Math.min(s.systems[fault], 0.42)
   s.repair = 0
+  s.repairer = null
   s.faultTime = s.time
   s.engine = false
   s.canBypass = choice
@@ -160,7 +169,7 @@ export function breakdown(s, fault, choice = false) {
 }
 
 function maintenance(s, inputs, dt) {
-  const repair = Object.values(inputs).some((input) => has(input, 'repair'))
+  const repair = rolesFor(s.vehicle).find((role) => has(inputs[role], 'repair'))
   if (!s.incident) {
     if (!repair) return false
     if (!parked(s)) {
@@ -172,10 +181,7 @@ function maintenance(s, inputs, dt) {
       say(s, 'driver', 'Contrôle terminé. Tous les systèmes sont en bon état.')
       return false
     }
-    s.incident = true
-    s.fault = worn
-    s.engine = false
-    s.repair = 0
+    breakdown(s, worn)
   }
   if (!parked(s)) return true
   if (!s.repair) {
@@ -183,22 +189,31 @@ function maintenance(s, inputs, dt) {
       s.decision = 'bypass'
       s.incident = s.canBypass = false
       s.fault = null
+      s.repairer = null
       say(s, 'commander', 'On repart avec la chenille abîmée. Vitesse réduite.')
       return true
     }
-    const fullCrew = Object.keys(inputs).length === (s.vehicle === 'belierA' ? 3 : 4)
-    if (!repair && (s.drill || s.time - s.faultTime < 25 || fullCrew)) return true
+    const helper = mechanic(s, inputs)
+    if (!repair) {
+      const elapsed = s.time - s.faultTime
+      const volunteer = elapsed >= 3 ? helper : null
+      if (volunteer && s.repairer !== volunteer) say(s, volunteer, offers[s.fault])
+      s.repairer = volunteer ?? null
+      if (!helper || elapsed < interventionDelay(s)) return true
+    }
     if (s.canBypass) s.decision = 'repair'
     s.repair = 0.001
-    say(s, s.vehicle === 'belierA' ? 'driver' : 'loader', 'Intervention en cours • ' + names[s.fault] + '.')
+    s.repairer = repair || helper
+    say(s, s.repairer, 'Intervention en cours • ' + names[s.fault] + '.')
   }
   s.repair = Math.min(1, s.repair + dt / (s.canBypass ? 8 : 5))
   if (s.repair === 1) {
     s.systems[s.fault] = 1
     s.fault = null
+    s.repairer = null
     s.incident = s.canBypass = false
     s.repairs++
-    if(s.drill)s.drill=null
+    if (s.drill) s.drill = null
     s.atStop = 0
     say(
       s,
@@ -222,7 +237,7 @@ function designate(s, index) {
 }
 
 function scan(s, inputs, dt) {
-  if (!inputs.commander) s.hatchOpen = true
+  if (!inputs.commander && !s.hatchOpen) s.hatchOpen = s.aiHatch = true
   const done = s.scan === 1
   if (!done) s.scan = s.hatch > 0.96 ? Math.min(1, s.scan + dt / 4) : Math.max(0, s.scan - dt / 2)
   if (!done && s.scan === 1) say(s, 'radio', 'Signal acquis. Confirmez le relevé par radio.')
@@ -232,7 +247,6 @@ function scan(s, inputs, dt) {
     return
   }
   if (inputs.commander && !has(inputs.commander, 'mark')) return
-  if (!inputs.commander) s.hatchOpen = false
   s.scanned = true
   s.reports++
   say(s, 'commander', 'Relevé transmis. Vérifiez le secteur de tir.')
@@ -289,6 +303,7 @@ export function updateMission(s, inputs, dt) {
   }
   if (maintenance(s, inputs, dt)) return
   if (!s.arrived) {
+    if (inputs.driver && !parked(s)) s.obstructed = false
     s.marked = -1
     if (!s.scanned) s.scan = 0
     if (mark) say(s, 'commander', 'Rejoindre le point de rendez-vous et s’arrêter pour confirmer.')
@@ -323,6 +338,16 @@ export function updateMission(s, inputs, dt) {
   if (next !== -1) {
     if (!wasThere) say(s, 'radio', s.goal.label + '. Chef, désignez les disques du parcours.')
     if (s.marked === -1 && confirm) designate(s, next)
+    if (
+      s.marked >= 0 &&
+      !inputs.gunner &&
+      inputs.loader &&
+      !s.round &&
+      !s.loading &&
+      s.time - s.markTime >= 3 &&
+      s.time - s.markTime - dt < 3
+    )
+      say(s, 'gunner', s.carried ? 'J’attends le chargement.' : 'Chargeur, il me faut un obus.')
     return
   }
   if (free(s)) return

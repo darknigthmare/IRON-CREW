@@ -4,6 +4,7 @@ import { createSim, step, ROLES, rolesFor, intercom } from './sim.js'
 import { validateCustom, OPERATIONS, LIVERIES } from './missions.js'
 import { encodeSnapshot, FULL_INTERVAL } from './net.js'
 import { createDuel, tickDuel } from './duel.js'
+import { syncCrew } from './crew-ai.js'
 
 const send = (ws, payload) => {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(payload))
@@ -16,7 +17,7 @@ const actions = {
   driver: ['engine', 'brake'],
   gunner: ['fire'],
   loader: ['ap', 'he', 'load'],
-  commander: ['hatch', 'mark'],
+  commander: ['hatch', 'mark', 'slow', 'resume', 'holdFire', 'freeFire'],
 }
 const automaticGunner = ['fire', 'ap', 'he']
 const shared = ['order', 'repair', 'reset']
@@ -173,8 +174,12 @@ export function attachCrew(server, path = '/crew') {
   })
 
   function refresh(match) {
+    const a = readInputs(match.A)
+    syncCrew(match.A.state, a)
     if (match.duel) {
-      tickDuel(match.duel, readInputs(match.A), readInputs(match.B), 0)
+      const b = readInputs(match.B)
+      syncCrew(match.B.state, b)
+      tickDuel(match.duel, a, b, 0)
       broadcast(match.B, true)
     }
     broadcast(match.A, true)

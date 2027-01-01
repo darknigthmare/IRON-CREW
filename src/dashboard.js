@@ -42,7 +42,8 @@ function gauge(c, x, y, name, value, max, digits) {
     c.rotate(a)
     rect(c, color, major ? -2.5 : -1, -101, major ? 5 : 2, major ? 14 : 8)
     c.restore()
-    if (major) label(c, String(Math.round((max * i) / 30)), Math.sin(a) * 70, -Math.cos(a) * 70 + 7, 20, color)
+    if (major)
+      label(c, String(Math.round((max * i) / 30)), Math.sin(a) * 70, -Math.cos(a) * 70 + 7, 20, color)
   }
   label(c, name, 0, -26, 19)
   const reflection = c.createLinearGradient(-64, -94, 56, 94)
@@ -112,7 +113,8 @@ function lights(c, x, rows) {
 
 function diagnostic(s) {
   if (s.incident && s.repair) return ['RÉP. ' + Math.round(100 * s.repair) + '%', amber]
-  if (s.incident) return [{ engine: 'MOTEUR', tracks: 'CHENILLE', radio: 'RADIO' }[s.fault] || 'DÉFAUT', orange]
+  if (s.incident)
+    return [{ engine: 'MOTEUR', tracks: 'CHENILLE', radio: 'RADIO' }[s.fault] || 'DÉFAUT', orange]
   const systems = s.systems || {}
   for (const [k, name] of [
     ['engine', 'MOTEUR'],
@@ -137,7 +139,10 @@ function status(c, s) {
     ['RÉSERVE ' + (s.mode === 'training' ? '∞' : s.ammo), s.ammo > 0 && mint],
     s.vehicle === 'belierA'
       ? ['SUIVANT ' + (s.nextRound || 'AP'), amber]
-      : [carried && round ? 'EN MAIN ' + carried : 'RECUL', carried && round ? amber : s.recoil > 0.1 && orange],
+      : [
+          carried && round ? 'EN MAIN ' + carried : 'RECUL',
+          carried && round ? amber : s.recoil > 0.1 && orange,
+        ],
     diagnostic(s),
   ])
 }
@@ -174,9 +179,9 @@ function drawPanel(s, role, { ctx: c, w, h }, compact) {
   } else if (role === 'commander') {
     navigation(c, s, 49)
     lights(c, 414, [
-      [s.hold ? 'HALTE' : 'EN ROUTE', s.hold ? amber : mint],
+      [s.hold ? 'HALTE' : s.slow ? 'RALENTI' : 'EN ROUTE', s.hold || s.slow ? amber : mint],
       ['TRAPPE', s.hatch > 0.1 && amber],
-      diagnostic(s)[1] ? diagnostic(s) : ['PRÊT', s.round && mint],
+      diagnostic(s)[1] ? diagnostic(s) : s.holdFire ? ['TIR BLOQUÉ', amber] : ['PRÊT', s.round && mint],
     ])
   } else {
     status(c, s)
@@ -234,7 +239,16 @@ function hardware(f, face, role, pixels, width, compact = false) {
         h * scale,
         0.014,
       )
-      bevel(face, panel, dx(x + w * 0.5) + k * (w / 2 + 7) * scale, dy(y + h * 0.5), 0.01, 0.004, h * scale, 0.004)
+      bevel(
+        face,
+        panel,
+        dx(x + w * 0.5) + k * (w / 2 + 7) * scale,
+        dy(y + h * 0.5),
+        0.01,
+        0.004,
+        h * scale,
+        0.004,
+      )
     }
   }
   if (role === 'driver') {

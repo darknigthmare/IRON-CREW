@@ -198,3 +198,7 @@
     animation: none !important;
   }
 }
+
+.touch-bottom:has([data-act='tap:X'], [data-act='tap:L']) {
+  max-width: min(510px, 92vw);
+}

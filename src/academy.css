@@ -302,18 +302,10 @@
 .fleet strong {
   font-weight: 600;
 }
-.seats.automatic {
-  grid-template-columns: 1fr 1fr 1fr;
-}
-.seats.automatic button {
-  font-size: 15px;
-  gap: 5px;
-  padding: 11px 6px;
+.seats.automatic button:last-child {
+  grid-column: span 2;
 }
 @media (max-width: 760px) {
-  .seats.automatic {
-    grid-template-columns: 1fr 1fr;
-  }
   .fleet small {
     font-size: 12px;
   }
@@ -332,9 +324,9 @@
   .brief p {
     margin: 8px 0;
   }
-  .brief .seats button {
-    padding-top: 10px;
-    padding-bottom: 10px;
+  .brief .seats img {
+    height: 62px;
+    width: 52px;
   }
   .panel.wide h2 {
     font-size: 34px;

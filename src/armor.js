@@ -30,9 +30,10 @@ function skirts(f, root, side) {
   const x = side * 1.752
   part(
     loft([
-      [1.029, cut(side * 1.427, 0.122, 0.714, 6.341, 0.06)],
-      [1.166, cut(side * 1.427, 0.106, 0.778, 6.531, 0.11)],
-      [1.397, cut(side * 1.28, 0.148, 0.76, 6.231, 0.124)],
+      // Même bord extérieur, retour intérieur raccourci hors du panier.
+      [1.029, cut(side * 1.602, 0.122, 0.364, 6.341, 0.06)],
+      [1.166, cut(side * 1.618, 0.106, 0.396, 6.531, 0.11)],
+      [1.397, cut(side * 1.54, 0.148, 0.24, 6.231, 0.102)],
     ]),
     root,
     olive,
@@ -77,7 +78,8 @@ function skirts(f, root, side) {
       ],
       0.032,
     )
-  for (const z of [-1.89, -0.344, 0.823, 1.856]) bevel(root, dark, side * 1.606, 1.434, z, 0.142, 0.212, 0.088)
+  for (const z of [-1.89, -0.344, 0.823, 1.856])
+    bevel(root, dark, side * 1.606, 1.434, z, 0.142, 0.212, 0.088)
   // Bavette caoutchouc et capot de phare avec cage rapportée.
   bevel(root, rubber, side * 1.47, 1.015, -3.147, 0.603, 0.488, 0.074, -0.277)
   bevel(root, dark, side * 1.47, 1.193, -3.222, 0.616, 0.176, 0.093, -0.14)
@@ -103,7 +105,8 @@ function skirts(f, root, side) {
       0.015,
     )
   }
-  for (let i = -1; i < 2; i++) round(root, rim, lx, 1.474 + i * 0.094, -3.297, 0.011, 0.36, 0.011, 0, 0, quarter)
+  for (let i = -1; i < 2; i++)
+    round(root, rim, lx, 1.474 + i * 0.094, -3.297, 0.011, 0.36, 0.011, 0, 0, quarter)
   round(root, yellow, lx + side * 0.262, 1.381, -3.128, 0.06, 0.147, 0.06, quarter)
 }
 
@@ -145,31 +148,69 @@ function deck(f, root, side) {
   bevel(root, red, side * 1.46, 1.292, 3.48, 0.234, 0.101, 0.04)
 }
 
+// La couronne basse laisse 1,40 m de rayon aux genoux. L'ouverture se
+// resserre au-dessus des cuisses et suit le même axe que le panier.
+const well = (radius) =>
+  Array.from({ length: 48 }, (_, i) => [radius * Math.cos((i * PI) / 24), radius * Math.sin((i * PI) / 24)])
+
 export function makeHull(root, f) {
   root.userData.armor = true
   const { box, nut, sign, bevel, part, round, cable } = f
   const roll = runningGear(root, f)
   // Le glacis et le puits conducteur se resserrent au sommet pour dégager les chenilles.
   part(
-    loft([
-      [0.42, cut(0, 0.178, 2.142, 6.124, 0.225)],
-      [0.79, cut(0, 0, 2.386, 6.913, 0.214)],
-      [0.921, cut(0, -0.002, 2.45, 6.956, 0.081)],
-      [1.008, cut(0, 0.046, 2.552, 6.781, 0.184)],
-    ]),
+    loft(
+      [
+        [0.42, cut(0, -0.047, 2.142, 6.574, 0.225)],
+        [0.79, cut(0, 0, 2.386, 6.913, 0.214)],
+        [0.921, cut(0, -0.002, 2.45, 6.956, 0.081)],
+        [1.008, cut(0, 0.046, 2.552, 6.781, 0.184)],
+      ],
+      cut(0, -2.672, 1.31, 1.26, 0.071),
+    ),
     root,
     dark,
   )
+  // Plancher fermé du conducteur et repose-pieds antidérapants sous les
+  // semelles. La traverse supérieure ne coupe plus les genoux du pilote.
+  box(root, panel, 0, 0.426, -2.672, 1.336, 0.012, 1.282)
+  // Couronne de fond au-dessus des passages des chenilles. Elle ferme les
+  // deux croissants où le panier est plus large que le bas de caisse.
+  f.turn(
+    root,
+    rim,
+    0,
+    0,
+    0,
+    [
+      [1.209, 0.995],
+      [1.414, 0.995],
+      [1.414, 1.022],
+      [1.209, 1.022],
+      [1.209, 0.995],
+    ],
+    0,
+    0,
+    64,
+  )
+  for (const k of [-1, 1]) {
+    bevel(root, rubber, k * 0.139, 0.435, -3.123, 0.171, 0.006, 0.325)
+    for (let i = 0; i < 9; i++) box(root, rim, k * 0.139, 0.439, -3.252 + i * 0.032, 0.142, 0.002, 0.013)
+    bevel(root, rim, k * 0.139, 0.456, -2.96, 0.177, 0.045, 0.013)
+  }
   part(
-    loft([
-      [0.91, cut(0, 0.84, 2.73, 5.2, 0.133)],
-      [1.285, cut(0, 0.74, 3.317, 5.406, 0.305)],
-      [1.53, cut(0, 0.779, 2.924, 5.286, 0.236)],
-    ]),
+    loft(
+      [
+        [0.91, cut(0, 0.84, 2.854, 5.2, 0.133)],
+        [1.285, cut(0, 0.74, 3.317, 5.406, 0.305)],
+        [1.53, cut(0, 0.779, 2.924, 5.286, 0.236)],
+      ],
+      well(1.4),
+    ),
     root,
     armor,
   )
-  bevel(root, olive, 0, 0.811, -3.328, 2.336, 0.527, 0.146, -0.449)
+  bevel(root, olive, 0, 0.855, -3.328, 2.336, 0.44, 0.146, -0.449)
   bevel(root, armor, 0, 1.069, -3.326, 2.673, 0.129, 0.506, -0.529)
   bevel(root, olive, 0, 1.414, 3.344, 3.316, 0.19, 0.23)
   for (const side of [-1, 1]) {
@@ -267,13 +308,37 @@ export function makeTurret(turret, f) {
       for (let j = 0; j < 420; j++) c.fillRect((j * 171) % 512, (j * 53) % 214, j % 4, 1 + (j % 5))
     }),
   )
-  round(turret, black, 0, 1.59, 0, 1.31, 0.17, 1.327)
+  turn(
+    turret,
+    black,
+    0,
+    0,
+    0,
+    [
+      [1.395, 1.526],
+      [1.444, 1.526],
+      [1.444, 1.609],
+      [1.403, 1.658],
+      [1.357, 1.691],
+      [1.298, 1.691],
+      [1.298, 1.679],
+      [1.351, 1.641],
+      [1.395, 1.608],
+      [1.395, 1.526],
+    ],
+    0,
+    0,
+    64,
+  )
   part(
-    loft([
-      [1.587, cut(0, 0.076, 2.295, 2.844, 0.42)],
-      [1.713, cut(0, 0.047, 2.796, 3.218, 0.29)],
-      [1.788, cut(0, 0.004, 2.687, 3.428, 0.301)],
-    ]),
+    loft(
+      [
+        [1.683, cut(0, 0.076, 2.674, 2.99, 0.42)],
+        [1.713, cut(0, 0.047, 2.796, 3.218, 0.29)],
+        [1.788, cut(0, 0.004, 2.687, 3.428, 0.301)],
+      ],
+      well(1.3),
+    ),
     turret,
     olive,
   )
@@ -296,7 +361,18 @@ export function makeTurret(turret, f) {
     mantlet(f, turret, side)
     fittings(f, turret, side)
     // Décalque éraflé sur la face inclinée du blindage.
-    const stencil = sign(turret, sideNumber[0], side * 1.62, 2.172, 0.224, 0.866, 0.356, 0, side * quarter, true)
+    const stencil = sign(
+      turret,
+      sideNumber[0],
+      side * 1.62,
+      2.172,
+      0.224,
+      0.866,
+      0.356,
+      0,
+      side * quarter,
+      true,
+    )
     stencil.rotateX(-0.224)
     stencil.material.opacity = 0.78
     numbers.push(stencil.material)
@@ -369,7 +445,17 @@ export function makeTurret(turret, f) {
     quarter,
   )
   for (let i = 0; i < 5; i++)
-    round(gun, i % 2 ? dark : rim, 0, 0, -0.68 - i * 0.131, 0.211 - i * 0.005, 0.044, 0.211 - i * 0.005, quarter)
+    round(
+      gun,
+      i % 2 ? dark : rim,
+      0,
+      0,
+      -0.68 - i * 0.131,
+      0.211 - i * 0.005,
+      0.044,
+      0.211 - i * 0.005,
+      quarter,
+    )
   for (const z of [-1.46, -2.579, -2.956, -3.311]) round(gun, rim, 0, 0, z, 0.145, 0.055, 0.145, quarter)
   round(gun, olive, 0, 0, -2.764, 0.161, 0.306, 0.161, quarter)
   round(gun, light, 0, 0, -3.236, 0.125, 0.094, 0.125, quarter)

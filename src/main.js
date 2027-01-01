@@ -630,6 +630,9 @@ function gamepad() {
                 available.length
             ],
           )
+      } else if (session.role === 'commander' && (key === 'A' || key === 'D')) {
+        // Les deux boutons d'épaule sélectionnent les ordres du chef.
+        session.command(key === 'A' ? 'L' : 'X')
       } else session.command(key)
     }
     return

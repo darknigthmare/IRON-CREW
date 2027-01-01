@@ -194,7 +194,7 @@ function finishes(low) {
 
 // Sections horizontales convexes avec pans coupés. Chaque face possède ses
 // propres normales et coordonnées locales pour préserver le pli de la tôle.
-export function loft(sections) {
+export function loft(sections, opening) {
   const verts = [],
     uvs = [],
     indices = []
@@ -215,7 +215,24 @@ export function loft(sections) {
       else indices.push(start, start + i, start + i + 1)
     }
   }
-  function cap(ring) {
+  function cap(ring, top = false) {
+    // Perçage du puits conducteur et de la couronne. La triangulation sur
+    // le plan XZ lit les deux contours dans le même référentiel métrique.
+    if (opening) {
+      const start = verts.length / 3
+      const outer = ring.map(([x, , z]) => new T.Vector2(x, z))
+      const inner = opening.map(([x, z]) => new T.Vector2(x, z))
+      const faces = T.ShapeUtils.triangulateShape(outer, [inner])
+      for (const p of [...outer, ...inner]) {
+        verts.push(p.x, ring[0][1], p.y)
+        uvs.push(p.x, p.y)
+      }
+      for (const [a, b, c] of faces) {
+        if (top) indices.push(start + a, start + c, start + b)
+        else indices.push(start + a, start + b, start + c)
+      }
+      return
+    }
     face(
       ring,
       ring.map(([x, , z]) => [x, z]),
@@ -240,7 +257,30 @@ export function loft(sections) {
       )
     }
   }
-  cap(level(sections.length - 1).reverse())
+  cap(level(sections.length - 1).reverse(), true)
+  if (opening) {
+    const bottom = sections[0][0],
+      top = sections.at(-1)[0]
+    for (let i = 0; i < opening.length; i++) {
+      const [x, z] = opening[i],
+        [u, v] = opening[(i + 1) % opening.length]
+      const w = Math.hypot(u - x, v - z)
+      face(
+        [
+          [x, bottom, z],
+          [u, bottom, v],
+          [u, top, v],
+          [x, top, z],
+        ],
+        [
+          [0, 0],
+          [w, 0],
+          [w, top - bottom],
+          [0, top - bottom],
+        ],
+      )
+    }
+  }
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(verts, 3))
   geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
@@ -296,9 +336,10 @@ function bake(entries) {
         .applyNormalMatrix(nm)
         .toArray(normal, j * 3)
       const lit = 0.83 + 0.17 * axis.y
-      color[3 * j] = tint.r * lit
-      color[3 * j + 1] = tint.g * lit
-      color[3 * j + 2] = tint.b * lit
+      // Conserver l'usure et l'occlusion peintes aux sommets des vêtements.
+      color[3 * j] = tint.r * lit * (a.color ? a.color.getX(i) : 1)
+      color[3 * j + 1] = tint.g * lit * (a.color ? a.color.getY(i) : 1)
+      color[3 * j + 2] = tint.b * lit * (a.color ? a.color.getZ(i) : 1)
       uv[2 * j] = du + a.uv.getX(i) * u
       uv[2 * j + 1] = dv + a.uv.getY(i) * v
     }

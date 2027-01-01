@@ -2,6 +2,8 @@
 
 Les trois missions se déroulent sur les 4 km² de l’académie, à bord de deux variantes fictives du Bélier. Chaque poste libre passe à l’IA. Le chef donne le départ avec **O** si le conducteur est automatisé. Le conducteur humain démarre avec **F**. À chaque halte, immobilisez le char à moins de 30 m du fanion. **M** ouvre la carte et le journal radio.
 
+Au poste de chef, **L** bascule entre allure normale et réduite pour le conducteur IA. **X** suspend ou autorise le tir du tireur IA en conservant le suivi du disque. Consultez le [guide des équipiers IA](CREW_AI.md) pour essayer ces consignes et comprendre les relèves.
+
 | Opération | Limite | Parcours et décisions |
 | --- | --- | --- |
 | Iris | 12 min | Confirmez le contact au Belvédère, validez deux disques à la Carrière puis trois au convoi. Réparez les chenilles, confirmez l’embarquement et conduisez les rescapés au poste de secours. |
@@ -17,7 +19,7 @@ En reconnaissance, le chef ouvre l’écoutille avec **F**, observe **quatre sec
 
 `rolesFor(vehicle)` dans `src/sim.js` renvoie les postes valides. Choisissez `vehicle` dans les options de `createSim` ou le message réseau `join`. Par défaut, le jeu conserve le 04 manuel. La variante de l’hôte s’impose aux arrivants, y compris dans les deux camps d’un duel. Le serveur refuse le poste de chargeur sur le 04 A et poursuit tout cycle engagé si le tireur part.
 
-Le hors-piste accélère l’usure des chenilles, surtout sous la pluie. Les chocs rapides peuvent immobiliser le moteur. Une dégradation importante réduit la vitesse ou la capacité à tourner. **R** à l’arrêt traite une panne ou révise le système le plus usé si son état est inférieur à 95 %. En cas de panne, un poste IA peut intervenir après 25 s.
+Le hors-piste accélère l’usure des chenilles, surtout sous la pluie. Les chocs rapides peuvent immobiliser le moteur. Une dégradation importante réduit la vitesse ou la capacité à tourner. **R** à l’arrêt traite une panne ou révise le système le plus usé si son état est inférieur à 95 %. En cas de panne, un équipier IA disponible peut intervenir après 8 s, ou après 25 s pour laisser au chef le choix de Bastion.
 
 ## Scénarios et réseau
 
@@ -36,8 +38,7 @@ Sur WebSocket `/crew`, un message `join` avec `role` et sans code crée une sall
 
 ## Vérification
 
-- **Parcours.** Sous la pluie avec l’IA et déclenchement immédiat des réparations, la simulation à 30 Hz a mesuré environ 1,70 km en 159 s pour Iris, 3,29 km en 286 s pour Écho et 1,70 km en 176 s pour Bastion. Ces temps de référence excluent l’apprentissage humain.
-- **Éditeur.** Un balayage local à 20 Hz a validé 256 parcours sur 256, soit les 64 ordres non vides de sites sans répétition et les quatre exercices. L’IA a roulé sous la pluie avec quatre disques par halte, une réparation immédiate, le retour obligatoire et une limite de huit minutes. Le plus long a pris environ 421 s.
-- **Réplication.** Le serveur simule à 60 Hz et transmet à 20 Hz. Avec `delta: true`, `decodeSnapshot(previous, packet)` applique les messages `patch` entre les états complets. Sur Écho jouée par l’IA, les 6 221 états décodés étaient identiques aux originaux. Les données JSON représentaient 3,13 Mo contre 21,23 Mo en état complet, soit 85 % de moins hors transport.
-- **Duel local à huit clients.** `node --test tests/duel-network.test.js` a validé un duel complet entre deux équipages de quatre clients WebSocket simultanés. Au Belvédère, A a validé 2 disques sur 2 en 28,60 s de simulation, B aucun. Le serveur a refusé un poste déjà occupé. Après le premier tir, l’IA a repris le chargement HE pendant la déconnexion du chargeur A. Celui-ci a rejoint sa place avant le dernier tir. Les huit clients ont reçu le même verdict et le même temps final.
+- **Parcours et éditeur.** `node scripts/check-crew.mjs` a validé les trois opérations et 256 parcours sur chaque variante, sous la pluie et avec les réparations effectuées par les équipiers IA. Le [relevé de simulation](CREW_AI.md#vérification) détaille les durées.
+- **Réplication.** Le serveur simule à 60 Hz et transmet à 20 Hz. Avec `delta: true`, `decodeSnapshot(previous, packet)` applique les messages `patch` entre les états complets. Sur Écho jouée par l’IA, les 6 174 états décodés étaient identiques aux originaux. Les données JSON représentaient 3,28 Mo contre 22,98 Mo en état complet, soit 86 % de moins hors transport.
+- **Duel local à huit clients.** `node --test tests/duel-network.test.js` a validé un duel complet entre deux équipages de quatre clients WebSocket simultanés. Au Belvédère, A a validé 2 disques sur 2 en 29,23 s de simulation, B aucun. Le serveur a refusé un poste déjà occupé. Après le premier tir, l’IA a repris le chargement HE pendant la déconnexion du chargeur A. Celui-ci a rejoint sa place avant le dernier tir. Les huit clients ont reçu le même verdict et le même temps final.
 - **Portée.** Ce test utilise des commandes scriptées sur une machine locale. La latence Internet, la charge de plusieurs salles et les performances de huit navigateurs avec rendu 3D restent à mesurer.

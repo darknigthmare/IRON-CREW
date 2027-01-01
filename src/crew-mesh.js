@@ -1,320 +1,515 @@
 import * as T from 'three'
-import { colors, group, quarter } from './forge.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { colors, group, paintSurface, quarter } from './forge.js'
+import { PROFILES, posture } from './crew-profiles.js'
 
-const { cloth, hide, rubber, steel, black, lens, rim, red, tire } = colors
-const webbing = 0x6a7051
+const { cloth, hide, rubber, steel, black, lens, rim, tire } = colors
+const sources = {
+  driver: new URL('./crew/driver.glb', import.meta.url).href,
+  gunner: new URL('./crew/gunner.glb', import.meta.url).href,
+  loader: new URL('./crew/loader.glb', import.meta.url).href,
+  commander: new URL('./crew/commander.glb', import.meta.url).href,
+  uniform: new URL('./crew/uniform.glb', import.meta.url).href,
+}
 
-function casque(f, head) {
+const wardrobe = new WeakMap()
+function piece(f, name) {
+  if (!wardrobe.has(f)) wardrobe.set(f, new Map())
+  const cache = wardrobe.get(f)
+  if (!cache.has(name))
+    cache.set(
+      name,
+      new GLTFLoader().loadAsync(sources[name]).then(({ scene }) => {
+        scene.traverse((part) => {
+          if (!part.isMesh) return
+          const mat = part.material
+          part.receiveShadow = !f.low
+          mat.map.anisotropy = f.low ? 1 : 4
+          // Ombres portées locales du casque et de la sangle sur le visage.
+          if (part.name === 'Face') {
+            const points = part.geometry.attributes.position
+            const shade = new Float32Array(points.count * 3)
+            for (let i = 0; i < points.count; i++) {
+              const x = Math.abs(points.getX(i)),
+                y = points.getY(i),
+                z = points.getZ(i)
+              // Rentrez le cou dans le col, même quand le menton pivote.
+              const neck = T.MathUtils.smoothstep(-y, 0.114, 0.155)
+              points.setX(i, points.getX(i) * (1 - 0.48 * neck))
+              points.setZ(i, T.MathUtils.lerp(z, 0.082, neck * 0.65))
+              const brim = T.MathUtils.smoothstep(y, -0.008, 0.026)
+              const side = T.MathUtils.smoothstep(x, 0.044, 0.077)
+              const beard = T.MathUtils.smoothstep(-y, 0.07, 0.12)
+              const crease = T.MathUtils.smoothstep(z, -0.008, 0.034)
+              const level = (1 - 0.48 * brim) * (1 - 0.34 * side) * (1 - 0.58 * beard) * (1 - 0.34 * crease)
+              shade.set([level, level * 0.964, level * 0.95], 3 * i)
+            }
+            part.geometry.setAttribute('color', new T.BufferAttribute(shade, 3))
+            mat.vertexColors = true
+          }
+          if (part.name === 'Eyes') mat.color.setRGB(0.73, 0.8, 0.82)
+          if (part.name === 'Coverall') mat.color.setRGB(0.6, 0.64, 0.54)
+          if (part.name === 'Brows') {
+            mat.transparent = true
+            mat.alphaTest = 0.074
+            mat.opacity = name === 'commander' ? 0.62 : 0.79
+            mat.depthWrite = false
+          }
+          if (f.low) {
+            part.material = new T.MeshLambertMaterial({
+              map: mat.map,
+              alphaTest: mat.alphaTest,
+              side: mat.side,
+              color: mat.color,
+              opacity: mat.opacity,
+              transparent: mat.transparent,
+              depthWrite: mat.depthWrite,
+              vertexColors: mat.vertexColors,
+            })
+          } else {
+            mat.envMapIntensity = part.name === 'Eyes' ? 1.1 : 0.37
+            if (part.name === 'Coverall') mat.normalScale.set(0.66, 0.66)
+            if (part.name === 'Face') {
+              mat.bumpMap = mat.map
+              mat.bumpScale = 0.00018
+            }
+          }
+        })
+        return scene
+      }),
+    )
+  return cache.get(name).then((model) => model.clone())
+}
+
+function helmet(f, mount) {
   const { turn, cable, ball, round, bevel, nut } = f
-  // Cagoule, bourrelet sous la jugulaire et coque à rebord.
-  ball(head, cloth, 0, -0.035, -0.009, 0.104, 0.134, 0.128)
-  ball(head, rubber, 0, -0.078, -0.084, 0.089, 0.078, 0.079)
-  turn(head, tire, 0, 0, 0, [
-    [0.09, -0.074],
-    [0.117, -0.056],
-    [0.12, 0.038],
-    [0.096, 0.112],
-    [0, 0.132],
-  ])
-  ball(head, 0x555940, 0, 0.054, 0.007, 0.138, 0.109, 0.157)
-  ball(head, rim, 0, 0.047, -0.075, 0.132, 0.018, 0.112, -0.071)
-  ball(head, rubber, 0, 0.007, -0.108, 0.117, 0.045, 0.059)
-  for (const k of [-1, 1]) {
-    ball(head, lens, k * 0.049, 0.008, -0.149, 0.052, 0.032, 0.027, 0, -k * 0.22)
-    cable(
-      head,
-      rubber,
-      [
-        [k * 0.097, 0.009, -0.13],
-        [k * 0.131, 0.04, -0.067],
-        [k * 0.133, 0.04, 0.053],
-        [k * 0.081, 0.027, 0.118],
-      ],
-      0.013,
-    )
-    round(head, rubber, k * 0.126, -0.023, 0.009, 0.075, 0.055, 0.075, 0, 0, quarter)
-    ball(head, 0x414735, k * 0.147, -0.021, 0.009, 0.031, 0.067, 0.056)
-    ball(head, tire, k * 0.176, -0.023, 0.009, 0.009, 0.044, 0.035)
-    for (const j of [-1, 1]) {
-      cable(
-        head,
-        tire,
-        [
-          [k * 0.102, 0.119, 0.01],
-          [k * 0.148, 0.065, j * 0.028],
-          [k * 0.156, 0, j * 0.067],
-        ],
-        0.006,
-      )
-      nut(head, steel, k * 0.153, -0.003, j * 0.065, 0.009, 0.012, 0.009, 0, 0, quarter)
-    }
-    bevel(head, rubber, k * 0.121, 0.076, 0.012, 0.036, 0.067, 0.039, 0, 0, -k * 0.43)
-  }
-  cable(
-    head,
-    black,
-    [
-      [0.166, -0.05, -0.015],
-      [0.152, -0.056, -0.09],
-      [0.09, -0.076, -0.155],
-      [0.02, -0.079, -0.166],
-    ],
-    0.005,
-  )
-  ball(head, rubber, 0.032, -0.079, -0.165, 0.029, 0.016, 0.017)
-}
-
-export function crew(f, parent, { x, y, z }) {
-  const { ball, bevel, cable, round } = f
-  const person = group(parent, x, y, z)
-  const head = group(person, 0, 0, 0.071)
-  casque(f, head)
-  ball(person, cloth, 0, -0.167, 0.062, 0.103, 0.13, 0.094)
-  ball(person, cloth, 0, -0.421, 0.115, 0.213, 0.291, 0.136)
-  ball(person, cloth, 0, -0.285, 0.084, 0.238, 0.137, 0.127)
-  ball(person, rubber, 0, -0.417, 0.085, 0.202, 0.212, 0.147)
-  bevel(person, 0x464d3f, 0, -0.387, 0.045, 0.325, 0.281, 0.185)
-  bevel(parent, rubber, x, y - 0.365, z + 0.279, 0.406, 0.584, 0.093)
-  bevel(parent, rubber, x, y - 0.717, z + 0.095, 0.418, 0.097, 0.432)
-  for (let j = 0; j < 5; j++) bevel(person, cloth, 0, -0.326 - j * 0.039, -0.051, 0.217, 0.024, 0.023)
-  for (const k of [-1, 1]) {
-    cable(
-      person,
-      cloth,
-      [
-        [k * 0.116, -0.493, -0.047],
-        [k * 0.127, -0.254, -0.044],
-        [k * 0.115, -0.175, 0.079],
-        [k * 0.119, -0.24, 0.185],
-      ],
-      0.033,
-    )
-    bevel(person, webbing, k * 0.114, -0.382, -0.064, 0.052, 0.321, 0.021)
-    bevel(person, rubber, k * 0.114, -0.348, -0.078, 0.062, 0.069, 0.017)
-    bevel(person, steel, k * 0.114, -0.347, -0.087, 0.054, 0.018, 0.005)
-    bevel(person, webbing, k * 0.144, -0.487, -0.073, 0.082, 0.124, 0.094)
-    bevel(person, cloth, k * 0.144, -0.46, -0.123, 0.083, 0.057, 0.025)
-    ball(person, cloth, k * 0.128, -0.631, -0.115, 0.107, 0.119, 0.249)
-    round(person, cloth, k * 0.146, -0.789, -0.318, 0.093, 0.376, 0.09, 0.178)
-    ball(person, cloth, k * 0.144, -0.657, -0.322, 0.101, 0.097, 0.101)
-    ball(person, tire, k * 0.146, -0.672, -0.395, 0.081, 0.089, 0.046)
-    ball(person, rubber, k * 0.146, -0.991, -0.391, 0.095, 0.076, 0.152)
-  }
-  return { person, head }
-}
-
-// Les deux manches s'orientent entre épaule, coude et poignet, y compris au braquage.
-// Deux segments de 29 cm, avec un coude qui plie vers le bas et l'extérieur.
-const up = new T.Vector3(0, 1, 0)
-function sleeve(f, parent, k, seat) {
-  const upper = group(parent),
-    lower = group(parent)
-  f.turn(
-    upper,
-    cloth,
+  const head = group(mount, 0, 0, 0.084)
+  // Coque profilée avec nuquière et visière relevée.
+  const bowl = group(head)
+  bowl.scale.z = 1.21
+  turn(
+    bowl,
+    0x53583d,
     0,
     0,
     0,
     [
-      [0, -0.21],
-      [0.078, -0.14],
-      [0.098, 0.013],
-      [0.093, 0.27],
-      [0.085, 0.64],
-      [0.068, 0.69],
-      [0.082, 0.77],
-      [0.069, 0.88],
-      [0.078, 0.95],
-      [0.062, 1.08],
-      [0, 1.19],
+      [0.089, 0.024],
+      [0.107, 0.023],
+      [0.108, 0.04],
+      [0.104, 0.068],
+      [0.092, 0.094],
+      [0.066, 0.116],
+      [0.033, 0.125],
+      [0, 0.128],
     ],
     0,
     0,
-    14,
+    38,
   )
-  f.turn(
-    lower,
-    cloth,
-    0,
-    0,
-    0,
-    [
-      [0, -0.16],
-      [0.073, -0.03],
-      [0.084, 0.18],
-      [0.079, 0.35],
-      [0.069, 0.41],
-      [0.077, 0.55],
-      [0.07, 0.83],
-      [0.061, 0.95],
-      [0, 0.99],
-    ],
-    0,
-    0,
-    14,
-  )
-  f.turn(
-    lower,
+  turn(
+    bowl,
     rubber,
     0,
     0,
     0,
     [
-      [0.055, 0.79],
-      [0.072, 0.8],
-      [0.069, 0.99],
-      [0.06, 1.013],
-      [0, 1.014],
+      [0.084, 0.019],
+      [0.108, 0.019],
+      [0.11, 0.023],
+      [0.108, 0.028],
+      [0.095, 0.032],
     ],
     0,
     0,
-    14,
+    36,
   )
-  const elbow = new T.Vector3(),
-    wrist = new T.Vector3()
-  const axis = new T.Vector3(),
-    bend = new T.Vector3()
-  function segment(obj, a, b) {
-    obj.position.copy(a)
-    obj.scale.y = axis.subVectors(b, a).length()
-    obj.quaternion.setFromUnitVectors(up, axis.normalize())
+  const band = group(head)
+  band.scale.z = 1.205
+  turn(
+    band,
+    cloth,
+    0,
+    0,
+    0,
+    [
+      [0.109, 0.035],
+      [0.111, 0.036],
+      [0.108, 0.052],
+      [0.104, 0.053],
+    ],
+    0,
+    0,
+    38,
+  )
+  for (const z of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const a = i * 0.19 + 0.33
+      bevel(head, rubber, z * 0.107 * Math.cos(a), 0.045, 0.139 * Math.sin(a), 0.008, 0.02, 0.012, 0, -z * a)
+    }
   }
-  const shoulder = new T.Vector3(seat.x + k * 0.217, 0, seat.z + 0.069)
-  return (grip, lift) => {
-    lower.visible = upper.visible = grip.visible
-    if (!grip.visible) return
-    shoulder.y = seat.y - 0.268 + lift
-    wrist
-      .set(k * 0.053, -0.043, 0.115)
-      .applyQuaternion(grip.quaternion)
-      .add(grip.position)
-      .applyQuaternion(grip.parent.quaternion)
-      .add(grip.parent.position)
-    const length = axis.subVectors(wrist, shoulder).length()
-    axis.normalize()
-    bend.set(k * 0.39, -1, -0.1)
-    bend.addScaledVector(axis, -axis.dot(bend)).normalize()
-    elbow.lerpVectors(shoulder, wrist, 0.5).addScaledVector(bend, Math.sqrt(Math.max(0, 0.0841 - length ** 2 / 4)))
-    segment(upper, shoulder, elbow)
-    segment(lower, elbow, wrist)
+  ball(head, cloth, 0, -0.013, 0.064, 0.091, 0.115, 0.056)
+  ball(head, rubber, 0, -0.063, 0.08, 0.09, 0.062, 0.047)
+  for (const k of [-1, 1]) {
+    cable(
+      head,
+      rubber,
+      [
+        [k * 0.082, 0.065, -0.104],
+        [k * 0.113, 0.058, 0.013],
+        [k * 0.094, 0.054, 0.084],
+        [0, 0.05, 0.13],
+      ],
+      0.012,
+    )
+    ball(head, tire, k * 0.048, 0.06, -0.113, 0.054, 0.034, 0.02, -0.32, -k * 0.25)
+    ball(head, lens, k * 0.048, 0.06, -0.121, 0.047, 0.027, 0.014, -0.32, -k * 0.25)
+    cable(
+      head,
+      black,
+      [
+        [k * 0.005, 0.037, -0.14],
+        [k * 0.026, 0.028, -0.138],
+        [k * 0.075, 0.029, -0.124],
+        [k * 0.096, 0.053, -0.108],
+        [k * 0.075, 0.085, -0.107],
+        [k * 0.013, 0.085, -0.129],
+        [0, 0.068, -0.137],
+      ],
+      0.004,
+    )
+    // Jugulaire, sangle de retenue arrière et écouteur suspendu.
+    cable(
+      head,
+      rubber,
+      [
+        [k * 0.091, -0.011, -0.019],
+        [k * 0.071, -0.079, -0.036],
+        [k * 0.044, -0.111, -0.051],
+        [0, -0.12, -0.065],
+      ],
+      0.008,
+    )
+    cable(
+      head,
+      cloth,
+      [
+        [k * 0.08, -0.028, 0.051],
+        [k * 0.069, -0.088, 0.022],
+        [k * 0.05, -0.105, -0.039],
+      ],
+      0.008,
+    )
+    bevel(head, rim, k * 0.06, -0.092, -0.041, 0.014, 0.028, 0.025, 0.5, 0, -k * 0.45)
+    round(head, rubber, k * 0.087, -0.02, 0.007, 0.054, 0.03, 0.046, 0, 0, quarter)
+    ball(head, 0x404539, k * 0.105, -0.02, 0.009, 0.023, 0.052, 0.044)
+    ball(head, tire, k * 0.126, -0.021, 0.009, 0.006, 0.029, 0.021)
+    for (const j of [-1, 1]) {
+      cable(
+        head,
+        steel,
+        [
+          [k * 0.084, 0.084, 0.013],
+          [k * 0.108, 0.051, j * 0.018],
+          [k * 0.12, -0.015, j * 0.04 + 0.008],
+        ],
+        0.0033,
+      )
+      nut(head, steel, k * 0.122, -0.015, j * 0.04 + 0.008, 0.006, 0.008, 0.006, 0, 0, quarter)
+    }
+    bevel(head, tire, k * 0.102, 0.057, 0.012, 0.02, 0.032, 0.03, 0, 0, -k * 0.42)
   }
+  cable(
+    head,
+    black,
+    [
+      [0.116, -0.047, -0.019],
+      [0.11, -0.046, -0.074],
+      [0.077, -0.058, -0.12],
+      [0.024, -0.067, -0.145],
+    ],
+    0.0034,
+  )
+  ball(head, rubber, 0.023, -0.067, -0.144, 0.021, 0.011, 0.012)
+  round(head, tire, 0.036, -0.067, -0.144, 0.011, 0.004, 0.012, 0, 0, quarter)
 }
 
-function handle(f, control, k) {
-  const { turn, round, nut, bevel } = f
-  round(control, steel, 0, -0.17, 0, 0.015, 0.319, 0.015)
-  turn(
-    control,
+function harness(f, chest, role) {
+  const { cable, bevel, round, nut } = f
+  // Gilet matelassé. Les sections suivent la poitrine et se resserrent au col.
+  const vest = group(chest, 0, 0, 0.098)
+  vest.scale.z = 0.81
+  f.turn(
+    vest,
+    cloth,
+    0,
+    0,
+    0,
+    [
+      [0.139, -0.573],
+      [0.168, -0.557],
+      [0.163, -0.51],
+      [0.17, -0.482],
+      [0.168, -0.47],
+      [0.178, -0.407],
+      [0.181, -0.36],
+      [0.179, -0.348],
+      [0.183, -0.31],
+      [0.18, -0.273],
+      [0.163, -0.235],
+      [0.139, -0.205],
+      [0.102, -0.173],
+      [0.055, -0.155],
+    ],
+    0,
+    0,
+    36,
+  )
+  const strap = group(chest)
+  strap.scale.z = 0.82
+  f.turn(
+    strap,
+    cloth,
+    0,
+    0,
+    0.103,
+    [
+      [0.099, -0.225],
+      [0.107, -0.191],
+      [0.105, -0.161],
+      [0.099, -0.151],
+      [0.102, -0.145],
+      [0.095, -0.123],
+      [0.093, -0.117],
+      [0.088, -0.111],
+      [0.065, -0.113],
+      [0.051, -0.215],
+    ],
+    0,
+    0,
+    28,
+  )
+  f.turn(
+    strap,
     tire,
     0,
     0,
-    0,
+    0.114,
     [
-      [0.018, -0.095],
-      [0.039, -0.093],
-      [0.042, -0.078],
-      [0.028, -0.059],
-      [0.031, 0.041],
-      [0.043, 0.061],
-      [0.041, 0.083],
-      [0.028, 0.09],
-      [0, 0.09],
+      [0.081, -0.184],
+      [0.078, -0.14],
+      [0.074, -0.118],
+      [0.067, -0.111],
+      [0.057, -0.122],
     ],
     0,
     0,
-    22,
+    20,
   )
-  for (const y of [-0.082, 0.072]) round(control, rim, 0, y, 0, 0.044, 0.007, 0.044)
-  nut(control, steel, 0, 0.09, 0, 0.026, 0.011, 0.026)
-  round(control, k > 0 ? red : black, 0, 0.098, 0, 0.019, 0.016, 0.019)
-  bevel(control, rubber, 0, 0.066, 0.037, 0.039, 0.037, 0.023, -0.113)
-  round(control, k > 0 ? black : red, 0, 0.068, 0.05, 0.011, 0.009, 0.011, quarter - 0.113)
-  const boot = [[0.063, -0.268]]
-  for (let i = 0; i < 5; i++) {
-    boot.push([0.073 - i * 0.009, -0.26 + i * 0.017], [0.054 - i * 0.009, -0.25 + i * 0.017])
+  for (const k of [-1, 1]) {
+    const x = k * 0.115
+    cable(
+      chest,
+      cloth,
+      [
+        [x, -0.492, -0.018],
+        [x, -0.285, -0.029],
+        [x, -0.191, 0.035],
+        [x, -0.183, 0.143],
+        [x, -0.253, 0.203],
+      ],
+      0.025,
+    )
+    for (let i = 0; i < 5; i++) {
+      const y = -0.37 - i * 0.032
+      bevel(chest, tire, k * 0.064, y, -0.041 + i * 0.0016, 0.091, 0.022, 0.006, 0, -k * 0.36)
+      bevel(chest, cloth, k * 0.064, y, -0.045 + i * 0.0016, 0.09, 0.019, 0.005, 0, -k * 0.36)
+      for (let j = 0; j < 3; j++)
+        bevel(chest, hide, k * (0.03 + j * 0.029), y, -0.06 + j * 0.01 + i * 0.0016, 0.002, 0.021, 0.002)
+    }
+    bevel(chest, tire, x, -0.369, -0.045, 0.055, 0.228, 0.012)
+    bevel(chest, cloth, x, -0.37, -0.053, 0.047, 0.236, 0.009)
+    for (const dir of [-1, 1]) {
+      bevel(chest, hide, x + dir * 0.018, -0.376, -0.059, 0.002, 0.209, 0.002)
+      bevel(chest, rim, x + dir * 0.027, -0.316, -0.057, 0.006, 0.047, 0.011)
+      bevel(chest, rim, x, -0.316 + dir * 0.021, -0.057, 0.059, 0.006, 0.011)
+    }
+    bevel(chest, steel, x, -0.317, -0.061, 0.05, 0.007, 0.007)
+    bevel(chest, cloth, x, -0.485, -0.051, 0.086, 0.102, 0.069)
+    bevel(chest, tire, x, -0.461, -0.088, 0.086, 0.053, 0.009)
+    bevel(chest, cloth, x, -0.458, -0.096, 0.082, 0.051, 0.011)
+    nut(chest, rim, x, -0.469, -0.104, 0.007, 0.005, 0.007, quarter)
   }
-  turn(control, rubber, 0, 0, 0, boot, 0, 0, 16)
+  // Passepoil et curseur de la fermeture.
+  cable(
+    chest,
+    rubber,
+    [
+      [0, -0.186, 0.012],
+      [0, -0.254, -0.052],
+      [0, -0.378, -0.057],
+      [0, -0.54, -0.04],
+    ],
+    0.005,
+  )
+  for (let i = 0; i < 18; i++) bevel(chest, rim, 0, -0.277 - i * 0.007, -0.06, 0.008, 0.002, 0.003)
+  bevel(chest, rim, 0, -0.282, -0.061, 0.011, 0.026, 0.004)
+  const patch = paintSurface(384, 94, (ctx, w, h) => {
+    ctx.fillStyle = '#353b2a'
+    ctx.fillRect(0, 0, w, h)
+    ctx.strokeStyle = '#88886c'
+    ctx.lineWidth = 3
+    ctx.setLineDash([6, 4])
+    ctx.strokeRect(6, 6, w - 12, h - 12)
+    ctx.fillStyle = '#dad3b5'
+    ctx.textAlign = 'center'
+    ctx.font = 'bold 59px monospace'
+    ctx.fillText(PROFILES[role].name.split(' ')[1].toUpperCase(), w / 2, 67)
+  })
+  const tag = f.sign(chest, patch, -0.053, -0.338, -0.061, 0.081, 0.02, 0, Math.PI + 0.24)
+  tag.material.color.setScalar(0.54)
+  // Boîtier d'interphone avec sélecteur cranté, fiche et cordon spiralé.
+  bevel(chest, rubber, 0.114, -0.244, -0.049, 0.064, 0.089, 0.038, 0.34)
+  bevel(chest, rim, 0.114, -0.247, -0.069, 0.048, 0.067, 0.006, 0.34)
+  for (let i = 0; i < 5; i++)
+    bevel(chest, black, 0.114, -0.25 + i * 0.005, -0.075 + i * 0.0016, 0.038, 0.002, 0.003, 0.34)
+  round(chest, tire, 0.111, -0.266, -0.081, 0.011, 0.013, 0.011, quarter + 0.34)
+  cable(
+    chest,
+    tire,
+    [
+      [0.115, -0.217, -0.04],
+      [0.148, -0.178, -0.02],
+      [0.14, -0.121, 0.064],
+      [0.105, -0.046, 0.107],
+    ],
+    0.004,
+  )
 }
 
-export function glove(f, parent, k, x, y, z, seat) {
-  const { ball, cable, round, bevel } = f
-  const control = group(parent, x, y, z)
-  const lever = !!seat
-  if (lever) handle(f, control, k)
-  const grip = group(control)
-  const reach = lever ? 0 : 0.021
-  ball(grip, hide, (0.044 + reach) * k, -0.008, 0.032, 0.039, 0.064, 0.071, 0.18)
-  ball(grip, hide, (0.043 + reach) * k, -0.037, 0.09, 0.055, 0.05, 0.053, 0.31)
-  ball(grip, tire, (0.075 + reach) * k, -0.009, 0.035, 0.012, 0.044, 0.048, 0.21)
-  // Phalanges enroulées autour de la poignée ou du corps d'un obus.
-  for (let i = 0; i < 4; i++) {
-    const h = 0.037 - i * 0.026
-    const radius = 0.014 - i * 0.0005
-    const tip = [-(0.042 + reach * 0.44 - i * 0.003) * k, h - 0.007, 0.014 + reach * 1.54 - i * 0.004]
-    cable(
-      grip,
-      hide,
+function boots(f, parent, k, driver) {
+  const foot = group(parent)
+  f.ball(foot, rubber, 0, 0, -0.054, 0.066, 0.059, 0.144)
+  const shaft = group(foot)
+  shaft.rotation.x = driver ? 0.76 : 0
+  f.turn(
+    shaft,
+    hide,
+    0,
+    0,
+    0,
+    [
+      [0.055, -0.034],
+      [0.073, 0],
+      [0.069, 0.046],
+      [0.076, 0.071],
+      [0.075, 0.122],
+      [0.08, 0.133],
+      [0.081, 0.157],
+      [0.044, 0.159],
+    ],
+    0,
+    0,
+    24,
+  )
+  f.round(shaft, tire, 0, 0.144, 0, 0.082, 0.021, 0.082)
+  f.bevel(foot, tire, 0, -0.046, -0.053, 0.134, 0.023, 0.269)
+  for (let i = -4; i <= 4; i++) f.bevel(foot, black, 0, -0.059, -0.052 + i * 0.029, 0.12, 0.009, 0.019)
+  for (let i = 0; i < 5; i++)
+    f.cable(
+      shaft,
+      rubber,
       [
-        [(0.062 + reach) * k, h - 0.009, 0.024],
-        [(0.058 + reach) * k, h, -0.024],
-        [0.022 * k, h + 0.003, -0.052 - reach],
-        [(-0.029 - reach) * k, h, -0.042 - reach],
-        [(-0.045 - reach) * k, h - 0.004, -0.009],
-        tip,
+        [-0.032, 0.05 + i * 0.012, -0.055],
+        [0, 0.042 + i * 0.012, -0.072],
+        [0.032, 0.046 + i * 0.012, -0.052],
       ],
-      radius,
-      10,
+      0.003,
+      5,
     )
-    ball(grip, hide, ...tip, radius, radius, radius)
-    ball(grip, tire, tip[0], tip[1], tip[2] + radius * 0.61, radius * 0.91, radius * 0.81, radius * 0.52)
-    ball(grip, rubber, (0.067 + reach) * k, h, -0.006, 0.014, 0.013, 0.024, 0, -0.26 * k)
-    if (!f.low) {
-      cable(
-        grip,
-        tire,
-        [
-          [(0.068 + reach) * k, h - 0.011, 0.021],
-          [0.029 * k, h - 0.009, -0.056 - reach],
-          [-0.025 * k, h - 0.01, -0.047 - reach],
-        ],
-        0.0018,
-        9,
-      )
+  foot.rotation.y = -k * 0.064
+  return foot
+}
+
+export function crew(f, parent, { x, y, z }, role) {
+  const person = group(parent, x, y, z)
+  person.name = 'crew-' + role
+  const torso = group(person)
+  const head = group(torso, 0, 0, 0.081)
+  const mount = group(head, 0, 0, -0.081)
+  const gear = group(torso)
+  const profile = PROFILES[role]
+  const inward = role === 'gunner' ? -1 : role === 'loader' ? 1 : 0
+  const scale = profile.height / 1.75
+  helmet(f, mount)
+  harness(f, gear, role)
+  const shoes = [boots(f, person, -1, role === 'driver'), boots(f, person, 1, role === 'driver')]
+  f.bevel(parent, rubber, x, y - 0.415 * scale, z + 0.271, 0.406, 0.565, 0.075)
+  f.bevel(parent, rubber, x, y - 0.857 * scale, z + 0.059, 0.418, 0.081, 0.41)
+  // Doublure et cagoule restent disponibles pendant le décodage ou hors WebGL.
+  const liner = group(torso)
+  f.ball(liner, cloth, 0, -0.433, 0.103, 0.192, 0.315, 0.109)
+  const hood = group(mount)
+  f.ball(hood, rubber, 0, -0.032, 0.079, 0.084, 0.113, 0.113)
+  f.ball(hood, lens, 0, 0.001, -0.017, 0.079, 0.027, 0.03)
+  const suit = group(torso)
+  suit.scale.set(1, scale, 1)
+  let face, coverall
+  const ready =
+    typeof window === 'undefined'
+      ? Promise.resolve(false)
+      : Promise.all([
+          piece(f, role).then((model) => {
+            face = model.getObjectByName('Face')
+            mount.add(model)
+            hood.visible = false
+          }),
+          piece(f, 'uniform').then((model) => {
+            coverall = model.getObjectByName('Coverall')
+            suit.add(model)
+            liner.visible = false
+          }),
+        ])
+          .then(() => true)
+          .catch((err) => {
+            console.warn('Chargement de la tenue', role, err.message)
+            return false
+          })
+  function animate(s, active, standing = 0, steer = 0) {
+    head.visible = !active
+    const pose = posture(s, role, steer)
+    head.rotation.set(pose.pitch, pose.yaw, pose.roll, 'YXZ')
+    if (face) {
+      face.morphTargetInfluences[0] = pose.blink
+      face.morphTargetInfluences[1] = pose.mouth
+    }
+    if (coverall) {
+      coverall.morphTargetInfluences[0] = standing
+      coverall.morphTargetInfluences[1] = role === 'driver' ? 1 : 0
+      coverall.morphTargetInfluences[2] = inward < 0 ? 1 : 0
+      coverall.morphTargetInfluences[3] = inward > 0 ? 1 : 0
+    }
+    torso.rotation.z = pose.roll * 0.24
+    torso.position.z = s.recoil * 0.015
+    gear.position.z = -pose.breathing * 0.003
+    gear.position.y = pose.breathing * 0.003
+    head.position.y = gear.position.y
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 1 : -1
+      if (role === 'driver') {
+        shoes[i].position.set(side * 0.14, -0.931, -0.712)
+        shoes[i].rotation.x = 0.04 + Math.min(0.11, Math.abs(s.speed) * 0.009) + steer * side * 0.11
+      } else if (inward) {
+        shoes[i].position.set(side * 0.139 + inward * 0.12, -0.98 * scale, -0.106)
+        shoes[i].rotation.y = -inward * 0.96
+      } else {
+        shoes[i].position.set(
+          side * (0.139 + 0.054 * standing),
+          (-1.133 - 0.437 * standing) * scale,
+          -0.371 + 0.473 * standing,
+        )
+      }
     }
   }
-  cable(
-    grip,
-    hide,
-    [
-      [(0.057 + reach) * k, -0.019, 0.089],
-      [0.003 * k, 0.006, 0.071 + reach],
-      [-0.025 * k, 0.028, 0.051 + reach],
-      [-0.033 * k, 0.044, 0.024 + reach],
-    ],
-    0.019,
-    10,
-  )
-  ball(grip, hide, -0.033 * k, 0.044, 0.024 + reach, 0.019, 0.019, 0.022)
-  ball(grip, tire, -0.017 * k, 0.029, 0.064 + reach, 0.013, 0.022, 0.009, -0.47, 0, 0.61 * k)
-  if (!f.low) {
-    for (let i = 0; i < 5; i++)
-      ball(
-        grip,
-        tire,
-        k * (0.001 + 0.006 * i),
-        0.014 - 0.005 * i,
-        0.087 + 0.004 * i + reach * 0.45,
-        0.004,
-        0.002,
-        0.001,
-        0,
-        0,
-        0.3 * k,
-      )
-  }
-  round(grip, rubber, k * 0.051, -0.045, 0.111, 0.063, 0.042, 0.061, 1.909)
-  bevel(grip, tire, k * 0.062, -0.002, 0.127, 0.072, 0.022, 0.041, 0.33, 0, -0.157 * k)
-  if (lever) return { control, grip, pose: sleeve(f, parent, k, seat) }
-  round(grip, cloth, k * 0.055, -0.099, 0.213, 0.068, 0.186, 0.064, 1.945)
-  return { control, grip }
+  return { person, head, animate, ready }
 }

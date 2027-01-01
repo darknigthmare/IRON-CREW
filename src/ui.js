@@ -1,3 +1,6 @@
+import { ordersFor } from './crew-roles.js'
+import { PROFILES } from './crew-profiles.js'
+import { CREW_TASKS } from './crew-ai.js'
 import { boarding } from './lobby.js'
 import { stations, inspection } from './workshop.js'
 import { getRoute } from './missions.js'
@@ -48,6 +51,8 @@ const keys = {
     ['V', 'Jumelles'],
     ['O', 'Marche / halte'],
     ['Espace', 'Radio · désigner'],
+    ['L', 'Allure IA'],
+    ['X', 'Autorisation de tir IA'],
   ],
   outside: [
     ['ZQSD', 'Marcher'],
@@ -78,7 +83,7 @@ export function home(prefs) {
       <div class="strap"><i class="slash"></i>Simulateur de blindés</div>
       <nav aria-label="Menu principal">${items.map(([a, label]) => btn(a, label + icon('next'), a, 'choice')).join('')}</nav>
     </div>
-    <div class="edition"><i class="slash"></i> v0.4.0 <span></span> Prototype</div>
+    <div class="edition"><i class="slash"></i> v0.5.0 <span></span> Prototype</div>
     <button class="spec" data-act="spec">${tankIcon}<span><small>VBC-04${prefs.vehicle === 'belierA' ? ' A' : ''}</small>Bélier</span>${icon('plus')}</button>`
   $('#menu').hidden = false
   $('#cover').hidden = false
@@ -143,14 +148,29 @@ export function spec(stats, livery, vehicle) {
     <div class="actions">${btn('garage', 'Explorer le garage', 'garage', 'primary')}</div>`,
   )
 }
-const selectSeats = (selected, crew = {}, vehicle) =>
-  `<div class="seats ${vehicle === 'belierA' ? 'automatic' : ''}">${rolesFor(vehicle)
-    .map((r) => {
-      const i = ROLES.indexOf(r)
-      const busy = crew[r] && selected !== r
-      return `<button data-act="role:${r}" aria-pressed="${selected === r}" ${busy ? 'disabled' : ''}>${icon(r)}${roles[r][0]}<small>${busy ? crew[r] : selected === r ? '●' : '0' + (i + 1)}</small></button>`
-    })
-    .join('')}</div>`
+const portraits = {
+  driver: new URL('./crew/driver.webp', import.meta.url).href,
+  gunner: new URL('./crew/gunner.webp', import.meta.url).href,
+  loader: new URL('./crew/loader.webp', import.meta.url).href,
+  commander: new URL('./crew/commander.webp', import.meta.url).href,
+}
+
+function selectSeats(selected, crew, vehicle, s) {
+  const members = rolesFor(vehicle).map((role) => {
+    const current = role === selected
+    const player = crew[role]
+    const profile = PROFILES[role]
+    const task = s?.crewAI?.[role]?.task
+    const status = current ? 'Vous' : player ? 'Occupé' : s ? 'IA · ' + (CREW_TASKS[task] || 'Relève') : 'IA'
+    const name = player && player !== 'Pris' ? player : profile.name
+    const height = profile.height.toFixed(2).replace('.', ',') + ' m'
+    return `<button data-act="role:${role}" aria-pressed="${current}" ${player && !current ? 'disabled' : ''}>
+      <img src="${portraits[role]}" alt="" width="58" height="70" draggable="false">
+      <span><b>${roles[role][0]}</b><span>${safe(name)}</span>
+      <small>${safe(status)}${!s ? ' · ' + height : ''}</small></span></button>`
+  })
+  return `<div class="seats ${vehicle === 'belierA' ? 'automatic' : ''}">${members.join('')}</div>`
+}
 export function briefing(setup, touch, saved) {
   const { role, net, join, name, code, weather, livery, duel, team, lobby } = setup
   const { mode, operation, custom } = lobby || setup
@@ -214,7 +234,7 @@ export function briefing(setup, touch, saved) {
         ${join ? '' : fleet(setup.vehicle) + paintPicker(livery)}
         <h3>Choisissez votre poste</h3>${selectSeats(role, crew, vehicle)}
         <p class="roleDesc">${!role ? 'Équipage complet. Vérifiez les places ou changez d’équipe.' : vehicle === 'belierA' && role === 'gunner' ? 'Visez les disques à la lunette. A et D sélectionnent AP ou HE pour le prochain cycle automatique.' : roles[role][1]}</p>${touch || !role ? '' : keyRow(free && ['loader', 'gunner'].includes(role) ? [['O', 'Départ'], ...keys[role]] : keys[role])}
-        <small>Les postes libres sont tenus par l’IA.</small>
+        <small>L’IA occupe chaque poste libre. ${touch ? 'Choisissez un poste dans le menu de pause.' : 'Changez de place avec les touches ' + (vehicle === 'belierA' ? '1, 2 et 4.' : '1 à 4.')}</small>
       </div>
       <canvas class="map" width="510" height="640"></canvas>
     </div>
@@ -268,10 +288,10 @@ export function pause(session, map = false) {
         ${
           map
             ? `<h3>Journal radio</h3><div class="log">${s.radio
-                .slice(-4)
+                .slice(-6)
                 .map((m) => `<p><b>${roles[m.role]?.[0] || 'Radio'}</b> ${safe(m.text)}</p>`)
                 .join('')}</div>`
-            : `${selectSeats(role, crew, s.vehicle)}${keyRow(keys[screenRole])}
+            : `${selectSeats(role, crew, s.vehicle, s)}${keyRow(keys[screenRole])}
           ${keyRow([['M', 'Carte'], ['H', 'Aide'], ['E', outside ? 'Entrer' : 'Sortir à l’arrêt'], ['R', 'Réparer'], [s.vehicle === 'belierA' ? '1, 2, 4' : '1–4', 'Postes'], ['C', 'Recentrer'], ...(training ? [['T', 'Réarmer']] : [])])}
           <small>Faites glisser la vue pour regarder ou viser. Touchez les instruments pour les actionner.</small>`
         }
@@ -326,24 +346,23 @@ export function guide(session) {
   if (!outside && role !== 'commander' && role !== 'driver' && s.hold) controls.unshift(['O', 'Départ'])
   if (!outside && role === 'gunner' && s.vehicle === 'belierA')
     controls.unshift(['A / D', 'AP / HE · ' + s.nextRound])
+  if (screenRole === 'commander') {
+    controls.splice(-2)
+    controls.push(...ordersFor(s, session.crew))
+  }
   if (s.drill) controls.pop()
   if (s.incident) controls.unshift(['R', 'Réparer'])
   if (!outside && s.mode === 'training' && s.targets.every((t) => t.down)) controls.unshift(['T', 'Réarmer'])
   return `<div>${code ? `<b>Groupe ${code}</b> · ` : ''}${instruction}</div>${keyRow([...controls, ['M', 'Carte'], ['Échap', 'Menu'], ['H', 'Masquer']])}`
 }
-export function touchControls({ role, outside, s }) {
+export function touchControls({ role, outside, s, crew = {} }) {
   const screenRole = outside ? 'outside' : role
   const buttons = {
     driver: [
       ['F', 'Moteur'],
       ['Space', 'Frein'],
     ],
-    commander: [
-      ['F', 'Trappe'],
-      ['V', 'Zoom'],
-      ['O', 'Ordre'],
-      ['Space', 'Radio'],
-    ],
+    commander: [['F', 'Trappe'], ['V', 'Zoom'], ['O', 'Ordre'], ['Space', 'Radio'], ...ordersFor(s, crew)],
     gunner: [
       ['V', 'Optique'],
       ['Space', 'Tir'],

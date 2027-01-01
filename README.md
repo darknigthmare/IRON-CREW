@@ -25,6 +25,17 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
 
+## Équipage 0.5.0
+
+| Conducteur | Tireur | Chargeur | Chef de char |
+| --- | --- | --- | --- |
+| ![Malik Fall](src/crew/driver.webp) | ![Lina Tran](src/crew/gunner.webp) | ![Jules Perrin](src/crew/loader.webp) | ![Éric Vallet](src/crew/commander.webp) |
+| Malik Fall · 1,81 m | Lina Tran · 1,64 m | Jules Perrin · 1,75 m | Éric Vallet · 1,73 m |
+
+Les équipiers du Bélier bougent avec leurs commandes, reprennent les postes libres et se coordonnent en cas de panne. Pour voir les visages dans le char, ouvrez **Échap → Photo → Caméra → Portraits** en solo. La pause indique la tâche de chaque coéquipier. Les commandes du chef permettent de régler l’allure et de suspendre le tir des équipiers IA.
+
+[Personnages et atelier Blender](docs/EQUIPAGE.md) · [Conduite et ordres IA](docs/CREW_AI.md) · [Éclairage, rendu et portraits](docs/TECHNIQUES_RENDU.md)
+
 ## Collection historique 0.4.0
 
 [Jouer sur Vercel](https://iron-crew-tau.vercel.app/) · [Monter à bord du Renault FT](https://iron-crew-tau.vercel.app/#musee/renault-ft/driver) · [Examiner le Tiger I](https://iron-crew-tau.vercel.app/#musee/tiger-i)
@@ -33,9 +44,9 @@ Les liens directs vers les véhicules nécessitent la version 0.4.0 en productio
 
 Le **Musée des blindés** présente trente études 3D de variantes réelles, avec vues extérieures, coupe, postes et références. Les enveloppes sont calées en mètres. Les intérieurs et les surfaces restent approximatifs. Consultez [le périmètre, la liste et les contrôles de la collection](docs/HISTORICAL_COLLECTION.md).
 
-Les GLB utilisent Git LFS. Après clonage, lancez `git lfs pull` avant la compilation. Avec Blender 4.3.2, `blender --background --python scripts/vehicles/build.py` régénère les trente fichiers natifs dans `build/vehicles`. Ils sont aussi fournis dans l’archive de livraison.
+Les GLB du musée utilisent Git LFS. Après clonage, lancez `git lfs pull` avant la compilation. Avec Blender 4.3.2, `blender --background --python scripts/vehicles/build.py` régénère les trente fichiers natifs dans `build/vehicles`. Ils sont aussi fournis dans l’archive de livraison.
 
-## Jouer à IRON CREW 0.4.0
+## Jouer à IRON CREW 0.5.0
 
 L’académie du Val d’Orne propose **trois opérations, un terrain d’essai, un atelier et un éditeur** sur une carte de 4 km². Le Bélier 04 embarque quatre personnes. Sur le 04 A, le chargement automatique ramène l’équipage à trois. Les deux véhicules sont fictifs. L’IA occupe chaque siège libre.
 
@@ -72,7 +83,7 @@ Choisissez **Jouer en solo → Conducteur → Embarquer**. Démarrez avec **F**.
 | Conducteur | **F** démarre ou coupe le moteur. **ZQSD**, **WASD** ou les flèches pilotent le char. **Espace** freine. |
 | Tireur | **V** active la lunette. Visez par glissement ou avec les flèches. **Espace** ou un clic court tire. Sur le 04 A, **A** ou **D** sélectionne le prochain AP ou HE. |
 | Chargeur du 04 | **A** prend une cartouche AP, **D** une HE. **Espace** lance le cycle lorsque la culasse est vide. |
-| Chef de char | **F** manœuvre l’écoutille. **V** active les jumelles. **O** donne l’ordre de marche ou de halte à l’IA. **Espace** permet de confirmer par radio, de désigner un disque ou de demander le transfert des rescapés. |
+| Chef de char | **F** manœuvre l’écoutille. **V** active les jumelles. **O** donne l’ordre de marche ou de halte à l’IA. **L** bascule l’allure du conducteur IA et **X** suspend ou autorise le tir IA. À la manette, utilisez les boutons d’épaule gauche et droit. **Espace** permet de confirmer par radio, de désigner un disque ou de demander le transfert des rescapés. |
 
 **M** affiche la carte, le diagnostic et le journal radio. **1, 2, 3 et 4** changent de poste, sauf le **3** sur le 04 A. **R** lance la réparation à l’arrêt. **H** affiche ou masque le guide. Maintenez le clic et glissez pour regarder autour de vous. **C** recentre la vue. Les cadrans sont interactifs. Touchez par exemple l’écran de navigation du conducteur pour consulter la carte.
 

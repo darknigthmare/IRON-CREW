@@ -1,3 +1,5 @@
+import { ordersFor } from './crew-roles.js'
+import { PROFILES } from './crew-profiles.js'
 import { crewUrl } from './lobby.js'
 import { nearby, inspection } from './workshop.js'
 import { weathering } from './weathering.js'
@@ -185,7 +187,7 @@ export function createScene(canvas, prefs) {
       if (walker) {
         camera.position.set(
           walker.x,
-          height(walker.x, walker.z) + 1.73 + 0.025 * Math.sin(walker.stride * 3),
+          height(walker.x, walker.z) + (walker.eyes ?? 1.62) + 0.025 * Math.sin(walker.stride * 3),
           walker.z,
         )
         camera.rotation.set(view.pitch, -view.yaw, 0, 'YXZ')
@@ -209,7 +211,7 @@ export function createScene(canvas, prefs) {
       tank.update(s, role, view, dt, camera)
       world.update(s, camera, dt)
       fx(s)
-      post.render(s)
+      post.render(s, role, view, dt, prefs.adaptive ? adaptive.scale : 1)
       if (canvas.dataset.pipeline !== post.name) {
         canvas.dataset.pipeline = post.name
         canvas.dataset.shadows = String(renderer.shadowMap.enabled)
@@ -267,7 +269,7 @@ export class Play {
     if (setup.net) await this.connect(setup)
     this.recorder.add(this.s)
     if (walk) {
-      this.walker = { x: 6.1, z: 812.7, stride: 0 }
+      this.walker = { x: 6.1, z: 812.7, stride: 0, eyes: PROFILES[this.role].eyes }
       this.view.yaw = Math.atan2(-6.1, -6.62)
       this.view.pitch = -0.024
     }
@@ -375,7 +377,7 @@ export class Play {
       const x = s.x + side * Math.cos(s.yaw) * 3.1,
         z = s.z + side * Math.sin(s.yaw) * 3.1
       if (blocked(x, z, 0.35)) continue
-      this.walker = { x, z, stride: 0 }
+      this.walker = { x, z, stride: 0, eyes: PROFILES[this.role].eyes }
       this.center()
       this.view.optic = false
       this.introUntil = s.time + 6
@@ -435,6 +437,12 @@ export class Play {
         if (!point || (this.s.fault && this.s.fault !== point)) this.notify(inspection(this.s, this.walker))
         else this.actions.push('repair')
       }
+      return
+    }
+    if (this.role === 'commander' && (key === 'L' || key === 'X')) {
+      const order = ordersFor(this.s, this.crew).find(([shortcut]) => shortcut === key)
+      if (!order) return this.notify('Poste occupé par un joueur. Utilisez l’interphone.')
+      this.actions.push(order[2])
       return
     }
     if (key === 'V' && (this.role === 'gunner' || this.role === 'commander')) {
@@ -669,7 +677,11 @@ export class Play {
     const key = visible ? msg.id : 0
     if (this.radioKey !== key) {
       this.radioKey = key
-      $('#captions').innerHTML = visible ? `<b>${roles[msg.role]?.[0] || 'Radio'}</b>${safe(msg.text)}` : ''
+      const caller = visible && s.crewAI?.[msg.role] ? PROFILES[msg.role]?.name.split(' ')[0] : ''
+      const channel = roles[msg?.role]?.[0] || 'Radio'
+      $('#captions').innerHTML = visible
+        ? `<b>${caller ? caller + ' · ' : ''}${channel}</b>${safe(msg.text)}`
+        : ''
     }
     const help = this.showGuide ? guide(this) : ''
     if (help !== this.lastGuide) {

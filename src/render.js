@@ -2,6 +2,7 @@ import * as T from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
+import { photometry, metering } from './photometry.js'
 
 // Linear HDR until the final pass. Use the actual camera projection for
 // near-cockpit contact shadows, including the gunner's narrow field of view.
@@ -10,17 +11,22 @@ function finishPass() {
     type: T.HalfFloatType,
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
   })
+  const meter = photometry(target.texture)
   const uniforms = {
     tDiffuse: { value: target.texture },
     depthSampler: { value: target.depthTexture },
     inverseProjection: { value: new T.Matrix4() },
     resolution: { value: new T.Vector2() },
     exposure: { value: 1 },
+    eye: { value: null },
+    glow: { value: meter.glow },
+    samples: { value: 14 },
   }
   const frag =
     FXAAShader.fragmentShader.split('void main()')[0] +
     `
-    uniform sampler2D depthSampler;
+    uniform sampler2D depthSampler, eye, glow;
+    uniform int samples;
     uniform mat4 inverseProjection;
     uniform float exposure;
     vec3 positionAt(vec2 uv) {
@@ -39,7 +45,8 @@ function finishPass() {
       float r=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
       float occ=0.;
       for(int i=0;i<14;i++){
-        float f=(float(i)+.5)/14.;
+        if(i>=samples)break;
+        float f=(float(i)+.5)/float(samples);
         float a=float(i)*2.39996+r*1.94;
         vec2 disk=vec2(cos(a),sin(a))*pr*f*f;
         disk.x*=resolution.x/resolution.y;
@@ -48,20 +55,18 @@ function finishPass() {
         float angle=dot(n,delta)/len;
         occ += max(0.,angle-.09)*(1.-smoothstep(.0,radius,len))*smoothstep(.001,.004,len/radius);
       }
-      return 1.-min(.46,occ*.175)*(1.-smoothstep(27.,55.,-p.z));
+      return 1.-min(.46,occ*2.45/float(samples))*(1.-smoothstep(27.,55.,-p.z));
     }
 
     void main() {
       vec3 point=positionAt(vUv);
       vec3 rgb=ApplyFXAA(tDiffuse,resolution,vUv).rgb*contact(point);
-      vec3 glare=vec3(0.);
-      for(int i=0;i<8;i++){
-        float a=2.4*float(i);
-        vec2 offset=vec2(cos(a),sin(a))*resolution*(float(i)*1.5+1.);
-        vec3 c=texture2D(tDiffuse,vUv+offset).rgb;
-        glare+=clamp(c-1.,0.,4.);
-      }
-      rgb=max(vec3(.0),(rgb+glare*.012)*exposure);
+      float gain = exp2(texture2D(eye, vec2(.5)).r) * exposure;
+      float level = max(0., log2(1. / (resolution.y * 810.)));
+      vec3 glare = .55 * textureLod(glow, vUv, level + .6).rgb
+                 + .30 * textureLod(glow, vUv, level + 1.8).rgb
+                 + .15 * textureLod(glow, vUv, level + 3.2).rgb;
+      rgb=max(vec3(.0),(rgb+glare*.30)*gain);
       // Soft highlight shoulder that leaves the instrument blacks legible.
       float peak=max(max(rgb.r,rgb.g),rgb.b);
       if(peak>.64){
@@ -85,18 +90,23 @@ function finishPass() {
   })
   const screen = new FullScreenQuad(material)
   return {
-    render(renderer, scene, camera, exposure) {
+    render(renderer, scene, camera, exposure, s, role, view, dt, scale) {
       const { width, height } = renderer.domElement
       target.setSize(width, height)
       uniforms.resolution.value.set(1 / width, 1 / height)
       uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse)
-      uniforms.exposure.value = exposure
+      const profile = metering(s, role, view)
+      uniforms.exposure.value = exposure * profile.gain
+      uniforms.samples.value = scale < 0.84 ? 8 : 14
       renderer.setRenderTarget(target)
       renderer.render(scene, camera)
+      uniforms.eye.value = meter.measure(renderer, width, height, s, role, view, dt, profile)
       renderer.setRenderTarget(null)
       screen.render(renderer)
     },
+    reset: meter.reset,
     dispose() {
+      meter.dispose()
       screen.dispose()
       material.dispose()
       target.dispose()
@@ -107,6 +117,7 @@ function finishPass() {
 export function pipeline(renderer, scene, camera, { low, cinematic }) {
   const halfFloat = renderer.extensions.has('EXT_color_buffer_float')
   const film = cinematic && halfFloat ? finishPass() : null
+  renderer.domElement.dataset.metering = film ? 'hdr' : 'off'
   let probe
   function reflect() {
     if (low || !halfFloat) return
@@ -119,15 +130,16 @@ export function pipeline(renderer, scene, camera, { low, cinematic }) {
   }
   reflect()
   return {
-    render(s) {
+    render(s, role = 'outside', view = {}, dt = 1 / 60, scale = 1) {
       const inShed =
         Math.max(0, Math.min(1, (s.z - 800) / 10)) * Math.max(0, Math.min(1, (12 - Math.abs(s.x)) / 2))
       const light = s.weather === 'dusk' ? 0.16 : s.weather === 'rain' ? 0.33 : 0.47
       scene.environmentIntensity = T.MathUtils.lerp(light, 0.29, inShed)
-      if (film) film.render(renderer, scene, camera, 1.04 + inShed * 0.075)
+      if (film) film.render(renderer, scene, camera, 1.04 + inShed * 0.075, s, role, view, dt, scale)
       else renderer.render(scene, camera)
     },
     restore() {
+      film?.reset()
       probe?.dispose()
       reflect()
     },

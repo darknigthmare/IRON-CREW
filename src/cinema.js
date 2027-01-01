@@ -1,4 +1,5 @@
 import { $, btn, duration, roles } from './ui.js'
+import { PROFILES } from './crew-profiles.js'
 
 const clamp = (v, min, max) => Math.max(min, Math.min(v, max))
 export function cinema(session, replay, close, notify) {
@@ -14,7 +15,9 @@ export function cinema(session, replay, close, notify) {
     playing = replay,
     rotation = 0.78,
     tilt = 0.14,
-    zoom = 9.8
+    zoom = 9.8,
+    yaw = 0,
+    pitch = 0
   let previous = performance.now(),
     drag,
     frame,
@@ -36,14 +39,24 @@ export function cinema(session, replay, close, notify) {
  }
  <select id="angle" aria-label="Caméra">${Object.entries(opts)
    .map(([v, [n]]) => `<option value="${v}">${n}</option>`)
-   .join('')}</select>
+   .join('')}<optgroup label="Portraits">${Object.keys(opts)
+   .filter((role) => role !== 'outside')
+   .map((role) => `<option value="portrait-${role}">${PROFILES[role].name} · ${opts[role][0]}</option>`)
+   .join('')}</optgroup></select>
  <label>Zoom <input id="focal" type="range" min="28" max="90" value="49" aria-label="Angle de champ"></label>
+ ${
+   scene.canvas.dataset.metering === 'hdr'
+     ? '<label>Exposition<input id="filmEv" type="range" min="-1.5" max="1.5" step="0.1" value="0" aria-label="Correction d’exposition en EV"><output for="filmEv">0 EV</output></label>'
+     : ''
+ }
  <button id="still" class="flat">Capturer</button>`
   document.body.append(controls)
   const lens = $('#focal'),
     pov = $('#angle'),
+    ev = $('#filmEv'),
     seek = $('#seek'),
     toggle = $('#togglePlay')
+  const portrait = () => pov.value.startsWith('portrait-')
   function setPlay(value) {
     playing = value
     toggle.textContent = playing ? 'Pause' : 'Lecture'
@@ -59,8 +72,18 @@ export function cinema(session, replay, close, notify) {
     })
   }
   event($('#still'), 'click', () => (save = true))
+  if (ev)
+    event(ev, 'input', () => {
+      ev.nextElementSibling.value = Number(ev.value).toLocaleString('fr-FR') + ' EV'
+    })
+  const centre = () => {
+    yaw = pitch = 0
+  }
+  event(pov, 'change', centre)
+  event(scene.canvas, 'dblclick', centre)
   event(scene.canvas, 'wheel', (e) => {
-    zoom = clamp(zoom + e.deltaY * 0.008, 4.4, 14)
+    if (pov.value === 'outside') zoom = clamp(zoom + e.deltaY * 0.008, 4.4, 14)
+    else lens.value = clamp(Number(lens.value) + e.deltaY * 0.05, 28, 90)
   })
   event(scene.canvas, 'pointerdown', (e) => {
     scene.canvas.setPointerCapture(e.pointerId)
@@ -68,8 +91,21 @@ export function cinema(session, replay, close, notify) {
   })
   event(scene.canvas, 'pointermove', (e) => {
     if (!drag) return
-    rotation += (drag[0] - e.clientX) * 0.006
-    tilt = clamp(tilt + (e.clientY - drag[1]) * 0.005, -0.12, 1.25)
+    const dx = e.clientX - drag[0],
+      dy = e.clientY - drag[1]
+    if (pov.value === 'outside') {
+      rotation -= dx * 0.006
+      tilt = clamp(tilt + dy * 0.005, -0.12, 1.25)
+    } else {
+      const rate = Number(lens.value) * 0.00009
+      if (portrait()) {
+        yaw = clamp(yaw + dx * rate * 0.45, -0.44, 0.44)
+        pitch = clamp(pitch - dy * rate * 0.45, -0.16, 0.23)
+      } else {
+        yaw += dx * rate
+        pitch = clamp(pitch - dy * rate, -1.31, 1.31)
+      }
+    }
     drag = [e.clientX, e.clientY]
   })
   event(scene.canvas, 'lostpointercapture', () => (drag = null))
@@ -97,12 +133,16 @@ export function cinema(session, replay, close, notify) {
       stable: true,
       shake: 0,
       optic: false,
-      yaw: 0,
-      pitch: 0,
+      portrait: portrait(),
+      yaw,
+      pitch,
+      playing,
+      ev: ev ? Number(ev.value) : 0,
       fov: Number(lens.value),
       orbit: { rotation, tilt, zoom },
     }
-    const drawn = scene.render(pose, pov.value, view, playing ? dt : 0.016, null)
+    const role = view.portrait ? pov.value.slice('portrait-'.length) : pov.value
+    const drawn = scene.render(pose, role, view, playing ? dt : 0.016, null)
     if (save && drawn) {
       save = false
       scene.canvas.toBlob((blob) => {
