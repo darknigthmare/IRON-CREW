@@ -1,0 +1,26 @@
+{
+  "name": "iron-crew",
+  "type": "module",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "node server.js --dev",
+    "build": "vite build",
+    "start": "node server.js",
+    "test": "node --test tests/*.test.js",
+    "portable": "node scripts/portable.js"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "@fontsource/barlow": "^6.0.2",
+    "@fontsource/barlow-condensed": "^6.0.2",
+    "@fontsource/ibm-plex-mono": "^6.0.2",
+    "three": "^0.180.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "vite": "^7.3.8"
+  }
+}

@@ -1,0 +1,116 @@
+import * as THREE from 'three'
+import { rng, paint } from './world-art.js'
+
+// A field of periodic streaks, anchored in world space while the vehicle moves.
+// Occlusion of both the shelter and the hull is tested in the vertex shader.
+function shower(scene, low) {
+  const rand = rng(75755)
+  const count = low ? 1700 : 4900
+  const drops = new Float32Array(count * 6)
+  for (let i = 0; i < drops.length; i += 6) {
+    drops[i] = drops[i + 3] = rand()
+    drops[i + 1] = drops[i + 4] = rand()
+    drops[i + 2] = drops[i + 5] = rand()
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.BufferAttribute(drops, 3))
+  const uniforms = {
+    uTime: { value: 0 },
+    uTank: { value: new THREE.Vector3() },
+    uHeading: { value: new THREE.Vector2() },
+  }
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      uniform float uTime;
+      uniform vec3 uTank;
+      uniform vec2 uHeading;
+      varying float strength;
+      void main(){
+        vec3 span = vec3(32.,12.,32.);
+        vec3 v = vec3(1.7,-9.-position.z*5.,.66);
+        vec3 p = mod(position*span + v*uTime - cameraPosition,span)-span*.5+cameraPosition;
+        vec3 q = p-uTank;
+        vec2 local = vec2(dot(q.xz,uHeading),dot(q.xz,vec2(-uHeading.y,uHeading.x)));
+        bool dry = (abs(p.x)<10.3 && p.z>804.7 && p.z<834.3 && p.y<9.7)
+          || (abs(local.x)<2.1 && abs(local.y)<3.8 && q.y<3.75);
+        float d = distance(p,cameraPosition);
+        float endPoint = mod(float(gl_VertexID),2.);
+        strength = dry ? 0. : smoothstep(.7,1.9,d)*(1.-smoothstep(10.,16.,d))*(.04+endPoint*.48);
+        p += endPoint*v*.026;
+        gl_Position = projectionMatrix*viewMatrix*vec4(p,1.);
+      }
+    `,
+    fragmentShader: `
+      varying float strength;
+      void main(){
+        gl_FragColor = vec4(.66,.79,.92,strength);
+        #include <colorspace_fragment>
+      }
+    `,
+  })
+  const stream = new THREE.LineSegments(geo, mat)
+  stream.frustumCulled = false
+  scene.add(stream)
+  return (s, active) => {
+    stream.visible = active
+    uniforms.uTime.value = s.time
+    uniforms.uTank.value.set(s.x, s.y, s.z)
+    uniforms.uHeading.value.set(Math.cos(s.yaw), Math.sin(s.yaw))
+  }
+}
+
+function headlights(scene) {
+  const rig = new THREE.Group()
+  const glow = paint(64, 64, (c) => {
+    const g = c.createRadialGradient(32, 32, 1, 32, 32, 31)
+    g.addColorStop(0, '#fffae4')
+    g.addColorStop(0.28, '#ffdf9799')
+    g.addColorStop(1, '#ffa35800')
+    c.fillStyle = g
+    c.fillRect(0, 0, 64, 64)
+  })
+  const flare = new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false })
+  for (const side of [-1, 1]) {
+    const lamp = new THREE.SpotLight(0xffde9c, 1090, 63, 0.39, 0.68, 1.65)
+    lamp.position.set(side * 1.521, 1.508, -3.18)
+    lamp.target.position.set(side * 2.7, 0.1, -21)
+    const bloom = new THREE.Sprite(flare)
+    bloom.position.copy(lamp.position)
+    bloom.scale.setScalar(0.81)
+    rig.add(lamp, lamp.target, bloom)
+  }
+  scene.add(rig)
+  return (s, active) => {
+    rig.visible = active
+    rig.position.set(s.x, s.y, s.z)
+    rig.rotation.set(s.pitch, -s.yaw, s.roll, 'YXZ')
+  }
+}
+
+export function weather(scene, low) {
+  let rain,
+    lights,
+    previous = 'clear'
+  const vegetation = new Map()
+  scene.traverse((mesh) => {
+    if (mesh.isInstancedMesh && mesh.material.isMeshBasicMaterial && mesh.material.alphaTest > 0) {
+      vegetation.set(mesh.material, mesh.material.color.clone())
+    }
+  })
+  return (s) => {
+    const current = s.weather || 'clear'
+    if (previous !== current) {
+      if (current === 'rain') rain ??= shower(scene, low)
+      if (current === 'dusk') lights ??= headlights(scene)
+      for (const [material, color] of vegetation) {
+        material.color.copy(color).multiplyScalar(current === 'dusk' ? 0.16 : current === 'rain' ? 0.56 : 1)
+      }
+      previous = current
+    }
+    rain?.(s, current === 'rain')
+    lights?.(s, current === 'dusk')
+  }
+}

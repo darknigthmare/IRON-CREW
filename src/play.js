@@ -1,0 +1,578 @@
+import * as T from 'three'
+import { createTank } from './tank.js'
+import { createWorld } from './world.js'
+import { createSim, step, ROLES, TURN_RATE, LIFT_RATE } from './sim.js'
+import { blocked, height } from './terrain.js'
+import { $, roles, guide, touchControls, safe } from './ui.js'
+
+const clamp = (x, max = 1) => Math.max(-max, Math.min(max, x))
+const angle = (x) => Math.atan2(Math.sin(x), Math.cos(x))
+const worldStep = 1 / 60
+
+// Des particules réutilisées pour chaque tir. L’impact vient du serveur,
+// la lumière et les éclats sont purement visuels.
+function effects(scene) {
+  const img = document.createElement('canvas')
+  img.width = img.height = 64
+  const c = img.getContext('2d')
+  const grad = c.createRadialGradient(32, 32, 1, 32, 32, 32)
+  grad.addColorStop(0, '#fffae5')
+  grad.addColorStop(0.4, '#ffe9c390')
+  grad.addColorStop(1, '#eee0ce00')
+  c.fillStyle = grad
+  c.fillRect(0, 0, 64, 64)
+  const texture = new T.CanvasTexture(img)
+  const flash = new T.PointLight(0xff9d36, 0, 14)
+  scene.add(flash)
+  const puffs = Array.from({ length: 20 }, (_, i) => {
+    const particle = new T.Sprite(
+      new T.SpriteMaterial({
+        map: texture,
+        color: i < 4 ? 0xffac48 : 0xb69a7a,
+        transparent: true,
+        depthWrite: false,
+      }),
+    )
+    scene.add(particle)
+    return particle
+  })
+  return (s) => {
+    const t = s.shot ? s.time - s.shot.time : 10
+    flash.intensity = t < 0.18 ? 380 * (1 - t / 0.18) ** 2 : 0
+    const a = s.yaw + s.turret
+    flash.position.set(
+      s.x + Math.sin(a) * 6,
+      s.y + 2.25 + 6 * Math.sin(s.elevation + s.pitch),
+      s.z - Math.cos(a) * 6,
+    )
+    for (let i = 0; i < puffs.length; i++) {
+      const p = puffs[i]
+      const dust = i >= 14
+      p.visible = dust ? Math.abs(s.speed) > 1.5 : t < 2
+      if (!p.visible) continue
+      if (dust) {
+        const f = (i * 0.215 + s.time * 0.8) % 1
+        const dx = (i % 2 ? 1 : -1) * 1.6,
+          dz = (3 + f * 2) * Math.sign(s.speed)
+        p.position.set(
+          s.x + Math.cos(s.yaw) * dx - Math.sin(s.yaw) * dz,
+          s.y + f,
+          s.z + Math.cos(s.yaw) * dz + Math.sin(s.yaw) * dx,
+        )
+        p.scale.setScalar(1 + 2 * f)
+        p.material.opacity = Math.min(0.22, Math.abs(s.speed) * 0.015) * (1 - f)
+      } else {
+        const spark = i < 4
+        p.position.set(
+          s.shot.x + Math.sin(i * 9) * t * 5,
+          s.shot.y + t * (2 + (i % 4)),
+          s.shot.z + Math.cos(i * 6) * t * 5,
+        )
+        p.material.opacity = Math.max(0, 1 - t * (spark ? 3 : 0.5))
+        p.scale.setScalar(2.5 + t * 4)
+      }
+    }
+  }
+}
+
+export function createScene(canvas, prefs) {
+  const gl = canvas.getContext('webgl2', {
+    alpha: false,
+    antialias: false,
+    powerPreference: 'high-performance',
+  })
+  if (!gl) throw Error('WebGL 2 indisponible')
+  const debug = gl.getExtension('WEBGL_debug_renderer_info')
+  const soft = debug && /swiftshader|llvmpipe|software/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL))
+  const renderer = new T.WebGLRenderer({ canvas, context: gl })
+  renderer.shadowMap.enabled = !soft && prefs.quality > 0
+  renderer.shadowMap.type = T.PCFShadowMap
+  const camera = new T.PerspectiveCamera(73, 1, 0.022, 2400)
+  const scene = new T.Scene()
+  const world = createWorld(scene, { low: soft || prefs.quality === 0 })
+  const tank = createTank(scene)
+  const fx = effects(scene)
+  const displays = {}
+  tank.root.traverse((object) => {
+    if (object.userData.console) displays[object.userData.console] = object
+  })
+  const ray = new T.Raycaster()
+  function panelAction(role, x, y) {
+    ray.setFromCamera({ x: (2 * x) / innerWidth - 1, y: 1 - (2 * y) / innerHeight }, camera)
+    const hit = ray.intersectObject(displays[role], false)[0]
+    if (!hit || hit.distance > 1.3) return null
+    const { x: u, y: v } = hit.uv
+    if (role === 'commander') return u < 0.56 ? 'map' : v > 0.61 ? 'O' : v > 0.38 ? 'F' : 'Space'
+    if (role === 'driver') return u > 0.76 ? 'F' : u > 0.43 ? 'map' : 'Space'
+    if (role === 'loader') return u < 0.6 ? 'Space' : v > 0.5 ? 'A' : 'D'
+    return 'V'
+  }
+  let fence
+  if (soft) {
+    const simple = new Map()
+    scene.traverse((obj) => {
+      const m = obj.material
+      if (!m) return
+      if (m.map) m.map.anisotropy = 1
+      if (!m.isMeshPhongMaterial) return
+      if (!simple.has(m))
+        simple.set(
+          m,
+          new T.MeshLambertMaterial({
+            color: m.color,
+            map: m.map,
+            emissive: m.emissive,
+            side: m.side,
+          }),
+        )
+      obj.material = simple.get(m)
+    })
+  }
+  function resize() {
+    const scale = soft
+      ? Math.min(1, [480, 720, 1160][prefs.quality] / Math.max(innerWidth, innerHeight))
+      : Math.min(devicePixelRatio, [0.72, 1.15, 1.8][prefs.quality])
+    renderer.setSize(innerWidth * scale, innerHeight * scale, false)
+    camera.aspect = innerWidth / innerHeight
+    camera.updateProjectionMatrix()
+  }
+  window.addEventListener('resize', resize)
+  return {
+    resize,
+    canvas,
+    panelAction,
+    render(s, role, view, dt, walker) {
+      // Do not queue more geometry while a software renderer is still busy.
+      if (fence) {
+        if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) return
+        gl.deleteSync(fence)
+      }
+      camera.fov = view.optic ? 21 : role === 'outside' ? 65 : 73
+      if (camera.aspect < 1) camera.fov = Math.min(106, camera.fov / Math.sqrt(camera.aspect))
+      camera.updateProjectionMatrix()
+      if (walker) {
+        camera.position.set(
+          walker.x,
+          height(walker.x, walker.z) + 1.73 + 0.025 * Math.sin(walker.stride * 3),
+          walker.z,
+        )
+        camera.rotation.set(view.pitch, -view.yaw, 0, 'YXZ')
+      }
+      tank.update(s, role, view, dt, camera)
+      world.update(s, camera, dt)
+      fx(s)
+      renderer.render(scene, camera)
+      if (soft) {
+        fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+        gl.flush()
+      }
+    },
+  }
+}
+
+const availableActions = {
+  driver: { F: 'engine', Space: 'brake' },
+  gunner: { Space: 'fire' },
+  loader: { A: 'ap', D: 'he', Space: 'load' },
+  commander: { F: 'hatch', O: 'order', Space: 'mark' },
+}
+const movementKeys = [
+  'KeyW',
+  'KeyS',
+  'KeyA',
+  'KeyD',
+  'KeyZ',
+  'KeyQ',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'ShiftLeft',
+  'ShiftRight',
+]
+const neutral = () => ({ drive: 0, steer: 0, turn: 0, lift: 0, actions: [] })
+export class Play {
+  constructor(scene, prefs, audio, callbacks) {
+    Object.assign(this, { scene, prefs, audio, ...callbacks })
+    this.keys = new Set()
+    this.crew = {}
+    this.events = new AbortController()
+    this.resetKeys()
+    this.paused = true
+    this.view = { yaw: 0, pitch: 0, optic: false, shake: 0 }
+    this.budget = 0
+    this.frame = this.frame.bind(this)
+  }
+
+  async start(setup, walk, saved) {
+    this.s = saved?.s ?? createSim(setup.mode, setup.weather)
+    this.seat(saved?.role ?? setup.role)
+    if (setup.net) await this.connect(setup)
+    if (walk) {
+      this.walker = { x: 6.1, z: 812.7, stride: 0 }
+      this.view.yaw = Math.atan2(-6.1, -7.3)
+      this.view.pitch = -0.024
+    }
+    this.bindGestures()
+    this.introUntil = this.s.time + 9
+  }
+
+  connect({ code, role, mode, join, name, weather }) {
+    return new Promise((resolve, reject) => {
+      const url = new URL('/crew', location.href)
+      url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+      const socket = (this.socket = new WebSocket(url))
+      const timeout = setTimeout(() => reject(Error('Le serveur ne répond pas.')), 10000)
+      socket.onopen = () => this.send({ type: 'join', code: join ? code : '', role, mode, name, weather })
+      socket.onmessage = (event) => {
+        const msg = JSON.parse(event.data)
+        if (msg.type === 'error') {
+          if (this.code) this.notify(msg.message)
+          else reject(Error(msg.message))
+        }
+        if (msg.type === 'joined') {
+          this.code = msg.code
+          this.seat(msg.role)
+        }
+        if (msg.type === 'state') {
+          this.previous = this.connected ? this.s : null
+          this.receivedAt = performance.now()
+          this.s = msg.state
+          this.crew = msg.occupants
+          if (!this.connected) {
+            clearTimeout(timeout)
+            this.connected = true
+            this.notify('Code du groupe · ' + this.code + '   —   Échap pour le retrouver')
+            resolve()
+          }
+        }
+      }
+      socket.onclose = () => {
+        clearTimeout(timeout)
+        if (this.ended) return
+        if (this.connected) this.disconnected()
+        else reject(Error('Connexion impossible. Vérifiez le serveur de jeu.'))
+      }
+    })
+  }
+  send(data) {
+    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(data))
+  }
+  get outside() {
+    return !!this.walker
+  }
+  seat(role) {
+    this.role = role
+    this.walker = null
+    this.view.optic = false
+    this.resetKeys()
+    this.center()
+    this.introUntil = this.s.time + 7
+  }
+  changeRole(role) {
+    if (this.crew[role] && role !== this.role) return this.notify('Poste déjà occupé.')
+    if (this.socket) this.send({ type: 'role', role })
+    else this.seat(role)
+  }
+  center() {
+    this.view.yaw = 0
+    this.view.pitch = 0
+    if (this.outside) this.view.yaw = Math.atan2(this.s.x - this.walker.x, this.walker.z - this.s.z)
+  }
+  enter() {
+    if (this.outside && Math.hypot(this.walker.x - this.s.x, this.walker.z - this.s.z) > 5.6) {
+      this.notify('Rapprochez-vous du blindé pour embarquer.')
+      return false
+    }
+    this.seat(this.role)
+    return true
+  }
+  exit() {
+    const s = this.s
+    if (Math.abs(s.speed) > 0.3) return this.notify('Immobilisez le véhicule pour descendre.')
+    if (this.socket && this.role !== 'driver')
+      return this.notify('Inspection extérieure réservée au conducteur en coopération.')
+    for (const side of [1, -1]) {
+      const x = s.x + side * Math.cos(s.yaw) * 3.1,
+        z = s.z + side * Math.sin(s.yaw) * 3.1
+      if (blocked(x, z, 0.35)) continue
+      this.walker = { x, z, stride: 0 }
+      this.center()
+      this.view.optic = false
+      this.introUntil = s.time + 6
+      this.resetKeys()
+      return
+    }
+    this.notify('Pas de place pour descendre ici.')
+  }
+  resetKeys() {
+    this.actions = []
+    this.keys.clear()
+    this.aimX = this.aimY = 0
+    this.steer = this.drive = 0
+    this.look = null
+    this.joystick = null
+  }
+  pause() {
+    this.paused = true
+    cancelAnimationFrame(this.animation)
+    clearInterval(this.logic)
+    this.resetKeys()
+    this.send({ type: 'input', ...neutral() })
+    this.audio.idle()
+  }
+  resume() {
+    this.paused = false
+    this.scene.resize()
+    this.scene.canvas.focus({ preventScroll: true })
+    this.last = performance.now()
+    this.lastRender = this.last
+    this.sent = 0
+    this.logic = setInterval(() => this.tick(performance.now()), 1000 / 60)
+    this.frame(this.last)
+  }
+  end() {
+    this.ended = true
+    this.pause()
+    this.events.abort()
+    this.socket?.close()
+    for (const id of ['#captions', '#guidance', '#touch']) $(id).replaceChildren()
+  }
+  command(key) {
+    if (this.paused) return
+    if (key === 'E') return this.outside ? this.enter() : this.exit()
+    if (key === 'C') return this.center()
+    if (key === 'H') {
+      const show = this.showGuide
+      this.introUntil = 0
+      this.configure('help', show ? 0 : 2)
+      return
+    }
+    if (this.outside) return
+    if (key === 'V' && (this.role === 'gunner' || this.role === 'commander')) {
+      this.view.optic = !this.view.optic
+      if (this.view.optic && this.role === 'gunner') this.center()
+      return
+    }
+    const act = availableActions[this.role][key] || { R: 'repair', O: 'order', T: 'reset' }[key]
+    if (act) this.actions.push(act)
+  }
+  keyDown(e) {
+    if (e.ctrlKey || e.altKey || e.metaKey) return
+    if (movementKeys.includes(e.code) || e.code === 'Space') e.preventDefault()
+    if (e.repeat) return
+    if (e.code.startsWith('Digit')) {
+      const role = ROLES[Number(e.code[5]) - 1]
+      if (role && (!this.outside || this.enter())) this.changeRole(role)
+      return
+    }
+    this.keys.add(e.code)
+    // Les positions physiques ZQSD et WASD coïncident, les lettres d’action
+    // suivent le caractère effectivement affiché sur la touche.
+    const key = e.code === 'Space' ? 'Space' : e.key.toUpperCase()
+    this.command(key)
+  }
+  keyUp(e) {
+    this.keys.delete(e.code)
+  }
+
+  bindGestures() {
+    const canvas = this.scene.canvas
+    const opt = { signal: this.events.signal }
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault(), opt)
+    $('#game').addEventListener(
+      'pointerdown',
+      (e) => {
+        if (this.paused) return
+        if (e.target.id === 'stick') {
+          this.joystick = e.pointerId
+          e.target.setPointerCapture(e.pointerId)
+          this.stick(e)
+        } else if (e.target === canvas) {
+          if (e.button === 2) return this.command('V')
+          canvas.setPointerCapture(e.pointerId)
+          this.look = { x: e.clientX, y: e.clientY, id: e.pointerId, travel: 0 }
+        }
+      },
+      opt,
+    )
+    document.addEventListener(
+      'pointermove',
+      (e) => {
+        if (this.paused) return
+        if (e.pointerId === this.joystick) return this.stick(e)
+        if (this.look?.id !== e.pointerId) return
+        const dx = e.clientX - this.look.x,
+          dy = e.clientY - this.look.y
+        this.look.travel += Math.abs(dx) + Math.abs(dy)
+        this.look.x = e.clientX
+        this.look.y = e.clientY
+        this.rotate(dx, dy)
+      },
+      opt,
+    )
+    const release = (e) => {
+      if (e.pointerId === this.joystick) {
+        this.joystick = null
+        this.drive = this.steer = 0
+        if ($('#stick i')) $('#stick i').style.transform = ''
+      }
+      if (this.look?.id === e.pointerId) {
+        if (e.type === 'pointerup' && this.look.travel < 5 && !this.outside && e.button === 0) {
+          const act = !this.view.optic && this.scene.panelAction(this.role, e.clientX, e.clientY)
+          if (act === 'map') this.togglePause(true)
+          else if (act) this.command(act)
+          else if (this.role === 'gunner' && e.pointerType === 'mouse') this.command('Space')
+        }
+        this.look = null
+      }
+    }
+    document.addEventListener('pointerup', release, opt)
+    document.addEventListener('pointercancel', release, opt)
+  }
+  rotate(dx, dy) {
+    const scale = this.prefs.sensitivity * (this.view.optic ? 0.0012 : 0.0038)
+    if (this.role === 'gunner' && !this.outside) {
+      this.aimX = clamp(this.aimX + dx * scale, 0.45)
+      this.aimY = clamp(this.aimY - dy * scale, 0.2)
+    } else {
+      this.view.yaw = angle(this.view.yaw + dx * scale)
+      this.view.pitch = clamp(this.view.pitch - dy * scale, 1.31)
+    }
+  }
+  stick(e) {
+    const pad = $('#stick')
+    if (!pad) return
+    const rect = pad.getBoundingClientRect()
+    this.steer = clamp((e.clientX - rect.x - rect.width * 0.5) / 36)
+    this.drive = clamp((rect.y + rect.height * 0.5 - e.clientY) / 36)
+    pad.firstChild.style.transform = `translate(${this.steer * 32}px,${-this.drive * 32}px)`
+  }
+  readInput(dt) {
+    const down = (...codes) => Number(codes.some((c) => this.keys.has(c)))
+    const horizontal = down('ArrowRight') - down('ArrowLeft')
+    const vertical = down('ArrowUp') - down('ArrowDown')
+    const pilot = this.role === 'driver' && !this.outside
+    const axisX = down('KeyD') - down('KeyA', 'KeyQ')
+    const axisY = down('KeyW', 'KeyZ') - down('KeyS')
+    const data = neutral()
+    data.actions = this.actions.splice(0)
+    if (this.outside || pilot) {
+      data.drive = clamp(axisY + this.drive + (pilot ? vertical : 0))
+      data.steer = clamp(axisX + this.steer + (pilot ? horizontal : 0))
+    }
+    if (this.role === 'gunner' && !this.outside) {
+      const scale = this.view.optic ? 0.45 : 1
+      const takeX = clamp(this.aimX / (TURN_RATE * dt))
+      const takeY = clamp(this.aimY / (LIFT_RATE * dt))
+      this.aimX -= takeX * dt * TURN_RATE
+      this.aimY -= takeY * dt * LIFT_RATE
+      data.turn = clamp((horizontal + axisX) * scale + takeX)
+      data.lift = clamp((vertical + axisY) * scale + takeY)
+    } else if (!pilot) {
+      this.view.yaw = angle(this.view.yaw + horizontal * dt * 1.65)
+      this.view.pitch = clamp(this.view.pitch + vertical * dt, 1.3)
+    }
+    if (this.outside) {
+      this.walk(dt, data, down('ShiftLeft', 'ShiftRight'))
+      return neutral()
+    }
+    return data
+  }
+  walk(dt, { drive, steer }, run) {
+    const s = this.s,
+      w = this.walker
+    const v = ((run ? 6.4 : 3.65) * dt) / Math.max(1, Math.hypot(drive, steer))
+    const dx = (Math.sin(this.view.yaw) * drive + Math.cos(this.view.yaw) * steer) * v
+    const dz = (-Math.cos(this.view.yaw) * drive + Math.sin(this.view.yaw) * steer) * v
+    const clear = (x, z) => {
+      const a = x - s.x,
+        b = z - s.z
+      const u = a * Math.cos(s.yaw) + b * Math.sin(s.yaw),
+        d = b * Math.cos(s.yaw) - a * Math.sin(s.yaw)
+      return !blocked(x, z, 0.35) && (Math.abs(u) > 2 || Math.abs(d) > 3.7)
+    }
+    if (clear(w.x + dx, w.z)) w.x += dx
+    if (clear(w.x, w.z + dz)) w.z += dz
+    w.stride += Math.hypot(dx, dz)
+  }
+
+  tick(now) {
+    if (this.paused || this.ended) return
+    const dt = Math.max(0.001, Math.min(1, (now - this.last) / 1000))
+    this.last = now
+    const s = this.s
+    if (this.socket) {
+      if (now - this.sent >= 32 || this.actions.length) {
+        const input = this.readInput(Math.max(0.016, Math.min(0.18, (now - this.sent) / 1000)))
+        this.send({ type: 'input', ...input })
+        this.sent = now
+      }
+    } else {
+      this.budget += dt
+      while (this.budget >= worldStep) {
+        const input = this.readInput(worldStep)
+        // Le véhicule reste immobilisé pendant une inspection à pied.
+        const inputs = { [this.role]: input }
+        if (this.outside) inputs.driver = neutral()
+        step(s, inputs, worldStep)
+        this.budget -= worldStep
+      }
+    }
+    if (s.phase !== 'playing') return this.finish()
+    const role = this.outside ? 'outside' : this.role
+    this.audio.update(s, role, dt, this.walker, this.view.yaw)
+    this.refreshUI()
+  }
+
+  frame(now) {
+    if (this.paused || this.ended) return
+    const dt = Math.max(0.001, Math.min(0.25, (now - this.lastRender) / 1000))
+    this.lastRender = now
+    this.view.shake = this.prefs.shake ? this.s.recoil : 0
+    this.view.stable = !this.prefs.shake
+    this.view.vacant = this.outside ? this.role : null
+    // Interpolate the most recent pair of 20 Hz snapshots for display only.
+    let pose = this.s
+    if (this.previous && now - this.receivedAt < 50) {
+      const progress = Math.max(0, (now - this.receivedAt) / 50)
+      pose = { ...this.s }
+      for (const field of ['x', 'y', 'z', 'yaw', 'pitch', 'roll', 'hatch', 'turret', 'elevation']) {
+        const from = this.previous[field],
+          delta = pose[field] - from
+        pose[field] = from + (field === 'yaw' || field === 'turret' ? angle(delta) : delta) * progress
+      }
+    }
+    this.scene.render(pose, this.outside ? 'outside' : this.role, this.view, dt, this.walker)
+    this.animation = requestAnimationFrame(this.frame)
+  }
+
+  get showGuide() {
+    return this.prefs.help === 2 || (this.prefs.help === 1 && this.s.time < this.introUntil)
+  }
+  refreshUI() {
+    const s = this.s
+    const optic = $('#optic')
+    optic.hidden = !this.view.optic
+    optic.classList.toggle('binoculars', this.role === 'commander')
+    const msg = s.radio.at(-1)
+    const visible = this.prefs.captions && msg && s.time - msg.time < 5.5 && !this.outside
+    const key = visible ? msg.id : 0
+    if (this.radioKey !== key) {
+      this.radioKey = key
+      $('#captions').innerHTML = visible ? `<b>${roles[msg.role]?.[0] || 'Iris'}</b>${safe(msg.text)}` : ''
+    }
+    const help = this.showGuide ? guide(this) : ''
+    if (help !== this.lastGuide) {
+      this.lastGuide = help
+      $('#guidance').innerHTML = help
+    }
+    const touch = this.prefs.touch ? touchControls(this) : ''
+    if (touch !== this.lastTouch) {
+      this.lastTouch = touch
+      $('#touch').innerHTML = touch
+      this.joystick = null
+      this.drive = this.steer = 0
+    }
+  }
+}

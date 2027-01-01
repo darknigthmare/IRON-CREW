@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#121514">
+    <title>IRON CREW — Simulateur de blindés</title>
+    <link rel="icon" type="image/svg+xml" href="/insigne.svg">
+    <link rel="preload" as="image" href="/belier.webp">
+  </head>
+  <body>
+    <div id="cover"><div class="photo"></div><canvas id="embers"></canvas></div>
+    <main id="menu"></main>
+    <section id="game" hidden>
+      <canvas id="scene" tabindex="0" aria-label="Vue en première personne"></canvas>
+      <div id="optic" hidden><div class="lens"></div><div class="reticle"></div></div>
+      <div id="captions" role="status"></div>
+      <div id="guidance"></div>
+      <div id="touch"></div>
+    </section>
+    <div id="overlay" hidden></div>
+    <div id="notice" role="alert" hidden></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
