@@ -25,6 +25,16 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
 
+## Relève après la crue · 0.11.0
+
+Dans **Solo**, ouvrez **Relève après la crue** sur le Delta. Regardez la montée à bord avec **V**, puis répartissez le balisage et le transport avec Aurore. Le chef donne le départ avec **O** et consulte la carte avec **M**.
+
+Le terrain d’essai propose un banc de freinage de nuit ou sous la pluie et une panne d’interphone. Le carnet de traversée permet de conserver un incident et de comparer deux caméras. En peloton, les deux chars peuvent partager une scène de dix secondes.
+
+[Guide des vingt changements et limites](docs/RELEVE_011.md) · [Vingt pistes pour la suite](docs/PRIORITES_011.md)
+
+![L’angle du conducteur et celui du guide au même instant](docs/images/double-vue-011.jpg)
+
 ## Guidage et vie à bord · 0.10.0
 
 Dans **Terrain d’essai**, prenez la conduite puis ouvrez **Échap → Guidage avec passage d’Aurore**. Le pilote freine dès que le camion masque le guide. Relâchez puis reprenez l’accélérateur après confirmation. **Échap → Revoir les 15 dernières secondes** affiche les appuis et la cause de l’arrêt au ralenti en solo.
@@ -100,7 +110,7 @@ Le **Musée des blindés** présente trente études 3D de variantes réelles, av
 
 Les GLB du musée utilisent Git LFS. Après clonage, lancez `git lfs pull` avant la compilation. Avec Blender 4.3.2, `blender --background --python scripts/vehicles/build.py` régénère les trente fichiers natifs dans `build/vehicles`. Ils sont aussi fournis dans l’archive de livraison.
 
-## Jouer à IRON CREW 0.10.0
+## Jouer à IRON CREW 0.11.0
 
 L’académie propose **six opérations, un terrain d’essai, un atelier et un éditeur** sur trois cartes distinctes de 64 km² chacune. Deux opérations spéciales complètent la campagne, dont une sur une quatrième carte de 256 km². Le Bélier 04 embarque quatre personnes. Sur le 04 A, le chargement automatique ramène l’équipage à trois. Les deux véhicules sont fictifs. L’IA occupe chaque siège libre.
 

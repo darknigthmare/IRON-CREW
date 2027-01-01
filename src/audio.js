@@ -364,6 +364,14 @@ export class AudioRig {
       }
       if (s.round && !prev.round) this.clunk(breech.input, 1.1)
       if (prev.hatchOpen !== s.hatchOpen) this.pulse(commander.input, 920, 0.24, 0.8, 0, 0, 4)
+      if (s.access)
+        for (const seat of ['driver', 'commander', 'loader', 'gunner']) {
+          const port = this.ports[seat]?.input
+          if (!port) continue
+          const tread = s.access.steps[seat]
+          if (tread !== (prev.steps?.[seat] ?? 0) && (tread === 0 || tread === 1)) this.clunk(port, 0.57)
+          if (s.access.lids[seat] === 0 && prev.lids?.[seat] > 0) this.clunk(port, 0.84)
+        }
       if (s.hatch !== prev.hatch && (s.hatch === 1 || s.hatch === 0)) this.clunk(commander.input)
       if (s.brake && !prev.brake && speed > 0.07) this.pulse(driver.input, 1200, 0.22, 0.33)
       const fault = s.fault ?? prev.fault
@@ -387,6 +395,8 @@ export class AudioRig {
       round: s.round,
       loading: s.loading,
       hatch: s.hatch,
+      steps: s.access && { ...s.access.steps },
+      lids: s.access && { ...s.access.lids },
       hatchOpen: s.hatchOpen,
       incident: s.incident,
       repair: s.repair,

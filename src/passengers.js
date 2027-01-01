@@ -21,7 +21,9 @@ export function passengerPose(s, i, scale = 1) {
   const k = i < 2 ? -1 : 1,
     slot = i % 2
   if ((s.evacuated ?? s.evacOrder) !== (k < 0 ? 'Iris' : 'Atlas')) return null
-  const age = s.evacuated ? 3 : 12 * s.boarding - 10 - slot * 2 + (s.seating || 0)
+  if (s.evacuated) return ridingPose(s, i, scale)
+  if (s.flood) return assistedPose(s, i, scale)
+  const age = 12 * s.boarding - 10 - slot * 2 + (s.seating || 0)
   if (age < 0) return null
   const x = -k * 0.52
   if (age < 1.2) {
@@ -79,5 +81,107 @@ export function passengerPose(s, i, scale = 1) {
       height: weight * f.height,
       roll: weight * f.roll,
     })),
+  }
+}
+
+// Rampe à deux de front. Les chaussures et les gants sont dans le repère
+// du plateau d'Aurore. Les deux personnes partagent une trajectoire et une
+// horloge, même pendant une reprise de partie au milieu de la pente.
+export const ramp = { start: 7.72, end: 3.27, deck: 1.35, side: 0.46 }
+const rampHeight = (back) =>
+  ramp.deck * Math.min(1, Math.max(0, (ramp.start - back) / (ramp.start - ramp.end)))
+const smoothStep = (v, t, n) => ease((v - t) / n)
+export function assistedPose(s, i, scale = 1) {
+  const age = 20 * s.boarding - 12 + s.seating
+  if (age < 0) return null
+  const side = (i < 2 ? -1 : 1) * (i % 2 ? -1 : 1)
+  const position = Math.min(1, age / 8)
+  const metres = ramp.start - ramp.end
+  // Deux demi-pas, allure stable au milieu de la rampe.
+  const path =
+    position < 0.1 ? 5 * position ** 2 : position > 0.9 ? 0.9 - 5 * (1 - position) ** 2 : position - 0.05
+  const turn = smoothStep(age, 9.02, 0.95)
+  const sit = smoothStep(age, 9.97, 1.03)
+  const landing = smoothStep(age, 8, 1.35)
+  const z = -ramp.start + (metres * path) / 0.9 + (ramp.end - 2.26) * landing + 0.28 * sit
+  const x = side * (ramp.side + (0.68 - ramp.side) * smoothStep(age, 9.01, 0.73))
+  const y = rampHeight(-z)
+  const weight = Math.min(ease(age / 0.45), 1 - smoothStep(age, 8.68, 0.67))
+  const stride = z + ramp.start
+  const feet = walkingFeet(stride, stride / 0.405).map((foot) => {
+    const offset = ((foot.offset * 0.405) / 0.62) * weight
+    return {
+      offset: offset - 0.37 * sit,
+      roll: (foot.roll - Math.atan2(ramp.deck, metres) * (1 - landing)) * weight,
+      height: rampHeight(-z + offset) - y + foot.height * weight,
+    }
+  })
+  const contact = 1 - smoothStep(age, 8.99, 0.31)
+  const pair = { x: side * (ramp.side - 0.026), y: 1.045 - 0.15 * landing, z: -0.084 }
+  const holds = [-1, 1].map((k) => {
+    const out = { x: k * 0.19, y: 0.62, z: -0.29 }
+    const a = k === side ? pair : { x: k * 0.48, y: 1.05 - 0.15 * landing, z: -0.19 }
+    return Object.fromEntries(
+      ['x', 'y', 'z'].map((axis) => [axis, a[axis] * contact + out[axis] * (1 - contact)]),
+    )
+  })
+  return {
+    x,
+    y,
+    z,
+    yaw: Math.PI + side * Math.PI * turn,
+    reach: 1,
+    holds,
+    clasp: { side, point: pair, weight: contact },
+    feet,
+    stride,
+    motion: weight ? 'walk' : 'idle',
+    walkWeight: weight,
+    lean: 0.12 + (i % 2 ? 0 : 0.03) - 0.07 * sit,
+    crouch: 0.045 + 0.17 * smoothStep(age, 6.9, 1.15) + (0.917 - 0.555 / scale - 0.215) * sit,
+  }
+}
+
+export function cargoDialogue(s, slot) {
+  if (!s.evacuated || s.truckParked) return false
+  const t = s.parking
+  const start = slot ? 0.41 : 0.12
+  const duration = s.flood ? 14 : 4
+  if (t < start || t > start + 0.235) return false
+  return [s.time - (t - start) * duration, '', slot ? 'Oui. Je tiens la poignée.' : 'Ça va, de ton côté ?']
+}
+
+// Les passagers regardent leur voisin puis saisissent la poignée du banc
+// à la décélération. Ils attendent l'arrêt complet et le signal du chauffeur.
+function ridingPose(s, i, scale) {
+  const side = (i < 2 ? -1 : 1) * (i % 2 ? -1 : 1)
+  const t = s.parking
+  const braking = s.truckParked ? 0 : smoothStep(t, 0.49, 0.24) * (1 - smoothStep(t, 0.96, 0.04))
+  const talking = cargoDialogue(s, i % 2)
+  const attention = smoothStep(t, 0.07, 0.12) * (1 - smoothStep(t, 0.53, 0.14))
+  const stop = s.truckParked && s.truckSpeed === 0 && Number.isFinite(s.stopTime) ? s.time - s.stopTime : 0
+  const stand = smoothStep(stop, 0.78 + (i % 2 ? 0 : 0.6), 1.42)
+  const grip = Math.max(braking, smoothStep(t, 0.7, 0.18)) * (1 - stand)
+  const sway = Math.sin(s.truckDistance * 0.92) * Math.min(1, s.truckSpeed * 0.35)
+  const seat = 0.917 - 0.555 / scale
+  const holds = [-1, 1].map((k) => ({
+    x: k * (0.19 + 0.145 * grip),
+    y: 0.62 + 0.25 * grip,
+    z: -0.29 + 0.02 * grip,
+  }))
+  return {
+    x: side * 0.68,
+    y: 1.35,
+    z: -1.98 - 0.51 * stand,
+    yaw: side * 0.28 * attention,
+    motion: 'idle',
+    talking,
+    crouch: seat + (0.196 - seat) * stand - 0.007 * sway,
+    lean: 0.06 + 0.08 * stand - 0.11 * braking + 0.025 * sway,
+    reach: 1 - stand,
+    holds,
+    brace: grip,
+    stand,
+    feet: [-1, 1].map((k) => ({ offset: -0.37 * (1 - stand) + 0.08 * k * stand, height: 0 })),
   }
 }

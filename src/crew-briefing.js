@@ -1,6 +1,6 @@
 import { rolesFor } from './crew-roles.js'
+import { stations as station, stationIssue, tickCabin, seesPoint, sights } from './cabin.js'
 
-const station = { driver: 'Conduite', gunner: 'Tireur', loader: 'Chargeur', commander: 'Chef' }
 const has = (input, key) => input?.actions?.includes(key)
 const requested = (inputs, key) =>
   inputs.commander ? has(inputs.commander, key) : Object.values(inputs).some((input) => has(input, key))
@@ -8,8 +8,11 @@ const requested = (inputs, key) =>
 // Le journal radio reste chronologique. Les appels urgents interrompent la
 // lecture ordinaire. Une ancienne annonce ne reprend jamais après la coupure.
 export function currentLine(s) {
+  if (s.silentDrill?.active) return
   const last = s.radio.at(-1)
-  const alert = s.urgent
+  const cutoff = s.silentDrill?.lastMuted
+  if (last?.id <= cutoff) return
+  const alert = s.urgent?.id <= cutoff ? null : s.urgent
   if (!alert || last?.id === alert.id) return last
   if (s.time < alert.until) return alert
   if (last && last.time < alert.until) return undefined
@@ -24,12 +27,8 @@ export function priorityCall(s, say, role, text, seconds = 2.3) {
 
 export function readiness(s, inputs = {}) {
   return rolesFor(s.vehicle).map((role) => {
-    let issue
-    if (s.walkers?.[role] || inputs[role]?.outside) issue = 'à pied'
-    else if (role === 'commander' && (s.hatchOpen || s.hatch > 0.02)) issue = 'trappe ouverte'
-    else if (role === 'gunner' && s.truckFault && s.inspectorTime > 0) issue = 'inspection du camion'
-    else if (role === 'loader' && s.loading > 0) issue = 'chargement en cours'
-    else if (role === 'driver' && s.incident) issue = 'intervention en cours'
+    let issue = stationIssue(s, role, inputs[role])
+    if (!issue && s.cabinCall?.seats[role]?.confirmed === false) issue = 'réponse attendue'
     return { role, ready: !issue, text: station[role] + ' • ' + (issue || 'prêt') }
   })
 }
@@ -68,6 +67,7 @@ export function handoff(s, role, say) {
 export function crewBriefing(s, inputs, say) {
   const order = requested(inputs, 'order')
   const ask = requested(inputs, 'rollCall')
+  tickCabin(s, inputs, ask)
   if (
     order ||
     ask ||
@@ -98,7 +98,9 @@ export function crewBriefing(s, inputs, say) {
     .filter((row) => !row.ready)
     .map((row) => row.text)
     .join(', ')
+  if (order && !reasons && s.cabinCall) s.cabinCall = null
   const pending = !!(s.departure?.blocked || order)
+  if (s.cabinCall && pending) s.cabinCall.requireOrder = true
   if (s.departure?.blocked && reasons === s.departure.reasons && s.time - s.departure.time < 2) return
   if (ask || order || reasons !== s.departure?.reasons) {
     s.departure = { time: s.time, rows, reasons, blocked: pending && !!reasons, reply: 0, next: s.time + 1.6 }
@@ -118,28 +120,14 @@ export function crewReport(s, inputs, say, terrain) {
   if (roll && roll.reply < roll.rows.length && s.time >= roll.next && s.time >= (s.urgent?.until ?? 0)) {
     if (s.time - (s.radio.at(-1)?.time ?? -10) < 0.9) return
     const row = readiness(s, inputs)[roll.reply++]
-    say(s, row.role, row.text + '.')
+    if (s.cabinCall?.seats[row.role]?.confirmed !== false) say(s, row.role, row.text + '.')
     roll.next = s.time + 1.4
   }
 }
 
-// Les fanions sont fixes. Un équipier ne mémorise que son dernier contact
-// visuel avec le fanion de l'étape. L'heure est celle de la simulation.
+// Le dernier contact sert au guidage. Le carnet conserve les repères précédents.
 export function seesMarker(s, terrain, look = 0) {
-  const dX = s.goal.x - s.x,
-    dZ = s.goal.z - s.z
-  const d = Math.hypot(dX, dZ)
-  if (d > (s.weather === 'rain' ? 320 : s.weather === 'dusk' ? 470 : 720)) return false
-  if (d > 6 && Math.cos(Math.atan2(dX, -dZ) - s.yaw - (s.turret ?? 0) - look) < 0.48) return false
-  const start = s.y + 2.97 + s.hatch * 0.715
-  const end = terrain.height(s.goal.x, s.goal.z) + 2.2
-  for (let m = 4; m < d - 2; m += 3) {
-    const t = m / d,
-      x = s.x + dX * t,
-      z = s.z + dZ * t
-    if (terrain.height(x, z) > start + (end - start) * t || terrain.blocked(x, z, 0)) return false
-  }
-  return true
+  return seesPoint(s, terrain, s.goal, look)
 }
 
 export function markerText(s) {
@@ -155,9 +143,11 @@ function observe(s, inputs, say, terrain) {
   if (!ask && s.nextLook > s.time) return
   s.nextLook = s.time + 0.5
   const old = s.marker?.stage === s.stage && s.marker.label === s.goal.label ? s.marker : null
-  const available = !s.walkers?.commander && !inputs.commander?.outside
-  const visible =
-    available && seesMarker(s, terrain, inputs.commander?.look ?? inputs.commander?.binoculars?.yaw ?? 0)
+  const available = !s.walkers?.commander && !inputs.commander?.outside && !s.access?.crossings?.commander
+  const look = inputs.commander?.look ?? inputs.commander?.binoculars?.yaw ?? 0
+  const visible = available && seesMarker(s, terrain, look)
+  if (available && (visible || s.interventions))
+    sights(s, terrain, 'commander', inputs.commander?.observer, look, visible)
   if (visible) s.marker = { seen: s.time, stage: s.stage, label: s.goal.label, visible: true }
   else if (old?.visible) s.marker = { ...old, visible: false }
   else if (!old) s.marker = null

@@ -196,8 +196,12 @@ export function drawMap(
   const buttons = canvas.parentElement.querySelectorAll('[data-scale]')
   const position = s || t.garage
 
+  const page = { paint }
+  if (s) editors.set(canvas, page)
   function paint(focus) {
     const frame = projection(t, focus)
+    page.focus = focus
+    page.frame = frame
     const { cx, cy } = frame
     const used = []
     const visible = (x, y) => x >= 20 && x <= 620 && y >= 56 && y <= 656
@@ -245,6 +249,9 @@ export function drawMap(
     }
     for (const args of symbols) dot(c, ...args)
     if (s) {
+      const current = page.state?.() || s
+      const paths = current.sketch || []
+      marks(c, frame, page.draft ? [...paths, page.draft] : paths, current.notes || [])
       c.save()
       c.translate(cx(s.x), cy(s.z))
       c.rotate(s.yaw)
@@ -287,8 +294,11 @@ export function drawMap(
     c.restore()
   }
   for (const button of buttons)
-    button.onclick = () => paint(button.dataset.scale === 'local' ? position : null)
+    button.onclick = () => {
+      if (!page.draft) paint(button.dataset.scale === 'local' ? position : null)
+    }
   canvas.onclick = (e) => {
+    if (page.drawing) return
     if (canvas.dataset.local === 'true') return paint()
     // La carte est affichée en object-fit:contain sur mobile et en format
     // paysage. Ramener le toucher aux coordonnées du dessin, marges exclues.
@@ -301,4 +311,121 @@ export function drawMap(
   }
   canvas.setAttribute('aria-label', t.name + ' · ' + points.map((p) => p.label).join(' → '))
   paint()
+}
+
+// Les coordonnées des traits restent métriques quand on change d’échelle.
+const editors = new WeakMap()
+const colors = { commander: '#633579', gunner: '#a93c16', driver: '#0c598d', loader: '#225a36' }
+
+function marks(c, frame, lines, notes) {
+  const { cx, cy } = frame
+  c.save()
+  c.lineCap = c.lineJoin = 'round'
+  c.font = 'bold 17px monospace'
+  for (const { points, label, role } of lines) {
+    c.beginPath()
+    for (const [x, z] of points) c.lineTo(cx(x), cy(z))
+    c.lineWidth = 6
+    c.strokeStyle = '#fff5cfbf'
+    c.stroke()
+    c.lineWidth = 3.1
+    c.strokeStyle = colors[role] || ink
+    c.stroke()
+    if (!label) continue
+    const [x, z] = points.at(-1)
+    const w = c.measureText(label).width + 14
+    const left = clamp(cx(x) + 6, 21, 618 - w),
+      top = clamp(cy(z) - 23, 58, 629)
+    if (cx(x) < 20 || cx(x) > 620 || cy(z) < 56 || cy(z) > 656) continue
+    c.fillStyle = c.strokeStyle
+    c.fillRect(left, top, w, 24)
+    c.fillStyle = paper
+    c.fillText(label, left + 7, top + 18)
+  }
+  c.textAlign = 'center'
+  for (const [i, n] of notes.entries()) {
+    const x = cx(n.x) - 14,
+      y = cy(n.z) - 12
+    c.fillStyle = n.kind === 'barrier' ? '#a93c16' : '#15445a'
+    c.strokeStyle = paper
+    c.lineWidth = 2
+    c.fillRect(x - 13, y - 12, 26, 24)
+    c.strokeRect(x - 13, y - 12, 26, 24)
+    c.fillStyle = paper
+    c.fillText(String(i + 1), x, y + 6)
+  }
+  c.restore()
+}
+
+export function bindSketch(canvas, getState, onStroke, maxPoints) {
+  const page = editors.get(canvas)
+  if (!page) return
+  let pointer, raw
+  function tap(e) {
+    const r = canvas.getBoundingClientRect()
+    const scale = Math.min(r.width / 640, r.height / 732)
+    const x = (e.clientX - r.left - r.width / 2) / scale + 300
+    const z = (e.clientY - r.top - r.height / 2) / scale + 310
+    if (Math.min(x, z) < 0 || Math.max(x, z) > 600) return
+    const f = page.frame
+    return [f.left + x / f.scale, f.top + z / f.scale]
+  }
+  const redraw = () => page.paint(page.focus)
+  function finish() {
+    pointer = null
+    raw = null
+    page.draft = null
+    redraw()
+  }
+  canvas.onpointerdown = (e) => {
+    if (!page.drawing || pointer != null || e.button !== 0) return
+    const p = tap(e)
+    if (!p) return
+    e.preventDefault()
+    pointer = e.pointerId
+    canvas.setPointerCapture(pointer)
+    raw = [p]
+    page.draft = { points: raw, role: page.role }
+  }
+  function extend(e) {
+    if (pointer !== e.pointerId) return
+    const p = tap(e)
+    if (!p) return
+    const [x, z] = raw.at(-1)
+    if (Math.hypot(p[0] - x, p[1] - z) * page.frame.scale < 2) return
+    raw.push(p)
+    // Décimer plutôt que de tronquer l'arrivée d'un trait long.
+    if (raw.length > 1024) raw = raw.filter((_, i) => !(i % 2))
+    page.draft.points =
+      raw.length <= maxPoints
+        ? raw
+        : Array.from(
+            { length: maxPoints },
+            (_, i) => raw[Math.round((i * (raw.length - 1)) / (maxPoints - 1))],
+          )
+    redraw()
+  }
+  canvas.onpointermove = extend
+  canvas.onpointerup = (e) => {
+    if (pointer !== e.pointerId) return
+    extend(e)
+    if (page.draft.points.length > 1) onStroke(page.draft.points)
+    finish()
+  }
+  canvas.onlostpointercapture = canvas.onpointercancel = (e) => {
+    if (pointer === e.pointerId) finish()
+  }
+  page.state = getState
+  return {
+    locate(point) {
+      if (!page.draft && point) page.paint(point)
+    },
+    toggle(role) {
+      page.role = role
+      page.drawing = !!role
+      canvas.dataset.drawing = String(page.drawing)
+      if (!role) finish()
+    },
+    redraw,
+  }
 }

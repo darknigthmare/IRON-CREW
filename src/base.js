@@ -1,3 +1,4 @@
+import { trialBrake, trialResult } from './hangar-trial.js'
 import { stationAt } from './base-layout.js'
 import { terrainFor } from './terrain.js'
 import { nextBranch } from './crew-ai.js'
@@ -129,10 +130,14 @@ export class Base {
     }
     if (s.guide) {
       if (outside || s.incident || role !== 'driver') delete s.guide
-      else directDriver(this.session, inputs.driver)
+      else {
+        directDriver(this.session, inputs.driver)
+        trialBrake(s, inputs.driver)
+      }
     }
   }
   after() {
+    trialResult(this.session)
     const { s, role, view } = this.session
     if (this.blind && !s.drill) {
       if (s.repairs > this.repairs) this.session.notify('Défaut corrigé. Les voyants sont éteints.')
@@ -261,6 +266,10 @@ export class Base {
         this.session.notify(this.control.hint)
       }
     } else if ((key === 'guide' || key === 'trafficGuide') && role === 'driver' && !walker && !this.lesson) {
+      if (!s.guide && (s.silentDrill?.active || (s.wheel && s.wheel.phase !== 'manual'))) {
+        this.session.notify('Rétablissez l’interphone et reprenez les leviers avant le guidage.')
+        return false
+      }
       if (key === 'trafficGuide' && (s.guide || s.z < 817 || s.z > 820.5)) return false
       if (s.guide) delete s.guide
       else {

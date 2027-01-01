@@ -8,6 +8,9 @@ import { servicePose, serviceSockets } from './service-pose.js'
 import { seats } from './seats.js'
 import { inspectorAccess } from './interventions.js'
 import { rolesFor } from './crew-roles.js'
+import { routes, stepTime } from './access.js'
+import { crossingPose, eyesCamera, eyePoint, followCamera, setActor, stepRig } from './access-rig.js'
+import { boardingContacts, markerDisplay } from './boarding-contacts.js'
 
 const { lerp, smoothstep } = T.MathUtils
 const up = new T.Vector3(0, 1, 0),
@@ -167,6 +170,7 @@ export function createWalker(f, parent, role) {
     return ok
   })
   const kit = models(f)
+  const knees = [vec(), vec()]
   const arms = sides.map((k) => {
     const upper = kit.upper.clone(),
       lower = kit.lower.clone(),
@@ -234,8 +238,10 @@ export function createWalker(f, parent, role) {
       talk.text = talking === true ? 'En place à mon poste.' : talking[2]
       state.radio.push(talk)
     }
-    actor.animate(state, false)
-    torso.visible = !firstPerson
+    actor.animate(state, firstPerson)
+    head.userData.forward = Math.max(grip, clearance) * 0.04
+    torso.visible = !firstPerson || !working
+    gear.visible = !firstPerson
     let dip = crouch + contact * (station.dip ?? 0.014) + 0.009 * (1 - sit) + 0.045 * swing * swing
     // Si la jambe d'appui est en extension, abaisser le bassin avant de
     // résoudre les genoux. Sinon le solveur décolle la semelle du barreau.
@@ -276,6 +282,7 @@ export function createWalker(f, parent, role) {
       )
       const hip = vec(k * 0.126, -0.714, 0.108)
       const knee = bendJoint(hip, ankle, vec((0.16 + 0.91 * climb) * k, 0, -1), thighLength, shinLength)
+      knees[i].copy(knee)
       if (legs[i]) {
         const { thigh, shin } = legs[i]
         thigh.quaternion.setFromUnitVectors(down, knee.clone().sub(hip).normalize())
@@ -381,7 +388,42 @@ export function createWalker(f, parent, role) {
     })
     settle?.(settleWeight)
   }
-  return { root, update, ready }
+  function samples() {
+    const points = []
+    const world = (node, p = vec()) => p.applyMatrix4(node.matrixWorld)
+    function bore(limb, r, a, b = a) {
+      const n = a === b ? 0 : Math.max(1, Math.ceil(a.distanceTo(b) / (r * 1.24)))
+      for (let j = 0; j <= n; j++)
+        points.push({ limb, r: r * scale, point: a.clone().lerp(b, n ? j / n : 0) })
+    }
+    bore('Casque', 0.137, world(head, vec(0, 0.01, 0)))
+    points.push({ limb: 'Yeux', r: 0.034, point: eyePoint(head, vec()) })
+    bore('Bassin', 0.105, world(person, vec(-0.101, -0.715, 0.106)), world(person, vec(0.101, -0.715, 0.106)))
+    bore('Torse', 0.142, world(torso, vec(0, -0.55, 0.105)), world(torso, vec(0, -0.239, 0.084)))
+    sides.forEach((k, i) => {
+      const side = k < 0 ? ' gauche' : ' droit'
+      const { upper, lower, hand } = arms[i]
+      const hip = world(person, vec(k * 0.126, -0.714, 0.108)),
+        knee = world(person, knees[i].clone())
+      const ankle = world(shoes[i]),
+        elbow = world(lower)
+      bore('Cuisse' + side + (k > 0 ? 'e' : ''), 0.083, hip, knee)
+      bore('Tibia' + side, 0.057, knee, ankle)
+      bore(
+        'Botte' + side + (k > 0 ? 'e' : ''),
+        0.06,
+        world(shoes[i], vec(0, 0, 0.048)),
+        world(shoes[i], vec(0, 0, -0.16)),
+      )
+      bore('Bras' + side, 0.063, world(upper), elbow)
+      bore('Avant-bras' + side, 0.052, elbow, world(lower, vec(0, 0.273, 0)))
+      // Deux volumes latéraux laissent libre l'axe du manche.
+      bore('Gant' + side, 0.032, world(hand, vec(k * 0.045, 0, 0)), world(hand, vec(k * 0.043, 0, 0.069)))
+      bore('Gant' + side, 0.022, world(hand, vec(-k * 0.037, 0, -0.012)))
+    })
+    return points
+  }
+  return { root, update, ready, head, arms, samples }
 }
 
 // Le guide au sol voit ses deux manches et le mouvement qu'interprète l'IA.
@@ -420,12 +462,6 @@ export function signalHands(f, scene) {
 }
 
 export const boardingDuration = 17.4
-const routes = {
-  driver: [-1, -2.445, 0.45, 1.831, 0],
-  loader: [-1, -0.78, 0.748, 2.61, 1.5],
-  gunner: [1, -0.78, 0.748, 2.61, 0.75],
-  commander: [1, 0.767, 0.23, 3.31, 3.05],
-}
 const stairs = [
   [2.03, 0.46],
   [2.03, 0.93],
@@ -433,7 +469,6 @@ const stairs = [
   [1.925, 1.84],
   [1.837, 2.267],
 ]
-const stepTime = 0.686
 const lastRail = (role) => (role === 'driver' ? [1.459, 1.826] : [1.354, 2.669])
 function accessPath(role) {
   const [, , x, roof] = routes[role]
@@ -444,7 +479,7 @@ function accessPath(role) {
     if (role === 'driver' && y > 1.42) break
     path.push([at + 0.058, y - 0.0035])
   }
-  if (role === 'driver') path.push([1.28, 1.56], [0.869, roof])
+  if (role === 'driver') path.push([1.39, roof], [1.052, roof])
   else {
     path.push([1.255, 2.61])
     if (role === 'commander') path.push([0.87, 2.8], [0.705, roof])
@@ -544,9 +579,22 @@ export function boardingPose(role, time) {
       planted: lift < 0.001,
     }
   })
-  const along = (soles[0].x + soles[1].x) / 2
+  // Le bassin reste en retrait de l'échelle. Seules les pointes des
+  // bottes dépassent des barreaux. Les poignets et les pieds gardent
+  // leurs coordonnées monde pendant le transfert du poids.
+  const behind =
+    0.268 *
+      ramp(t, 3, 3.54) *
+      (1 - ramp(phase, role === 'driver' ? 1.72 : 3.72, role === 'driver' ? 3.16 : 5.16)) +
+    (role === 'commander'
+      ? 0.3 * ramp(t, stop - 3.5, stop - 2.45) * (1 - ramp(t, stop - 1.42, stop - 0.82))
+      : 0)
+  const pilot = role === 'driver'
+  const shift = pilot ? 0.147 * ramp(phase, 3.45, 4.93) * (1 - ramp(phase, 5, 6.6)) : 0
+  const along = (soles[0].x + soles[1].x) / 2 + side * behind + shift
   const height = (soles[0].y + soles[1].y) / 2
   const centerZ = (soles[0].z + soles[1].z) / 2
+  const kneeRoom = pilot ? 0.123 * ramp(t, downAt - 0.055, downAt + 0.31) * (1 - ramp(lower, 0.29, 0.57)) : 0
   // Prises alternées. La main reste sur la même barre pendant la poussée,
   // puis rejoint la suivante. Lâcher la dernière prise avant de se relever.
   const handrails = [...stairs.slice(2, role === 'driver' ? 3 : undefined), lastRail(role)]
@@ -562,7 +610,7 @@ export function boardingPose(role, time) {
   const lid = ramp(t, stop - 1.73, stop - 0.92) * (1 - ramp(t, downAt + 2.7, downAt + 3.68))
   const seated = downAt + 2.84
   const sink = roof + PROFILES[role].eyes - seats[role].y
-  const tuck = 0.32 * Math.sin(Math.PI * lower)
+  const tuck = 0.11 * Math.sin(Math.PI * lower)
   const squat = ramp(t, stop - 1.25, downAt + 0.16) * (1 - ramp(lower, 0.1, 0.48))
   const brace = ramp(t, stop - 1.65, stop - 0.18)
   const handle = latchPose(role, lid, t - stop, along, height)
@@ -574,9 +622,13 @@ export function boardingPose(role, time) {
   return {
     x: lerp(along, seats[role].x, sit) + side * (approachLength - approach.stride),
     y: height - sink * lower,
-    z: lerp(z + centerZ, seats[role].z, sit),
+    z: lerp(z + centerZ, seats[role].z, sit) + kneeRoom,
     yaw,
     handle,
+    // Interpoler la direction du regard indépendamment de la fermeture
+    // instantanée du verrou. Le regard précède les poignets à la descente.
+    lookDown:
+      ramp(t, 2.38, 3.2) * (0.61 + 0.56 * ramp(t, stop - 3.17, stop - 2.25)) * (1 - ramp(lower, 0.72, 0.993)),
     clearance,
     sit,
     settleWeight,
@@ -594,11 +646,18 @@ export function boardingPose(role, time) {
     grip: brace * (1 - ramp(lower, 0.67, 0.91)),
     rim: roof - height + sink * lower,
     lean:
-      (reaching * 0.34 + tuck + 0.54 * squat + 0.17 * turn * (1 - ramp(lower, 0.01, 0.25)) + 0.68 * unlock) *
+      (reaching * 0.126 +
+        tuck +
+        0.126 * squat +
+        0.047 * turn * (1 - ramp(lower, 0.01, 0.25)) +
+        0.6 * unlock) *
       (1 - 0.59 * clearance) *
       (1 - sit),
     crouch:
-      Math.abs(soles[0].y - soles[1].y) * 0.325 + 0.33 * squat + tuck * 0.34 * (1 - sit) + 0.37 * unlock,
+      Math.abs(soles[0].y - soles[1].y) * 0.325 +
+      (pilot ? 0.154 : 0.33) * squat +
+      tuck * 0.34 * (1 - sit) +
+      (pilot ? 0.604 : 0.395) * unlock,
     feet:
       t < 3
         ? approach.feet
@@ -608,7 +667,10 @@ export function boardingPose(role, time) {
             const slide = ramp(t, downAt - 0.38 + i * 0.32, downAt + 0.18 + i * 0.32)
             const k = sides[i]
             const at = restingFoot(role, k)
-            const place = ramp(lower, 0.43 + i * 0.064, 0.862 + i * 0.046)
+            const place =
+              role === 'driver'
+                ? ramp(lower, 0.696 + i * 0.03, 0.965 + i * 0.025)
+                : ramp(lower, 0.43 + i * 0.064, 0.862 + i * 0.046)
             return {
               support: (!slide && shoe.planted) || sit === 1,
               height: lerp(
@@ -616,11 +678,12 @@ export function boardingPose(role, time) {
                 (1.64 - soleDepth) * scale + at.y,
                 place,
               ),
-              spread: lerp(
-                (k * (Math.cos(yaw) * dx - Math.sin(yaw) * dz) - hipWidth) * (1 - slide),
-                k * at.x - hipWidth,
-                place,
-              ),
+              spread:
+                lerp(
+                  (k * (Math.cos(yaw) * dx - Math.sin(yaw) * dz) - hipWidth) * (1 - slide),
+                  k * at.x - hipWidth,
+                  place,
+                ) + (pilot ? k * 0.279 * ramp(lower, 0.59, 0.873) * (1 - sit) : 0),
               offset: lerp(
                 Math.sin(yaw) * dx + Math.cos(yaw) * dz - 0.08 * Math.sin(Math.PI * slide),
                 at.z - 0.108 * scale,
@@ -643,8 +706,22 @@ export function handholds(f, hull) {
   serviceSockets(f, hull)
   const rail = group(hull)
   rail.name = 'Échelles de tourelle'
+  rail.userData.contactPart = rail.name
+  rail.steps = {}
   for (const [role, [side, z, x, roof]] of Object.entries(routes)) {
     const root = role === 'driver' ? hull : rail
+    if (role === 'driver') {
+      // La passerelle affleure le toit et franchit l'épaule inclinée.
+      const platform = group(root, -1.18, roof - 0.024, z)
+      platform.userData.contactPart = 'Passerelle conducteur'
+      f.bevel(platform, colors.rim, 0, 0, 0, 0.564, 0.035, 0.438)
+      for (let j = -5; j <= 5; j++)
+        f.box(platform, colors.rubber, j * 0.049, 0.02075, 0, 0.018, 0.0065, 0.416)
+      for (const dz of [-0.192, 0.192]) {
+        f.bevel(platform, colors.steel, -0.08, -0.174, dz, 0.37, 0.036, 0.034, 0, 0, 0.86)
+        f.nut(platform, colors.steel, -0.264, 0.014, dz, 0.014, 0.012, 0.014)
+      }
+    }
     // Point fixe pour la main libre pendant la poussée sur le verrou.
     const outside = side * (x + 0.532)
     f.cable(
@@ -677,18 +754,24 @@ export function handholds(f, hull) {
       if (role === 'driver' && y > 1.42) continue
       const outer = at * side
       const inner = (y < 1 ? 1.785 : 1.43) * side
+      const fold = y === stairs[0][1]
+      const pivot = fold ? (rail.steps[role] = stepRig(f, root, role, inner, y - 0.1, z)) : root
+      if (fold) pivot.userData.contactPart = pivot.name
+      const u = fold ? inner : 0,
+        v = fold ? y - 0.1 : 0,
+        d = fold ? z : 0
       f.cable(
-        root,
+        pivot,
         colors.rim,
         [
-          [inner, y - 0.1, z - 0.177],
-          [outer, y - 0.027, z - 0.177],
-          [outer, y - 0.027, z + 0.177],
-          [inner, y - 0.1, z + 0.177],
+          [inner - u, y - 0.1 - v, z - d - 0.177],
+          [outer - u, y - 0.027 - v, z - d - 0.177],
+          [outer - u, y - 0.027 - v, z - d + 0.177],
+          [inner - u, y - 0.1 - v, z - d + 0.177],
         ],
         0.024,
       )
-      f.bevel(root, colors.steel, outer, y - 0.021, z, 0.092, 0.035, 0.29)
+      f.bevel(pivot, colors.steel, outer - u, y - 0.021 - v, z - d, 0.092, 0.035, 0.29)
     }
   }
   return rail
@@ -738,7 +821,8 @@ export function boardingLine(t, vehicle) {
 
 // Les acteurs extérieurs sont créés uniquement lorsqu'ils sont visibles.
 // Pendant l'intro ils sont dans le repère du char, sinon dans le repère monde.
-export function crowd(f, root, scene, hatch) {
+export function crowd(f, root, scene, hatch, exterior = false) {
+  const markers = markerDisplay(root)
   const walkers = new Map()
   const lids = { commander: hatch }
   for (const role of ['driver', 'gunner', 'loader']) lids[role] = root.getObjectByName('Accès ' + role)
@@ -746,8 +830,10 @@ export function crowd(f, root, scene, hatch) {
   for (const [role, pivot] of Object.entries(lids)) {
     const [dx, dy, dz] = latches[role],
       side = routes[role][0]
+    pivot.userData.contactPart = 'Trappe ' + PROFILES[role].name
     const bolt = group(pivot, side * dx, dy, dz)
     bolt.name = 'Verrou ' + role
+    bolt.userData.contactPart = 'Verrou ' + PROFILES[role].name
     f.round(bolt, colors.steel, 0, 0, 0, 0.027, 0.136, 0.027, Math.PI / 2)
     f.bevel(bolt, colors.rim, 0, -0.027, 0, 0.037, 0.021, 0.111)
     catches[role] = bolt
@@ -772,17 +858,22 @@ export function crowd(f, root, scene, hatch) {
     if (actor.root.parent !== parent) parent.add(actor.root)
     actor.root.visible = true
     actor.root.position.set(x, y, z)
-    actor.root.rotation.y = yaw
+    actor.root.rotation.set(0, yaw, 0)
     actor.update(t, pose)
   }
-  const update = (s, view, height, camera) => {
+  const update = (s, view, height, camera, park) => {
+    root.userData.contacts = null
+    markers(null)
+    update.sequence = {}
+    update.diagnostic = null
+    update.eyes = null
     for (const actor of walkers.values()) actor.root.visible = false
     const missing = new Set()
     const t = view.boarding
-    const park = parkAngle(t)
     const line = t == null ? null : boardingLine(t, s.vehicle)
     const remote = (walkers, peer) => {
       for (const [role, w] of Object.entries(walkers || {})) {
+        if ((peer ? s.platoon?.other : s).access?.crossings?.[role]) continue
         if (!peer) missing.add(role)
         const local = !peer && view.vacant === role
         const work = peer ? s.platoon.other : s
@@ -833,22 +924,30 @@ export function crowd(f, root, scene, hatch) {
       }
     }
     for (const [role, lid] of Object.entries(lids)) {
-      if (role !== 'commander') lid.rotation.x = 0
+      if (role !== 'commander') lid.rotation.x = -1.84 * s.access?.lids?.[role] || 0
       catches[role].rotation.z = 0
-      if (t == null || !rolesFor(s.vehicle).includes(role)) continue
-      const pose = boardingPose(role, t)
+      const crossing = s.access?.crossings?.[role]
+      if ((t == null && !crossing) || !rolesFor(s.vehicle).includes(role)) continue
+      const pose = t != null ? boardingPose(role, t) : crossingPose(s, role, crossing, boardingPose)
       operate(role, pose)
-      if (pose.visible) {
-        missing.add(role)
-        const at = vec(pose.x, pose.y, pose.z)
-        const azimuth = role === 'driver' ? 0 : park
-        at.applyAxisAngle(up, azimuth)
-        show('A' + role, role, root, at.x, at.y, at.z, pose.yaw + azimuth, t, {
-          ...pose,
-          talking: line?.[1] === role && line,
-        })
+      const eyes = t != null ? view.boardEyes === role : view.accessRole === role
+      const diagnosis = t != null && view.diagnose === role
+      const tension = !pose.visible && pose.lid > 0 ? ramp(pose.lid, 0, 0.14) : 0
+      update.sequence[role] = { lid: pose.lid, tension }
+      if (eyes) update.eyes = role
+      if (pose.visible || eyes || diagnosis || crossing) {
+        const actor = ensure('A' + role, role, root)
+        if (actor.root.parent !== root) root.add(actor.root)
+        actor.root.visible = pose.visible || diagnosis || !!crossing
+        if (actor.root.visible) missing.add(role)
+        setActor(actor, root, s, pose, role, park, height)
+        actor.update(t ?? s.time, { ...pose, firstPerson: eyes, talking: line?.[1] === role && line })
+        if (diagnosis && !eyes) followCamera(root, actor, role, camera)
+        if (eyes) eyesCamera(actor, pose, camera)
+        if (diagnosis) update.diagnostic = actor
       }
     }
+    if (exterior) return missing
     if (t == null) {
       // Même acteur que dans l'introduction, en sens inverse à la sortie.
       // L'équipe au sol le reprend exactement au dernier appui du flanc.
@@ -869,6 +968,12 @@ export function crowd(f, root, scene, hatch) {
       if (g) show('guide', 'loader', scene, g.x, g.y ?? height(g.x, g.z), g.z, -g.yaw, s.time, g)
     }
     return missing
+  }
+  update.measure = () => {
+    if (update.diagnostic) {
+      root.userData.contacts = boardingContacts(root, update.diagnostic)
+      markers(root.userData.contacts)
+    }
   }
   update.prepare = (vehicle) =>
     Promise.all(rolesFor(vehicle).map((role) => ensure('A' + role, role, root).ready))

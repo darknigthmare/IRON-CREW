@@ -1,3 +1,6 @@
+import { startTrial } from './hangar-trial.js'
+import './watch.css'
+import './cabin.css'
 import { issueIntervention } from './interventions.js'
 import { prepareVehicle, serviceComponent } from './fleet.js'
 import { Survey, surveyCount } from './survey.js'
@@ -391,6 +394,7 @@ function back() {
   else if (screen !== 'home') leave()
 }
 function regularOperation() {
+  setup.flood = false
   setup.interventions = false
   if (setup.mapId === 'chaine') setup.mapId = prefs.mapId
 }
@@ -422,15 +426,20 @@ function action(value) {
     case 'field':
       if (session && issueIntervention(session.s, arg)) resume()
       break
+    case 'flood':
     case 'interventions':
     case 'traverse':
       if (setup.net || setup.mode !== 'mission') break
-      setup.interventions = a === 'interventions'
+      setup.flood = a === 'flood'
+      setup.interventions = a === 'interventions' || setup.flood
       setup.operation = setup.interventions ? 'escorte' : 'endurance'
       setup.mapId = setup.interventions ? 'delta' : 'chaine'
-      setup.weather = operationFor(setup.operation).weather
+      setup.weather = setup.flood ? 'rain' : operationFor(setup.operation).weather
       setup.branch = false
       refreshBriefing()
+      break
+    case 'eyesBoard':
+      if (session?.view.boarding != null) session.command('V')
       break
     case 'skipBoard':
       if (session?.view.boarding != null) session.endBoarding()
@@ -492,13 +501,46 @@ function action(value) {
           .then(() => notify('Extrait enregistré dans Carrière → Archives.'))
           .catch(() => notify('Archivage impossible. Vérifiez l’espace et le stockage local.'))
       break
+    case 'trial':
+      if (startTrial(session, $('#trial-sky').value, $('#trial-fault').value)) resume()
+      else notify('Terminez la manœuvre avant de recommencer.')
+      break
+    case 'pinFilm': {
+      const top = $('.panel').scrollTop
+      session.log.mark(session.recorder)
+      pause(session)
+      $('.panel').scrollTop = top
+      notify('Instant épinglé au carnet de cette sortie.')
+      break
+    }
+    case 'shareFilm':
+      if (session.s.platoon && !session.send({ type: 'shareFilm' })) notify('Liaison indisponible.')
+      break
+    case 'pinView':
+    case 'fitFilm':
+    case 'sharedFilm':
     case 'photo':
     case 'incidentFilm':
-    case 'replay':
+    case 'replay': {
+      let screening = session
+      if (a === 'fitFilm') {
+        screening = session.boardingReview()
+      } else if (a === 'pinView' || a === 'incidentFilm' || a === 'sharedFilm') {
+        const pair = a === 'sharedFilm' ? session.sharedFilm : null
+        const recorder =
+          a === 'pinView'
+            ? session.log.all.find((e) => e.id === Number(arg))?.tape
+            : a === 'sharedFilm'
+              ? pair?.A
+              : session.recorder.excerpt()
+        if (!recorder?.length) return notify('Extrait indisponible.')
+        screening = { scene: session.scene, recorder, s: recorder.at(0), pair }
+      }
       returnFromFilm = screen
       screen = 'cinema'
-      film = cinema(session, a !== 'photo', closeFilm, notify, a === 'incidentFilm')
+      film = cinema(screening, a !== 'photo', closeFilm, notify, !['photo', 'replay', 'fitFilm'].includes(a))
       break
+    }
     case 'exitCinema':
       closeFilm()
       break
@@ -511,6 +553,8 @@ function action(value) {
         mode: session.s.mode,
         vehicle: session.s.vehicle,
         duel: !!session.s.duel,
+        flood: !!session.s.flood,
+        interventions: !!session.s.interventions,
         team: 'A',
         join: false,
         code: '',
@@ -537,6 +581,7 @@ function action(value) {
         career(stats, read('name'), 'campaign', arg)
       } else if ((screen === 'briefing' || screen === 'custom') && !setup.join) {
         configure('mapId', arg)
+        setup.flood = false
         setup.interventions = false
         setup.mapId = arg
         if (screen === 'briefing') refreshBriefing()
@@ -703,6 +748,7 @@ function action(value) {
           ...setup,
           mapId: saved.s.mapId,
           interventions: !!saved.s.interventions,
+          flood: !!saved.s.flood,
           branch: saved.s.branch,
           vehicle: saved.s.vehicle,
           operation: saved.s.operation,

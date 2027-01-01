@@ -2,6 +2,9 @@ import { personalize } from './base-personal.js'
 import { handholds, crowd, signalHands, parkAngle } from './boarding.js'
 import { terrainFor } from './terrain.js'
 import { seats } from './seats.js'
+import { PROFILES } from './crew-profiles.js'
+import { parking } from './access.js'
+import { animateSteps, cabinStrap, seatMotion } from './access-rig.js'
 import * as T from 'three'
 import { colors, forge, group, makeHull, makeTurret, paintSurface, quarter } from './armor.js'
 import { sensor, automaticLoader } from './autoloader.js'
@@ -138,7 +141,7 @@ function trim(f, parent, role, x, roof, z) {
   // Trappe d'accès, durites et colliers de serrage.
   box(parent, panel, x, roof - 0.008, z + 0.099, 0.493, 0.073, 0.027)
   for (const k of [-1, 1]) {
-    const end = x + k * (width - 0.057)
+    const end = x + k * (driver && k < 0 ? 0.863 : width - 0.057)
     nut(parent, paint, x + k * 0.233, roof - 0.008, z + 0.116, 0.008, 0.016, 0.008, quarter)
     round(parent, rubber, end, roof - 0.021, z + 0.296, 0.017, 0.645, 0.017, quarter)
     round(
@@ -157,7 +160,7 @@ function trim(f, parent, role, x, roof, z) {
       box(parent, steel, end - k * 0.011, roof - 0.046, z + 0.12 + i * 0.12, 0.051, 0.009, 0.019)
     }
     // Deux faisceaux de part et d'autre du volet supérieur.
-    const inset = x + k * (driver ? 0.481 : 0.296)
+    const inset = x + k * (driver ? (k < 0 ? 0.862 : 0.481) : 0.296)
     for (let i = 0; i < 2; i++) {
       const px = inset - k * i * 0.017
       cable(
@@ -227,7 +230,8 @@ function trim(f, parent, role, x, roof, z) {
 function cabin(f, parent, role) {
   const { bevel: box, nut, round, sign } = f
   const { x, y, z, width, dash } = seats[role]
-  const { animate, person } = crew(f, parent, seats[role], role)
+  const { animate, person, torso } = crew(f, parent, seats[role], role)
+  const strap = cabinStrap(f, parent, role)
   const instruments = dashboard(f, parent, role, ...dash, width)
   const hands = []
   const plaques = []
@@ -281,7 +285,7 @@ function cabin(f, parent, role) {
     )
     hands.push(arm)
     if (!short) {
-      const ax = x + side * (role === 'driver' ? 0.64 : 0.445)
+      const ax = x + side * (role === 'driver' ? (side < 0 ? 0.797 : 0.64) : 0.445)
       const depth = z - 0.213
       box(parent, panel, ax, y - 0.259, depth, 0.12, 0.176, 0.487)
       round(parent, rubber, ax, y - 0.164, depth, 0.023, 0.343, 0.023, quarter)
@@ -290,20 +294,21 @@ function cabin(f, parent, role) {
       }
     }
   }
-  return (s, dt, active, steer, compact, vacant, grasp) => {
+  return (s, dt, active, steer, compact, vacant, grasp, sequence) => {
     if (plaques.length) {
       plaques[1].visible = s.vehicle === 'belierA'
       plaques[0].visible = !plaques[1].visible
     }
     person.visible = !vacant
-    const lift = short ? 0.715 * clamp((s.hatch - 0.34) / 0.66, 0, 1) : 0
+    const lift = short && !sequence ? 0.715 * clamp((s.hatch - 0.34) / 0.66, 0, 1) : 0
     person.position.y = y + lift
-    if (!vacant) animate(s, active, lift / 0.715, steer)
+    const action = strap(s, lift, sequence)
+    if (!vacant) animate(s, active, lift / 0.715, steer, seatMotion(s, role))
     hands.forEach(({ control, grip, pose }, i) => {
       const angle = role === 'driver' ? 0.118 * clamp(s.speed / 7, -1, 1) + steer * (1 - 2 * i) : 0
       control.rotation.x = -angle - s.recoil * 0.07
       grip.visible = !vacant
-      pose(grip, lift, role === 'loader' && i === 1 ? grasp : null)
+      pose(grip, lift, action(i ? 1 : -1) ?? (role === 'loader' && i === 1 ? grasp : null), torso)
     })
     instruments(s, dt, active, compact)
     return lift
@@ -354,6 +359,20 @@ export function createTank(scene, options = {}) {
   const rail = handholds(f, root)
   const updatePersonal = options.exterior ? null : personalize(f, root, turret)
   const { gun, pitch, hatch, markings } = makeTurret(turret, f)
+  turret.userData.contactPart = 'Tourelle'
+  gun.userData.contactPart = 'Tube'
+  for (const item of turret.children)
+    if (item.userData.armor && item.position.y === 0 && item.position.z > 0.7)
+      item.userData.contactPart = 'Tourelleau'
+  const march = crowd(f, root, scene, hatch, options.exterior)
+  function park(s, t) {
+    const weight = t == null ? parking(s) : 0
+    const yaw = t == null ? T.MathUtils.lerp(-s.turret, -0.164, weight) : parkAngle(t)
+    rail.rotation.y = t == null ? -0.164 * weight : yaw
+    turret.rotation.y = yaw
+    pitch.rotation.x = s.elevation * (1 - weight)
+    animateSteps(rail.steps, s, t)
+  }
   if (options.exterior) {
     f.finish()
     return {
@@ -361,25 +380,26 @@ export function createTank(scene, options = {}) {
       update(s) {
         root.position.set(s.x, s.y, s.z)
         root.rotation.set(s.pitch, -s.yaw, s.roll, 'YXZ')
-        turret.rotation.y = -s.turret
-        pitch.rotation.x = s.elevation
+        park(s, null)
         gun.position.z = 0.254 * s.recoil
         hatch.rotation.x = s.hatch * 1.965
         markings(s.vehicle === 'belierA')
         f.coating(s.livery)
         tracks(s, true)
+        march(s, {}, terrainFor(s.mapId).height, null, turret.rotation.y)
       },
     }
   }
-  const march = crowd(f, root, scene, hatch)
   const hands = signalHands(f, scene)
   const optics = sensor(f, turret)
   const mechanism = group(turret)
   basket(f, mechanism)
+  mechanism.userData.contactPart = mechanism.name
   const load = loaderMechanism(f, mechanism)
   const cabins = Object.keys(seats).map((role) => {
     const station = group(role === 'driver' ? root : turret)
     station.name = role
+    station.userData.contactPart = 'Poste ' + PROFILES[role].name
     return { role, station, update: cabin(f, station, role) }
   })
   f.finish()
@@ -405,18 +425,16 @@ export function createTank(scene, options = {}) {
     markings(s.vehicle === 'belierA')
     root.position.set(s.x, s.y, s.z)
     root.rotation.set(s.pitch, -s.yaw, s.roll, 'YXZ')
-    rail.rotation.y = parkAngle(view.boarding)
-    turret.rotation.y = -s.turret + rail.rotation.y
-    pitch.rotation.x = s.elevation
+    park(s, view.boarding)
     gun.position.z = 0.254 * s.recoil
     hatch.rotation.x = s.hatch * 1.965
     // Le simulateur filtre déjà le braquage. Inférer la consigne à partir du
     // dernier cap faisait bouger les mains du conducteur en pause et au rembobinage.
-    const vacantRoles = march(s, view, terrainFor(s.mapId).height, camera)
+    const vacantRoles = march(s, view, terrainFor(s.mapId).height, camera, turret.rotation.y)
     const steer = 0.32 * clamp(s.steering ?? 0, -1, 1)
-    const outside = role === 'outside'
+    const outside = role === 'outside' || !!march.eyes || !!view.diagnose
     hands(camera, outside && view.vacant && s.handSignal, s.time)
-    const optic = role === 'gunner' && view.optic
+    const optic = !march.eyes && role === 'gunner' && view.optic
     tracks(s, outside)
     // Les cloisons isolent le conducteur et les postes de tourelle. Leur
     // intérieur reste visible à pied à travers les sabords et l'écoutille.
@@ -430,12 +448,12 @@ export function createTank(scene, options = {}) {
     const grasp = load(s, dt, view.vacant === 'loader' || vacantRoles.has('loader'))
     let lift = 0
     for (const cabin of cabins) {
-      const active = cabin.role === role
+      const active = cabin.role === (march.eyes ?? role)
       cabin.station.visible =
         cabin.role === 'driver'
           ? active || outside
           : cabin.role === 'commander'
-            ? role !== 'driver' && !optic
+            ? (outside || role !== 'driver') && !optic
             : crewBay
       if (cabin.role === 'loader' && s.vehicle === 'belierA') cabin.station.visible = false
       if (cabin.station.visible) {
@@ -447,12 +465,14 @@ export function createTank(scene, options = {}) {
           camera.aspect < 1,
           cabin.role === view.vacant || vacantRoles.has(cabin.role),
           grasp,
+          march.sequence[cabin.role],
         )
       }
     }
+    march.measure()
     const seat = seats[role]
     illuminate(s, role, seat && !optic && (role !== 'commander' || lift < 0.05))
-    if (!seat) return
+    if (!seat || march.eyes || view.diagnose) return
     const shake = view.shake || 0
     const jolt = view.stable ? 0 : (s.engine ? 0.0008 : 0) + Math.abs(s.speed) * 0.00029 + 0.012 * shake
     const bob = Math.sin(68 * s.time) * jolt

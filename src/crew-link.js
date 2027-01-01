@@ -54,6 +54,7 @@ export class CrewLink {
 
   receive(msg) {
     this.lastReceived = performance.now()
+    if (msg.type === 'platoonFilm' && this.online) return this.events.film?.(msg)
     if (msg.type === 'error') {
       if (this.online) return this.events.notify(msg.message)
       if (this.attempt && msg.retry) return this.interrupt()

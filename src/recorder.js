@@ -61,9 +61,9 @@ function archive(value, before) {
   return next === before ? before : Object.freeze(next)
 }
 
-const count = 1201
 export class Recorder {
-  constructor() {
+  constructor(capacity = 1201) {
+    this.capacity = capacity
     this.samples = []
     this.first = 0
   }
@@ -71,7 +71,7 @@ export class Recorder {
     return this.samples.length
   }
   at(index) {
-    return this.samples[(this.first + index) % count]
+    return this.samples[(this.first + index) % this.capacity]
   }
   get start() {
     return this.at(0)?.time || 0
@@ -91,11 +91,21 @@ export class Recorder {
       if (key !== 'crewAI' && sample[key] && typeof sample[key] === 'object')
         sample[key] = archive(sample[key], previous?.[key])
     }
-    if (this.length < count) this.samples.push(sample)
+    if (this.length < this.capacity) this.samples.push(sample)
     else {
       this.samples[this.first] = sample
-      this.first = (this.first + 1) % count
+      this.first = (this.first + 1) % this.capacity
     }
+  }
+  // Les échantillons sont immuables. Un extrait ne retient ni la bande
+  // circulaire d'origine, ni une copie supplémentaire des modèles de terrain.
+  excerpt(seconds = 15) {
+    const tape = new Recorder()
+    const begin = this.end - seconds
+    for (let i = this.length - 1; i >= 0 && this.at(i).time >= begin - 1e-6; i--)
+      tape.samples.push(this.at(i))
+    tape.samples.reverse()
+    return tape
   }
   pose(t) {
     if (t <= this.start) return this.at(0)
@@ -150,6 +160,17 @@ export class Recorder {
             part[k] += f * Math.atan2(Math.sin(d), Math.cos(d))
           }
       }
+    }
+    if (a.platoon?.other && b.platoon?.other) {
+      const first = a.platoon.other,
+        last = b.platoon.other
+      const other = { ...first }
+      for (const key of [...linear, ...wrapped]) {
+        if (!Number.isFinite(first[key]) || !Number.isFinite(last[key])) continue
+        const delta = last[key] - first[key]
+        other[key] += f * (wrapped.includes(key) ? Math.atan2(Math.sin(delta), Math.cos(delta)) : delta)
+      }
+      pose.platoon = { ...a.platoon, other }
     }
     if (a.targets !== b.targets) {
       for (let n = 0; n < a.targets.length; n++) {

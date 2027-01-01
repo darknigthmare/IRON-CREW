@@ -4,6 +4,8 @@
 import { terrainFor } from './terrain.js'
 import { mileage } from './missions.js'
 
+const smooth = (p) => p * p * (3 - 2 * p)
+const sideStep = (p) => Math.min(1, (72 * smooth(p)) / 16)
 export const escorted = (s) => s.operation === 'escorte'
 const lane = (s, terrain, z) => {
   const b = terrain.branchAt(z)
@@ -24,7 +26,13 @@ export function truckPose(s, terrain = terrainFor(s.mapId)) {
   const xAt = lane(s, terrain, z)
   const x = xAt(z) + (s.truckOffset || 0)
   const dx = xAt(z - 1) - xAt(z + 1)
-  const turn = s.evacuated && !s.truckParked ? -0.65 * Math.sin(Math.PI * s.parking) : 0
+  const u = sideStep(s.parking)
+  const turn =
+    s.evacuated && !s.truckParked
+      ? s.flood
+        ? Math.atan(-3 * u * (1 - u))
+        : -0.65 * Math.sin(Math.PI * s.parking)
+      : 0
   return { x, z, yaw: Math.atan2(dx, 2) + turn }
 }
 
@@ -61,15 +69,22 @@ export function advanceConvoy(s, terrain, dt, say) {
       const current = s.truckOffset
       // Trois secondes sont désormais réservées à l'installation dans
       // la caisse. Conserver la cadence des anciennes manœuvres en cours.
-      const duration = s.seating === 3 ? 4 : 7
+      const duration = s.flood ? 14 : s.seating === 3 ? 4 : 7
       const next = Math.min(1, s.parking + dt / duration)
-      s.truckOffset = -8 * next * next * (3 - 2 * next)
-      const travel = Math.hypot((next - s.parking) * 14, s.truckOffset - current)
+      s.truckOffset = -8 * smooth(s.flood ? sideStep(next) : next)
+      const dz = s.flood ? 72 * (smooth(next) - smooth(s.parking)) : (next - s.parking) * 14
+      const travel = Math.hypot(dz, s.truckOffset - current)
       s.truckDistance += travel
-      s.truckZ -= (next - s.parking) * 14
+      s.truckZ -= dz
       s.truckSpeed = travel / dt
+      if (s.flood) {
+        if (s.parking < 0.12 && next >= 0.12) say(s, 'radio', 'Sous la bâche · Ça va, de ton côté ?')
+        if (s.parking < 0.41 && next >= 0.41) say(s, 'radio', 'Sous la bâche · Oui. Je tiens la poignée.')
+      }
       s.parking = next
       if (next === 1) {
+        s.stopTime = s.time
+        if (s.flood) say(s, 'radio', 'Ici Aurore. Frein serré, vous pouvez vous lever.')
         s.truckParked = true
         s.truckSpeed = 0
       }

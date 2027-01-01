@@ -1,3 +1,5 @@
+import { beaconPorter } from './relief.js'
+import { benchScene, floodScene, twoPersonRamp } from './world-relief.js'
 import * as T from 'three'
 import { createTank } from './tank.js'
 import { forge } from './forge.js'
@@ -293,12 +295,44 @@ function personnel(scene, terrain, textures) {
   const cargo = new T.Group()
   cargo.name = 'Passagers d’Aurore'
   scene.add(cargo)
-  let steps
+  const fittings = new T.Group()
+  fittings.name = 'Équipements d’Aurore'
+  scene.add(fittings)
+  let steps, dual
+  const crossbars = []
+  const facing = new T.Quaternion()
+  for (const k of [-1, 1]) {
+    const bar = batch(scene, textures, 'Aurore • poignées de retenue', ({ box, drum }) => {
+      for (const d of [-1, 1]) {
+        drum(0.335 * d, 0, -0.221, 0.036, 0.46, 0.036, steel, Math.PI / 2)
+        drum(0.335 * d, 0, -0.42, 0.046, 0.145, 0.046, yellow, Math.PI / 2)
+        box(0.335 * d, 0, 0, 0.078, 0.11, 0.071, 0x292d2b)
+      }
+    })
+    bar.position.set(k * 0.68, 2.22, -1.83)
+    fittings.add(bar)
+    crossbars.push(bar)
+  }
   const incline = new T.Quaternion().setFromAxisAngle(
     new T.Vector3(1, 0, 0),
     -Math.atan2(rearStep.depth, rearStep.height),
   )
   function gripRail(p) {
+    if (p.clasp) {
+      p.handle = { ...p.clasp, orientation: facing, close: 0.56 }
+      return
+    }
+    if (p.brace) {
+      p.handle = {
+        point: p.holds[1],
+        support: p.holds[0],
+        side: 1,
+        orientation: facing,
+        weight: p.brace,
+        close: 1,
+      }
+      return
+    }
     const index = p.holds?.findIndex(Boolean)
     if (index >= 0 && p.holds.filter(Boolean).length === 1) {
       p.handle = {
@@ -343,21 +377,35 @@ function personnel(scene, terrain, textures) {
       body.shadow.hide()
     }
     if (steps) steps.visible = false
-    cargo.visible = false
+    if (dual) dual.visible = false
+    cargo.visible = fittings.visible = false
     if (s.truckFault && s.inspectorTime > 0 && inspectorAccess(s) === null && near(s, 120)) {
       const p = inspectorPose(s)
       if (p.service) placeTruck(cargo, truckPose(s, terrain), terrain.height)
       pose(0, 'gunner', s.time, p)
     }
+    const porter = beaconPorter(s)
+    if (porter && near(porter, 120)) pose(4, 'loader', s.time, porter)
     const site = terrain.route[4]
     if (!near(site, 145)) return
     const truck = truckPose(s, terrain)
     if (!truck) return
     if (s.evacOrder) {
-      cargo.visible = true
+      cargo.visible = fittings.visible = true
       placeTruck(cargo, truck, terrain.height)
+      fittings.position.copy(cargo.position)
+      fittings.quaternion.copy(cargo.quaternion)
+      const open = s.truckParked ? (s.time - (s.stopTime ?? s.time)) / 0.75 : 1 - s.parking * 8
+      for (const bar of crossbars) bar.rotation.x = Math.min(1, Math.max(0, open)) * 1.47
+      if (s.flood && !s.evacuated && s.seating < 1.75) {
+        if (!dual) {
+          dual = twoPersonRamp(scene, terrain, textures, batch)
+          fittings.add(dual)
+        }
+        dual.visible = true
+      }
     }
-    if (s.evacOrder && !s.evacuated && (s.boarding < 1 || (s.seating > 0 && s.seating < 1.2))) {
+    if (!s.flood && s.evacOrder && !s.evacuated && (s.boarding < 1 || (s.seating > 0 && s.seating < 1.2))) {
       steps ??= batch(scene, textures, 'Marchepied d’Aurore', ({ box }) => {
         const { start, depth, height, count } = rearStep
         box(0, height * count - 0.045, 3.46, 2.08, 0.09, 0.39, steel)
@@ -413,12 +461,17 @@ function personnel(scene, terrain, textures) {
 }
 
 export function fieldScenery(scene, terrain, textures) {
-  let bridge, tower, tow, workers, shelters, maintenance
+  let bridge, tower, tow, workers, shelters, maintenance, shop, flood
   const site = terrain.route[4],
     bridgePosition = bridgeSite(terrain)
   return (s, camera) => {
-    if (!s.interventions && !tower && !tow && !bridge && !workers && !shelters && !maintenance) return
+    if (s.workshop && s.trolley) shop ??= benchScene(scene, terrain, textures, batch)
+    shop?.(s, !!(s.workshop && s.trolley && Math.abs(camera.position.z - 815) < 60))
+    if (s.flood) flood ??= floodScene(scene, terrain, textures, batch)
+    if (!flood && !s.interventions && !tower && !tow && !bridge && !workers && !shelters && !maintenance)
+      return
     const near = (p, r) => s.interventions && Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < r
+    flood?.(s, near)
     const cart = serviceCart(s)
     const crossingRoad = !!cart && near(cart, 180)
     if (crossingRoad) maintenance ??= maintenanceCart(scene, terrain, textures)
@@ -428,7 +481,8 @@ export function fieldScenery(scene, terrain, textures) {
     const visible = near({ x: s.towX, z: s.towZ }, textures.low ? 165 : 270)
     if (visible) tow ??= recovery(scene, terrain, textures)
     if (near(site, 290)) shelters ??= teamShelters(scene, terrain, textures)
-    if (s.truckFault || near(site, 145)) workers ??= personnel(scene, terrain, textures)
+    if (s.truckFault || near(site, 145) || (s.flood && s.sampled && s.goal.task === 'crossing'))
+      workers ??= personnel(scene, terrain, textures)
     tower?.(s, near)
     bridge?.(s, near)
     tow?.(s, !!visible)

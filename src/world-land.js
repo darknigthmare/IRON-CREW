@@ -247,6 +247,7 @@ function skyDome(scene, noise, lightDirection, horizon, low, id) {
         uWeather: { value: 0 },
         uRain: { value: 0 },
         uDusk: { value: 0 },
+        uNight: { value: 0 },
       },
       vertexShader: `
       varying vec3 vSky;
@@ -258,7 +259,7 @@ function skyDome(scene, noise, lightDirection, horizon, low, id) {
       fragmentShader: `
       uniform sampler2D uNoise, uHorizon;
       uniform vec3 uSun, uFog;
-      uniform float uTime, uWeather, uRain, uDusk;
+      uniform float uTime, uWeather, uRain, uDusk, uNight;
       varying vec3 vSky;
       float fbm(vec2 uv) {
         return texture2D(uNoise,uv).r*.52
@@ -327,6 +328,7 @@ function skyDome(scene, noise, lightDirection, horizon, low, id) {
         `
         }
         col = mix(uFog,col,smoothstep(-.012,.045,d.y));
+        if(uNight>0.) col = mix(vec3(.006,.011,.029),vec3(.044,.075,.121),pow(1.-clamp(normalize(vSky).y,0.,1.),3.));
         gl_FragColor = vec4(col,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -364,11 +366,13 @@ export function landscape(scene, low, maps, ao, region) {
   const sunlight = palette(alpine ? 0xfff1d8 : delta ? 0xffdaa1 : 0xffdfaa, 0xd4e7fc, 0xff9858)
   const skylight = palette(alpine ? 0xb9d7fe : delta ? 0xbfdbdc : 0xd6e7ff, 0xbbd1e8, 0x9ab4eb)
   const mist = palette(alpine ? 0xc3d6e8 : delta ? 0xc6cab9 : 0xe4ddca, 0x8c9ba5, 0x846b74)
-  const { uRain, uDusk } = sky.material.uniforms
+  const { uRain, uDusk, uNight } = sky.material.uniforms
   uRain.value = -1
   return (camera, dt, condition = 'clear', indoors = false, vehicle = camera.position) => {
     const { rain, dusk } = skyBlend(vehicle, condition)
-    if (rain !== uRain.value || dusk !== uDusk.value) {
+    const dark = Number(vehicle.trial?.weather === 'night' && dusk > 0)
+    if (rain !== uRain.value || dusk !== uDusk.value || dark !== uNight.value) {
+      uNight.value = dark
       const day = 1 - rain - dusk
       const color = (output, [clear, wet, night]) =>
         output.setRGB(
@@ -384,6 +388,12 @@ export function landscape(scene, low, maps, ao, region) {
       color(ambient.color, skylight)
       ambient.intensity = day * 1.65 + rain * 1.52 + dusk * 0.69
       color(scene.fog.color, mist)
+      if (dark) {
+        sun.color.setHex(0xa6c8ff)
+        sun.intensity = 0.11
+        ambient.intensity = 0.32
+        scene.fog.color.setHex(0x243450)
+      }
       scene.fog.density =
         rain * (alpine ? 0.009 : 0.0078) + (1 - rain) * (low ? 0.0067 : delta ? 0.0048 : 0.0037)
     }

@@ -1,4 +1,14 @@
-import { rearStep, railGrip } from './passengers.js'
+import {
+  bridgeSite,
+  floodState,
+  floodTick,
+  floodAction,
+  floodBlocked,
+  floodOrder,
+  validFlood,
+} from './relief.js'
+import { trolleyBlocked, trolleyAction } from './trolley.js'
+import { rearStep, railGrip, ramp } from './passengers.js'
 import { avoidTraffic, advanceCart, serviceCart, cartContact } from './inspection-traffic.js'
 // Exercice solo Aurore. Les décisions, positions extérieures et horloges
 // font partie de la partie, indépendamment de la scène et du poste occupé.
@@ -15,10 +25,11 @@ const parked = (s) => Math.abs(s.speed) < 0.3
 const delay = { digue: 12, bac: 32 }
 const teams = ['Iris', 'Atlas']
 
-export function interventionState(terrain, waitingTeam) {
+export function interventionState(terrain, waitingTeam, flood) {
   const site = terrain.route[3]
   return {
     interventions: true,
+    ...(flood === true && terrain.id === 'delta' ? floodState() : {}),
     truckFault: false,
     truckDuty: null,
     inspectorTime: 0,
@@ -74,6 +85,13 @@ export function interventionActions(s) {
   const action = (id, label) => ({ id, label })
   switch (s.goal.task) {
     case 'truck':
+      if (s.flood)
+        return s.duty
+          ? []
+          : [
+              action('beacons', 'Bélier au balisage · Aurore transporte le relais'),
+              action('transport', 'Bélier chargé du relais · Aurore au balisage'),
+            ]
       if (s.truckDuty === 'ai' && s.inspectorTime > 0 && s.repairStart === null && s.recallAt == null)
         return [action('recall', 'Rappeler Lina à son poste')]
       if (!s.truckFault || s.inspection !== null || s.inspectorTime) return []
@@ -83,6 +101,10 @@ export function interventionActions(s) {
       ].filter((a) => a.id !== s.truckDuty)
     case 'crossing':
       if (s.crossing) return []
+      if (s.flood)
+        return s.stakes === 2 && s.transportReady
+          ? [action('bac', 'Confirmer les deux feux et appeler le bac · 32 s')]
+          : []
       return [
         action('digue', 'Reconnaître « ' + terrainFor(s.mapId).branches[0].name + ' » · 12 s'),
         action('bac', 'Appeler le bac · piste principale · 32 s'),
@@ -105,7 +127,8 @@ export function interventionActions(s) {
 export function issueIntervention(s, id) {
   if (!interventionActions(s).some((a) => a.id === id)) return false
   if (s.goal.task === 'truck') {
-    if (id === 'recall') {
+    if (s.flood) s.duty = id
+    else if (id === 'recall') {
       s.recallAt = s.inspectorTime
       s.inspectorTurn = s.inspectorTime <= accessEnd ? 1 : 0
       s.inspectorBlocked = null
@@ -136,7 +159,9 @@ function underRepair(s) {
 }
 
 export function fieldHint(s, walker) {
+  if (s.workshop) return trolleyAction(s, walker, false)
   if (!s.interventions || !walker || s.incident || s.phase !== 'playing') return null
+  if (s.flood && s.goal.task === 'crossing') return floodAction(s, walker, false)
   if (s.goal.task === 'truck' && s.truckFault && !s.truckDuty)
     return 'Chef · M pour répartir les tâches avant de descendre.'
   const to = (point, name, action) => {
@@ -167,6 +192,8 @@ function inspect(s, walker) {
 }
 
 export function fieldAction(s, walker) {
+  if (s.workshop) return trolleyAction(s, walker, true)
+  if (s.flood && s.goal.task === 'crossing' && ready(s)) return floodAction(s, walker, true)
   const hint = fieldHint(s, walker)
   if (!hint || !ready(s) || !(underRepair(s) || s.goal.task === 'hitch')) return hint
   if (underRepair(s)) {
@@ -318,6 +345,38 @@ export function evacueePose(s, i, truck = truckPose(s), site = terrainFor(s.mapI
     slot = i % 2
   const selected = (s.evacuated ?? s.evacOrder) === team
   const elapsed = selected ? s.boarding * 12 - slot * 2 : 0
+  if (selected && s.flood && truck) {
+    if (s.evacuated || s.boarding >= 0.6) return null
+    const start = { x: site.x + k * (11 + slot * 1.35), z: site.z + 24 + slot * 1.15 }
+    const approach = beside(truck, k * (slot ? 1 : -1) * ramp.side, ramp.start)
+    // Le premier rejoint le côté opposé avant l'arrivée de l'aidant.
+    const holding = beside(truck, k * (slot ? 1 : -1) * ramp.side, ramp.start + 1.2 + slot * 0.88)
+    const points = path([
+      start,
+      beside(truck, k * (3.5 + slot * 1.35), ramp.start + 1.2 + slot * 0.88),
+      holding,
+      approach,
+    ])
+    const elapsed = 20 * s.boarding
+    const segment = elapsed < 7.8 ? 0 : elapsed < 10.1 ? 1 : 2
+    const times = [0, 7.8, 10.1, 11.7]
+    const fraction = clamp((elapsed - times[segment]) / (times[segment + 1] - times[segment]))
+    const stride = points[segment].at + (points[segment + 1].at - points[segment].at) * fraction
+    const p = walkingPose(points, stride / points.at(-1).at)
+    const turn = clamp((elapsed - 10.96) / 0.72)
+    p.yaw += angle(Math.PI - truck.yaw - p.yaw) * turn
+    p.lean = 0.12 * turn
+    p.crouch = 0.045 * turn
+    p.reach = turn
+    const side = k * (slot ? -1 : 1)
+    p.holds = [-1, 1].map((d) =>
+      d === side
+        ? { x: side * (ramp.side - 0.026), y: 1.045, z: -0.084 }
+        : { x: d * 0.48, y: 1.05, z: -0.19 },
+    )
+    p.clasp = { side, point: p.holds[side > 0 ? 1 : 0], weight: turn }
+    return walk(p, points.at(-1).at)
+  }
   // Comparer les secondes entières de la rotation. Avec 1,17 - 0,17 le
   // deuxième passager pouvait rester indéfiniment accroché au pare-chocs.
   if (selected && (s.evacuated || s.boarding >= 1 || elapsed >= 10)) return null
@@ -360,16 +419,12 @@ export function evacueePose(s, i, truck = truckPose(s), site = terrainFor(s.mapI
   }
 }
 
-// Le portique et le contrôle de passage emploient le même axe de chaussée.
-export function bridgeSite(terrain, alternate = false) {
-  const b = terrain.branches[0],
-    z = (b.start + b.end) / 2
-  const at = alternate ? terrain.alternateX : terrain.roadX
-  return { x: at(z), z, yaw: Math.atan2(at(z - 1) - at(z + 1), 2) }
-}
+export { bridgeSite }
 
 export function fieldBlocked(s, x, z, radius = 0.35) {
+  if (s.workshop) return trolleyBlocked(s, x, z, radius)
   if (!s.interventions) return false
+  if (floodBlocked(s, x, z, radius)) return true
   if (cartContact(serviceCart(s), x, z, radius)) return true
   if (!s.towing || radius < 1) {
     const dx = x - s.towX,
@@ -433,6 +488,7 @@ function winch(s, dt) {
 
 export function interventionArrival(s, d) {
   if (!parked(s)) return false
+  if (s.flood && s.goal.task === 'evacuation') return d < 12 && Math.abs(s.x - s.goal.x) < 3
   if (s.goal.task === 'hitch') return d < 9 && Math.cos(s.yaw) < -0.8
   if (s.goal.task === 'hangar') return s.towing && d < 8 && s.towZ > 808 && Math.abs(s.towX) < 7
   return d < 18
@@ -491,6 +547,7 @@ export function interventionObjective(s) {
   if (!s.interventions) return
   const task = s.goal.task
   if (!s.arrived) {
+    if (s.flood && task === 'evacuation') return 'Pompage · s’arrêter dans l’axe, à moins de 12 m du fanion'
     if (task === 'hitch') return 'Se placer au fanion, face au sud'
     if (task === 'hangar') return 'Remorquer le blindé à l’intérieur du hangar'
     if (task === 'semaphore' && !s.passedBridge)
@@ -498,6 +555,7 @@ export function interventionObjective(s) {
     return
   }
   if (!convoyReady(s) && !s.evacuated) return
+  if (s.flood && !s.crossing) return floodOrder(s)
   switch (task) {
     case 'truck':
       if (s.inspectorBlocked === 'wait') return 'Lina attend le passage libre'
@@ -523,7 +581,10 @@ export function interventionObjective(s) {
       if (signalMist(s) > 0.01) return 'Brouillard · attendre une éclaircie'
       return 'V · viser le sémaphore au nord-est · ' + Math.floor(s.scan * 100) + ' %'
     case 'evacuation':
-      if (s.evacuated) return 'Aurore rejoint son aire de stationnement'
+      if (s.evacuated)
+        return s.truckParked
+          ? 'Arrêt au refuge · les passagers se lèvent'
+          : 'Aurore rejoint son aire de stationnement'
       if (s.boarding === 1) return 'Installation sous la bâche · ' + (s.seating >= 1 ? '1' : '0') + '/2'
       return s.evacOrder
         ? 'Embarquement de ' + s.evacOrder + ' · ' + Math.floor(s.boarding * 100) + ' %'
@@ -538,6 +599,7 @@ export function interventionObjective(s) {
 export function interventionHint(s, role) {
   if (!s.interventions) return
   if (s.arrived && (convoyReady(s) || s.evacuated)) {
+    if (s.flood && !s.crossing) return floodOrder(s)
     if (s.goal.task === 'semaphore')
       return 'Au poste chef, maintenir deux secondes les feux du mât dans les jumelles puis transmettre.'
     if (s.goal.task === 'hitch')
@@ -646,6 +708,7 @@ function truckRepair(s, inputs, dt, say) {
 
 export function updateIntervention(s, inputs, dt, say) {
   const { task } = s.goal
+  if (s.flood) floodTick(s, dt, say)
   if (s.cartZ != null && s.cartTime < 11)
     advanceCart(s, inputs, dt, s.inspectorTime > firstStep ? inspectorPose(s) : null)
   if (task === 'semaphore' && !s.passedBridge) {
@@ -658,8 +721,18 @@ export function updateIntervention(s, inputs, dt, say) {
   }
   switch (task) {
     case 'truck':
+      if (s.flood) {
+        if (!s.duty && s.atStop <= dt)
+          say(s, 'radio', 'Relève du convoi. Qui transporte le relais ? Ouvrez la carte.')
+        return !!s.duty
+      }
       return truckRepair(s, inputs, dt, say)
     case 'crossing':
+      if (s.flood && s.duty === 'beacons' && !s.transportReady) {
+        s.transportReady = true
+        say(s, 'radio', 'Relais livré sur le socle bleu. À vous de poser les deux feux.')
+      }
+      if (s.flood && (!s.crossing || Object.values(inputs).some((input) => input?.outside))) return false
       if (!s.crossing) {
         if (s.atStop <= dt)
           say(s, 'radio', 'Pont impraticable. Faites reconnaître la voie bis ou demandez le bac.')
@@ -702,8 +775,15 @@ export function updateIntervention(s, inputs, dt, say) {
     }
     case 'evacuation':
       if (!s.evacOrder) return false
-      if (!s.boarding) say(s, 'commander', s.evacOrder + ' à bord. Deux places disponibles.')
-      s.boarding = Math.min(1, s.boarding + dt / 12)
+      if (!s.boarding)
+        say(
+          s,
+          'commander',
+          s.flood
+            ? 'Rampe déployée. Restez côte à côte, aidez votre collègue.'
+            : s.evacOrder + ' à bord. Deux places disponibles.',
+        )
+      s.boarding = Math.min(1, s.boarding + dt / (s.flood ? 20 : 12))
       if (s.boarding === 1 && !s.evacuated) {
         s.seating = Math.min(3, (s.seating || 0) + dt)
         if (s.seating < 3) return false
@@ -711,7 +791,7 @@ export function updateIntervention(s, inputs, dt, say) {
         s.waitingTeam = teams.find((t) => t !== s.evacuated)
         say(s, 'radio', s.waitingTeam + ' attendra la prochaine rotation. Aurore gagne le refuge.')
       }
-      return s.truckParked
+      return s.truckParked && (!s.flood || s.time - s.stopTime >= 3)
     case 'hitch':
       if (!s.hooked || Object.values(inputs).some((input) => input?.outside)) return false
       winch(s, dt)
@@ -733,6 +813,13 @@ export function updateIntervention(s, inputs, dt, say) {
 // Les horloges négatives et les équipes inconnues peuvent bloquer une
 // rotation. Valider les données d'une sauvegarde avant de rebâtir la route.
 export function validInterventionSave(s) {
+  if (!validFlood(s)) return false
+  if (
+    s.stopTime != null &&
+    (!Number.isFinite(s.stopTime) || s.stopTime < 0 || s.stopTime > s.time || !s.truckParked)
+  )
+    return false
+  if (s.flood && s.truckParked && s.stopTime == null) return false
   if (s.operation !== 'escorte' || s.mapId !== 'delta' || s.interventions !== true) return false
   if (![null, 'digue', 'bac'].includes(s.crossing) || ![null, 'ai', 'human'].includes(s.truckDuty))
     return false

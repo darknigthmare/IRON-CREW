@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { bridgeSite } from './interventions.js'
+import { bridgeSite, vergePair } from './relief.js'
 
 // Les deux bandes suivent le relief réel de la chaussée. Un seul lot
 // statique et un lot de six lentilles par franchissement, créés à l'approche.
@@ -52,10 +52,47 @@ function markCrossing(scene, terrain, site, alternate) {
   }
   batch(markings, new T.MeshLambertMaterial()).receiveShadow = true
   const signal = batch(lamps, new T.MeshBasicMaterial({ toneMapped: false }))
+  const stakes = []
+  const pole = new T.CylinderGeometry(0.046, 0.046, 1.56, 8)
+  const flag = new T.BoxGeometry(0.52, 0.31, 0.025)
+  const patch = new T.CylinderGeometry(1.76, 1.79, 0.057, 18)
+  for (const direction of [-1, 1]) {
+    const pair = vergePair(terrain, alternate, direction)
+    if (!pair) continue
+    for (const p of [pair.mud, pair.firm]) {
+      const positive = p === pair.firm
+      const color = positive ? 0x4be38a : 0xf0b821
+      const holder = new T.Group()
+      holder.name = positive ? 'Repli • terrain ferme' : 'Sondage • sol meuble'
+      // Le piquet vert longe l'aire. Le conducteur se gare au centre.
+      const offset = positive ? -direction * 3 : 0
+      const x = p.x + offset * Math.cos(p.yaw)
+      const z = p.z + offset * Math.sin(p.yaw)
+      holder.position.set(x, height(x, z), z)
+      holder.rotation.y = -p.yaw
+      const mast = new T.Mesh(pole, new T.MeshLambertMaterial({ color }))
+      mast.position.y = 0.78
+      const fabric = new T.Mesh(flag, new T.MeshBasicMaterial({ color }))
+      fabric.position.set(0.24, 1.39, 0)
+      holder.add(mast, fabric)
+      if (!positive) {
+        const mud = new T.Mesh(patch, new T.MeshStandardMaterial({ color: 0x5c4233, roughness: 0.39 }))
+        mud.scale.z = 1.37
+        holder.add(mud)
+      }
+      root.add(holder)
+      stakes.push({ holder, fabric, key: pair.key, positive })
+    }
+  }
   let last
   return (visible, s) => {
     root.visible = visible
     if (!visible) return
+    for (const { holder, fabric, key, positive } of stakes) {
+      const measured = !!s.groundReports?.[key]
+      holder.visible = !positive || measured
+      if (!positive) fabric.material.color.setHex(measured ? 0xd54327 : 0xf0b821)
+    }
     const direction =
       !!s.branchActive === alternate ? (s.bridgePass?.direction ?? -(s.bridgeWait?.direction || 0)) : 0
     if (direction === last) return

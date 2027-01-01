@@ -240,6 +240,11 @@ function nextStop(s) {
       hitch: 'Demi-tour. Un blindé immobilisé attend au bord de la route à ' + s.goal.label + '.',
       hangar: 'Attelage en route vers le hangar. Ménagez les chenilles.',
     }
+    if (s.flood) {
+      call.crossing =
+        'La crue atteint l’Écluse. Descendez au piquet jaune sur la droite du fanion pour sonder le sol.'
+      call.evacuation = 'Une personne à mobilité réduite attend à Pompage. Aurore déploiera la rampe.'
+    }
     say(s, 'radio', call[s.goal.task])
     return
   }

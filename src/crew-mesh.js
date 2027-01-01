@@ -480,7 +480,7 @@ export function crew(f, parent, { x, y, z }, role, walking = false) {
             console.warn('Chargement de la tenue', role, err.message)
             return false
           })
-  function animate(s, active, standing = 0, steer = 0) {
+  function animate(s, active, standing = 0, steer = 0, load = null) {
     head.visible = !active
     const pose = posture(s, role, steer)
     head.rotation.set(pose.pitch, pose.yaw, pose.roll, 'YXZ')
@@ -500,6 +500,12 @@ export function crew(f, parent, { x, y, z }, role, walking = false) {
     gear.position.y = pose.breathing * 0.003
     head.position.y = gear.position.y
     if (walking) return
+    // Rotation autour du bassin, appuis indépendants du haut du corps.
+    torso.rotation.x = load?.pitch ?? 0
+    torso.rotation.z += load?.roll ?? 0
+    torso.position.set(0, 0.63, 0).applyQuaternion(torso.quaternion)
+    torso.position.y += (load?.bounce ?? 0) - 0.63
+    torso.position.z += s.recoil * 0.015
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1
       if (role === 'driver') {

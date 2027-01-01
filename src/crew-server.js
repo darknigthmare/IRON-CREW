@@ -1,3 +1,5 @@
+import { PlatoonLog } from './watch-log.js'
+import { cabinAction } from './cabin.js'
 import { randomInt, randomUUID } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { createSim, step, ROLES, rolesFor, intercom } from './sim.js'
@@ -33,6 +35,7 @@ export function reservations(room, now = performance.now()) {
     if (now >= hold.until) {
       room.held.delete(role)
       if (room.state?.walkers) delete room.state.walkers[role]
+      if (room.state?.access?.crossings) delete room.state.access.crossings[role]
     }
   return room.held
 }
@@ -46,6 +49,8 @@ const actions = {
 }
 const automaticGunner = ['fire', 'ap', 'he']
 const shared = [
+  'foldStep',
+  'strap',
   'rollCall',
   'observeMarker',
   'waitPassage',
@@ -139,6 +144,7 @@ export function attachCrew(server, path = '/crew') {
           if (duel) match.B = createRoom(duel.states.B)
           if (msg.platoon) {
             match.platoon = true
+            match.log = new PlatoonLog()
             match.B = createRoom(structuredClone(state))
             startPlatoon(match)
           }
@@ -158,7 +164,7 @@ export function attachCrew(server, path = '/crew') {
             .slice(0, 20) || 'Pilote'
       }
       const team = room.state.duel?.team ?? room.state.platoon?.team ?? null
-      if (client.role && room.state.walkers[client.role])
+      if (client.role && (room.state.walkers[client.role] || room.state.access?.crossings?.[client.role]))
         return error('Remontez à bord pour changer de poste.')
       if (client.role && team && msg.team != null && msg.team !== team)
         return error('Changement d’équipe interdit pendant la partie.')
@@ -239,13 +245,36 @@ export function attachCrew(server, path = '/crew') {
         return join(msg)
       }
       if (!client.role) return
+      if (msg.type === 'shareFilm') {
+        if (!match.platoon) return error('Le partage est réservé au peloton.')
+        const packet = match.log.share()
+        if (!packet) return error('Attendez dix secondes entre deux extraits.')
+        const film = JSON.stringify(packet)
+        for (const half of [match.A, match.B]) {
+          for (const peer of half.crew.values()) {
+            if (peer.ws.readyState === WebSocket.OPEN && peer.ws.bufferedAmount < 64 * 1024)
+              peer.ws.send(film)
+          }
+        }
+        return
+      }
+      if (msg.type === 'cabin') {
+        if (performance.now() < (client.cabinAt ?? 0)) return
+        client.cabinAt = performance.now() + 55
+        if (room.state.access?.crossings?.[client.role]) return
+        const names = Object.fromEntries([...room.crew].map(([r, p]) => [r, p.name]))
+        const denied = cabinAction(room.state, client.role, msg, names)
+        if (denied) return error(denied)
+        refresh(match)
+        return
+      }
       if (msg.type === 'voice') {
         client.voice = msg.enabled === true
         return
       }
       if (msg.type === 'exit' || msg.type === 'enter') {
         if (performance.now() < (client.transferAt ?? 0)) return
-        const denied = transfer(room.state, client.role, msg.type === 'exit')
+        const denied = transfer(room.state, client.role, msg.type === 'exit', msg.animated === true)
         if (denied) return error(denied)
         client.transferAt = performance.now() + 180
         client.input = { actions: [] }
@@ -255,14 +284,16 @@ export function attachCrew(server, path = '/crew') {
       if (msg.type === 'role') return join(msg)
       if (msg.type === 'ping' && Number.isSafeInteger(msg.id)) return send(ws, { type: 'pong', id: msg.id })
       if (msg.type === 'radio' && performance.now() >= (client.cooldown ?? 0)) {
+        if (room.state.silentDrill?.active) return error('Interphone coupé. Utilisez les signaux.')
         if (match.platoon && typeof msg.text === 'string' && msg.text.trim()) {
           const label = '[' + room.state.platoon.team + '] ' + msg.text
-          for (const channel of [match.A, match.B]) intercom(channel.state, client.role, label)
+          for (const channel of [match.A, match.B])
+            if (!channel.state.silentDrill?.active) intercom(channel.state, client.role, label)
         } else intercom(room.state, client.role, msg.text)
         client.cooldown = performance.now() + 1200
         return
       }
-      if (msg.type !== 'input') return
+      if (msg.type !== 'input' || room.state.access?.crossings?.[client.role]) return
       const duel = room.state.duel
       if (duel && (duel.status !== 'racing' || duel.eliminated)) return
       client.last = performance.now()
@@ -280,6 +311,7 @@ export function attachCrew(server, path = '/crew') {
       // Accumulate taps between physics ticks. Never trust a client-supplied
       // role, vehicle pose, inventory count, time step or score.
       if (Array.isArray(msg.actions)) {
+        client.strapUntil = 0
         const allowed =
           client.role === 'gunner' && room.state.vehicle === 'belierA'
             ? automaticGunner
@@ -291,6 +323,7 @@ export function attachCrew(server, path = '/crew') {
             !(room.state.mode === 'training' && isVisit(act))
           )
             continue
+          if (act === 'strap') client.strapUntil = client.last + 65
           if (!input.actions.includes(act)) input.actions.push(act)
         }
       }
@@ -303,7 +336,10 @@ export function attachCrew(server, path = '/crew') {
       if (client.ticket && code !== 1000) {
         const { name, ticket, delta, cooldown } = client
         room.held.set(client.role, { name, ticket, delta, cooldown, until: match.idleSince + RESERVATION_MS })
-      } else delete room.state.walkers[client.role]
+      } else {
+        delete room.state.walkers[client.role]
+        if (room.state.access?.crossings) delete room.state.access.crossings[client.role]
+      }
       refresh(match)
     })
   })
@@ -326,6 +362,10 @@ export function attachCrew(server, path = '/crew') {
     const inputs = {}
     for (const [role, player] of room.crew) {
       if (now - player.last > 600) player.input = { actions: [] }
+      player.input.observer = player.name
+      // Un geste continu est relâché après la dernière trame acquittée.
+      if (player.strapUntil > now && !player.input.actions.includes('strap'))
+        player.input.actions.push('strap')
       inputs[role] = player.input
     }
     for (const [role, w] of Object.entries(room.state.walkers)) {
@@ -403,6 +443,7 @@ export function attachCrew(server, path = '/crew') {
         } else step(match.A.state, a, dt)
         for (const input of Object.values(a)) input.actions.length = 0
         finishWork(match.A.state)
+        if (match.log && tick % 6 === 0) match.log.record(match)
         if (tick % 3 === 0) {
           if (match.B) broadcast(match.B)
           broadcast(match.A)

@@ -1,9 +1,12 @@
+import { surveyGround, exchangeSurvey } from './relief.js'
+import { say } from './mission-flow.js'
 import { terrainFor } from './terrain.js'
 import { truckContact } from './convoy.js'
 import { nearby } from './workshop.js'
 import { onHull } from './hulls.js'
 import { advanceGait } from './footwork.js'
 import { step } from './sim.js'
+import { beginCrossing, routes } from './access.js'
 
 // Seuls les éléments visibles de l'autre char sont diffusés. Il ne faut
 // surtout pas cloner l'état complet qui contiendrait à son tour le peloton.
@@ -47,6 +50,7 @@ function exterior(room) {
     vehicle,
     livery,
     walkers,
+    access: room.state.access ?? null,
     ...(room.state.incident && room.state.repair && room.state.walkers[room.state.repairer]
       ? {
           incident: true,
@@ -74,6 +78,7 @@ export function tickPlatoon(match, a, b, dt) {
   const { A, B } = match
   // Le deuxième déplacement consulte la première pose déjà validée.
   // Même en face à face, les deux caisses ne peuvent occuper le même espace.
+  exchangeSurvey(A.state, B.state, say)
   if (dt) step(A.state, a, dt)
   B.state.platoon.other = exterior(A)
   if (dt) step(B.state, b, dt)
@@ -97,7 +102,8 @@ function clear(s, terrain, x, z, walker) {
   return true
 }
 
-export function transfer(s, role, exit) {
+export function transfer(s, role, exit, animated = false) {
+  if (s.access?.crossings?.[role]) return 'Passage de trappe en cours. Attendez la fin du mouvement.'
   if (s.phase !== 'playing' || (s.duel && (s.duel.status !== 'racing' || s.duel.eliminated)))
     return 'Transfert de poste indisponible.'
   if (Math.abs(s.speed) > 0.3) return 'Immobilisez le véhicule avant le transfert.'
@@ -106,6 +112,7 @@ export function transfer(s, role, exit) {
     if (!w) return 'Vous êtes déjà à bord.'
     if (w.working) return 'Terminez l’intervention avant de remonter.'
     if (Math.hypot(s.x - w.x, s.z - w.z) > 5.6) return 'Rapprochez-vous du blindé pour embarquer.'
+    if (animated) beginCrossing(s, role, false, w)
     delete s.walkers[role]
     return
   }
@@ -114,8 +121,10 @@ export function transfer(s, role, exit) {
   const terrain = terrainFor(s.mapId)
   const cos = Math.cos(s.yaw),
     sin = Math.sin(s.yaw)
-  for (const shift of [0, -1.2, 1.2, 2.4, -2.4]) {
-    for (const side of [3.1, -3.1]) {
+  const [k, foot] = routes[role]
+  const shifts = animated ? [foot, 0, -1.2, 1.2, 2.4, -2.4] : [0, -1.2, 1.2, 2.4, -2.4]
+  for (const shift of shifts) {
+    for (const side of animated ? [3.1 * k, -3.1 * k] : [3.1, -3.1]) {
       const x = s.x + side * cos - shift * sin,
         z = s.z + side * sin + shift * cos
       if (!clear(s, terrain, x, z)) continue
@@ -133,6 +142,7 @@ export function transfer(s, role, exit) {
         working: false,
         motion: 'idle',
       }
+      if (animated) beginCrossing(s, role, true, s.walkers[role])
       return
     }
   }
@@ -186,7 +196,7 @@ export function moveWalkers(s, inputs, dt) {
   for (const [role, w] of Object.entries(s.walkers)) {
     const input = inputs[role]
     // Un client déconnecté conserve sa position pendant la réservation.
-    if (!input) {
+    if (!input || s.access?.crossings?.[role]) {
       lockStation(inputs, role)
       if (w.motion === 'walk') w.motion = 'idle'
       continue
@@ -202,7 +212,7 @@ export function moveWalkers(s, inputs, dt) {
     let moving = false
     if (action && !fixing && !inspecting) {
       const point = nearby(s, w)
-      if (point && (!s.fault || s.fault === point)) {
+      if (!surveyGround(s, w, role) && point && (!s.fault || s.fault === point)) {
         inputs[role].actions.push('repair', 'service:' + point)
         // Même une pièce saine fait l'objet d'un contrôle rapide.
         w.inspectUntil = s.time + 1.5

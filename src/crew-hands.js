@@ -409,7 +409,7 @@ function sleeve(k, seat, upper, lower) {
     bend.crossVectors(axis, normal)
     obj.quaternion.setFromRotationMatrix(basis.makeBasis(bend, axis, normal))
   }
-  return (grip, lift, target) => {
+  return (grip, lift, target, torso) => {
     lower.visible = upper.visible = grip.visible
     if (!grip.visible) return
     const weight = target?.userData.weight || 0
@@ -427,10 +427,15 @@ function sleeve(k, seat, upper, lower) {
       grip.quaternion.slerp(frame, weight)
     }
     const model = grip.children[0]
-    for (const mesh of model.children) if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[0] = weight
-    shoulder.y = seat.y - 0.21 + lift
+    const opening = target?.userData.closed ? 0 : weight
+    for (const mesh of model.children) if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[0] = opening
+    shoulder.set(k * 0.19, -0.21, 0.105)
+    if (torso) shoulder.applyQuaternion(torso.quaternion).add(torso.position)
+    shoulder.x += seat.x
+    shoulder.y += seat.y + lift
+    shoulder.z += seat.z
     wrist
-      .set(k * (0.044 + 0.015 * weight), -0.026, 0.109 + 0.014 * weight)
+      .set(k * (0.044 + 0.015 * opening), -0.026, 0.109 + 0.014 * opening)
       .applyQuaternion(grip.quaternion)
       .add(grip.position)
       .applyQuaternion(grip.parent.quaternion)
@@ -549,7 +554,11 @@ export function glove(f, parent, k, x, y, z, seat) {
   }
   const grip = group(control)
   const template = models(f)
-  const hand = (parent.name === 'loader' && k > 0 ? template.grasp : template.hand).clone()
+  const hand = (
+    (parent.name === 'loader' && k > 0) || (parent.name === 'commander' && k < 0)
+      ? template.grasp
+      : template.hand
+  ).clone()
   hand.scale.x = k
   hand.name = k > 0 ? 'Gant droit' : 'Gant gauche'
   grip.add(hand)
@@ -562,7 +571,7 @@ export function glove(f, parent, k, x, y, z, seat) {
   // Les manettes du chef montent avec leur support télescopique.
   const shaft = parent.name === 'commander' ? group(parent, x, y - 0.297, z) : null
   if (shaft) f.round(shaft, steel, 0, 0.5, 0, 0.019, 1, 0.019)
-  function pose(grip, lift, target) {
+  function pose(grip, lift, target, torso) {
     const travel = shaft ? lift * 0.72 : 0
     control.position.z = z + pivot * Math.sin(control.rotation.x)
     control.position.y = y + travel + pivot * (Math.cos(control.rotation.x) - 1)
@@ -570,7 +579,7 @@ export function glove(f, parent, k, x, y, z, seat) {
       shaft.visible = lift > 0
       shaft.scale.y = Math.max(0.001, travel)
     }
-    solve(grip, lift, target)
+    solve(grip, lift, target, torso)
   }
   return { control, grip, pose }
 }

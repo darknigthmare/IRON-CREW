@@ -4,16 +4,18 @@ import { PROFILES } from './crew-profiles.js'
 
 const clamp = (v, min, max) => Math.max(min, Math.min(v, max))
 export function cinema(session, replay, close, notify, review = false) {
-  const { scene, s, recorder, archive } = session
+  const { scene, s, recorder, archive, fit, pair } = session
   const game = $('#game')
   const hud = [...game.children].filter((el) => el !== scene.canvas)
   const controls = document.createElement('div')
   controls.id = 'cinema'
   const opts = { outside: ['Extérieur'], aerial: ['Vue aérienne'], ...roles }
+  const cargo = (name) => name === 'ramp' || name === 'bench'
+  if (s.interventions) Object.assign(opts, { ramp: ['Aurore · Rampe'], bench: ['Aurore · Sous la bâche'] })
   if (s.vehicle === 'belierA') delete opts.loader
   const from = review ? reviewStart(recorder) : recorder.start
   let time = replay ? from : s.time,
-    playing = replay,
+    playing = replay && !fit,
     rotation = 0.78,
     tilt = 0.14,
     zoom = 9.8,
@@ -41,7 +43,7 @@ export function cinema(session, replay, close, notify, review = false) {
  <select id="angle" aria-label="Caméra">${Object.entries(opts)
    .map(([v, [n]]) => `<option value="${v}">${n}</option>`)
    .join('')}<optgroup label="Portraits">${Object.keys(opts)
-   .filter((role) => role !== 'outside' && role !== 'aerial')
+   .filter((role) => PROFILES[role])
    .map((role) => `<option value="portrait-${role}">${PROFILES[role].name} · ${opts[role][0]}</option>`)
    .join('')}</optgroup></select>
  <label>Zoom <input id="focal" type="range" min="28" max="90" value="49" aria-label="Angle de champ"></label>
@@ -73,6 +75,84 @@ export function cinema(session, replay, close, notify, review = false) {
     diagnostic = $('#review output')
     zoom = 9.6
     tilt = 0.32
+  }
+  // Deux rendus de la même pose. Une copie 2D du premier point de vue
+  // évite un second contexte WebGL et une seconde copie des modèles.
+  let split, second, composition, readout, side, fitSeat, eye, depth
+  const cameraNames = Object.entries(opts)
+    .map(([v, [n]]) => '<option value="' + v + '">' + n + '</option>')
+    .join('')
+  if (review) {
+    controls.insertAdjacentHTML(
+      'beforeend',
+      `
+      <label class="show-support"><input type="checkbox" id="compare">Deux vues</label>
+      <select id="second" aria-label="Seconde caméra" hidden>${cameraNames}</select>
+      ${pair ? '<select id="filmTeam" aria-label="Char principal"><option value="A">Char A</option><option value="B">Char B</option></select>' : ''}`,
+    )
+    side = $('#filmTeam')
+    split = $('#compare')
+    second = $('#second')
+    second.value = 'driver'
+    composition = document.createElement('canvas')
+    composition.id = 'comparison'
+    readout = document.createElement('div')
+    readout.id = 'camera-labels'
+    readout.innerHTML = '<span></span><span></span>'
+    game.append(composition, readout)
+    const compare = () => {
+      composition.hidden = readout.hidden = second.hidden = !split.checked
+      if (split.checked && pov.value === second.value && !pair)
+        second.value = pov.value === 'driver' ? 'outside' : 'driver'
+    }
+    split.checked = !!pair
+    compare()
+    event(split, 'change', compare)
+  }
+  if (fit) {
+    controls.classList.add('fit')
+    setPlay(false)
+    pov.hidden = true
+    lens.parentElement.hidden = true
+    seek.step = 1 / 60
+    controls.insertAdjacentHTML(
+      'beforeend',
+      `
+      <button class="flat" id="prevPose" aria-label="Image précédente">−1</button>
+      <button class="flat" id="nextPose" aria-label="Image suivante">+1</button>
+      <select id="fitSeat" aria-label="Équipier">${Object.keys(opts)
+        .filter((role) => PROFILES[role])
+        .map(
+          (role) =>
+            '<option value="' + role + '">' + PROFILES[role].name + ' · ' + roles[role][0] + '</option>',
+        )
+        .join('')}</select>
+      <label class="show-support"><input type="checkbox" id="boardEyes">Vue subjective</label>
+      <aside id="review"><b>Contacts · 60 images/s</b><output></output><small>Profondeur estimée par les volumes de collision</small></aside>`,
+    )
+    fitSeat = $('#fitSeat')
+    fitSeat.value = fit
+    eye = $('#boardEyes')
+    depth = $('#review output')
+    time = Math.min(recorder.end, 5.5)
+    $('#rate').value = '.25'
+    function jump(delta) {
+      setPlay(false)
+      time = clamp((Math.round(time * 60) + delta) / 60, 0, recorder.end)
+      seek.value = time
+    }
+    event($('#prevPose'), 'click', () => jump(-1))
+    event($('#nextPose'), 'click', () => jump(1))
+    event(window, 'keydown', (e) => {
+      if (
+        !['ArrowLeft', 'ArrowRight'].includes(e.code) ||
+        e.target.tagName === 'SELECT' ||
+        e.target.tagName === 'INPUT'
+      )
+        return
+      e.preventDefault()
+      jump(e.code === 'ArrowRight' ? 1 : -1)
+    })
   }
   let caption
   if (archive) {
@@ -116,6 +196,7 @@ export function cinema(session, replay, close, notify, review = false) {
   }
   event(pov, 'change', () => {
     centre()
+    if (cargo(pov.value)) lens.value = pov.value === 'ramp' ? 42 : 49
     zoom = aerial() ? 92 : 9.8
     tilt = aerial() ? 0.54 : 0.14
     rotation = aerial() ? Math.PI : 0.78
@@ -167,9 +248,19 @@ export function cinema(session, replay, close, notify, review = false) {
       if (playing) time = Math.min(recorder.end, time + dt * Number($('#rate').value))
       if (time >= recorder.end) setPlay(false)
       seek.value = time
-      $('.readout').textContent = duration(time)
+      $('.readout').textContent = fit
+        ? 'Image ' + Math.round(time * 60) + ' · ' + time.toFixed(3) + ' s'
+        : duration(time) +
+          (review
+            ? ',' +
+              Math.floor((time % 1) * 100)
+                .toString()
+                .padStart(2, '0')
+            : '')
     }
-    const pose = replay ? recorder.pose(time) : s
+    const primary = side?.value ?? 'A'
+    const opposite = primary === 'A' ? 'B' : 'A'
+    const pose = replay ? (pair?.[primary] ?? recorder).pose(time) : s
     if (diagnostic) {
       const result = reviewReport(pose)
       if (diagnostic.textContent !== result) diagnostic.textContent = result
@@ -187,6 +278,7 @@ export function cinema(session, replay, close, notify, review = false) {
       shake: 0,
       optic: false,
       portrait: portrait(),
+      cargo: cargo(pov.value) ? pov.value : null,
       contacts: review && $('#supports').checked,
       yaw,
       pitch,
@@ -203,11 +295,73 @@ export function cinema(session, replay, close, notify, review = false) {
             : null,
       },
     }
-    const role = aerial() ? 'outside' : view.portrait ? pov.value.slice('portrait-'.length) : pov.value
-    const drawn = scene.render(pose, role, view, playing ? dt : 0.016, null)
+    const role =
+      aerial() || view.cargo ? 'outside' : view.portrait ? pov.value.slice('portrait-'.length) : pov.value
+    if (fit)
+      Object.assign(view, {
+        boarding: time,
+        diagnose: fitSeat.value,
+        boardEyes: eye.checked ? fitSeat.value : null,
+      })
+    const dual = split?.checked
+    const vertical = innerWidth < innerHeight
+    const surface = dual ? composition : scene.canvas
+    if (dual) {
+      view.aspect = (innerWidth / innerHeight) * (vertical ? 2 : 0.5)
+      view.pairFirst = true
+    }
+    let drawn = scene.render(pose, role, view, playing ? dt : 0.016, null)
+    if (drawn && fit) {
+      const hits = scene.contacts
+      depth.textContent = hits.length
+        ? hits.map((h) => h.limb + ' · ' + h.part + ' / ' + h.depth.toFixed(1) + ' mm').join('\n')
+        : 'Aucune pénétration détectée'
+      depth.dataset.frame = Math.round(time * 60)
+    }
+    if (drawn && dual) {
+      const { width: w, height: h } = scene.canvas
+      if (composition.width !== w || composition.height !== h) {
+        composition.width = w
+        composition.height = h
+      }
+      const ctx = composition.getContext('2d', { alpha: false })
+      const width = vertical ? w : Math.floor(w / 2),
+        height = vertical ? Math.floor(h / 2) : h
+      ctx.drawImage(scene.canvas, 0, 0, width, height)
+      const otherPose = pair ? pair[opposite].pose(time) : pose
+      const high = second.value === 'aerial'
+      const secondView = {
+        ...view,
+        pairFirst: false,
+        portrait: false,
+        yaw: 0,
+        pitch: 0,
+        cargo: cargo(second.value) ? second.value : null,
+        orbit: {
+          rotation: high ? Math.PI : -0.66,
+          zoom: high ? 92 : 9.6,
+          tilt: high ? 0.54 : 0.3,
+          focus: high ? null : otherPose.guide,
+        },
+      }
+      drawn = scene.render(
+        otherPose,
+        high || secondView.cargo ? 'outside' : second.value,
+        secondView,
+        0,
+        null,
+      )
+      if (drawn) {
+        ctx.drawImage(scene.canvas, w - width, h - height, width, height)
+        const title = (cam, team) => (pair ? 'Char ' + team + ' · ' : '') + cam.selectedOptions[0].text
+        readout.children[0].textContent = title(pov, primary)
+        readout.children[1].textContent = title(second, opposite)
+        readout.dataset.time = time.toFixed(3)
+      }
+    }
     if (save && drawn) {
       save = false
-      scene.canvas.toBlob((blob) => {
+      surface.toBlob((blob) => {
         if (!blob) return notify('La capture a échoué.')
         const a = document.createElement('a')
         a.href = URL.createObjectURL(blob)
@@ -223,6 +377,8 @@ export function cinema(session, replay, close, notify, review = false) {
     cancelAnimationFrame(frame)
     abort.abort()
     controls.remove()
+    composition?.remove()
+    readout?.remove()
     hud.forEach((el, i) => (el.hidden = original[i]))
     game.inert = true
     $('#overlay').hidden = false

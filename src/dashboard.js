@@ -284,6 +284,117 @@ function hardware(f, face, role, pixels, width, compact = false) {
   }
 }
 
+// Ce poussoir est solidaire de la face avant. Sa course et sa lampe sont
+// répliquées depuis l'état du poste, indépendamment des aides d'interface.
+function callSwitch(f, parent, role, width, height) {
+  const mount = group(parent, width * (role === 'driver' ? -0.433 : -0.413), height * 0.406, 0.018)
+  mount.name = 'Appel · ' + role
+  const size = Math.min(0.038, height * 0.176)
+  const w = Math.min(width * 0.162, size * 2.7)
+  const offset = w * 0.24
+  f.bevel(mount, rubber, 0, 0, -0.008, w + 0.004, size + 0.004, 0.019)
+  f.bevel(mount, panel, 0, 0, 0.002, w, size, 0.006)
+  f.round(mount, steel, -offset, 0, 0.007, size * 0.47, 0.009, size * 0.47, quarter)
+  f.round(mount, black, -offset, 0, 0.012, size * 0.395, 0.008, size * 0.395, quarter)
+  const button = group(mount, -offset, 0, 0.014)
+  button.name = 'Poussoir Y'
+  f.round(button, yellow, 0, 0, 0, size * 0.35, 0.011, size * 0.35, quarter)
+  const glyph = paintSurface(64, 64, (c) => {
+    rect(c, '#f3bf52', 0, 0, 64, 64)
+    label(c, 'Y', 32, 55, 64, '#201e15')
+  })
+  f.sign(button, glyph, 0, 0, 0.0056, size * 0.46, size * 0.46)
+  const lamp = paintSurface(96, 96, () => {})
+  f.round(mount, black, offset, 0, 0.008, size * 0.408, 0.006, size * 0.408, quarter)
+  f.sign(mount, lamp, offset, 0, 0.0112, size * 0.68, size * 0.68, 0, 0, true)
+  let previous
+  return (s) => {
+    const call = s.cabinCall?.seats[role]
+    const age = s.time - (call?.pressed ?? -2)
+    button.position.z = 0.016 - 0.0045 * Math.max(0, 1 - Math.abs(age - 0.11) / 0.11)
+    const lit = !!call?.lit
+    if (lit === previous) return
+    previous = lit
+    const c = lamp.ctx
+    c.clearRect(0, 0, 96, 96)
+    dot(c, lit ? '#338c5b' : '#1a251e', 48, 48, 48)
+    dot(c, lit ? '#84fbb0' : '#303e34', 48, 48, 40)
+    dot(c, lit ? '#d7ffe0' : '#66716b', 36, 32, 12)
+    lamp.map.needsUpdate = true
+  }
+}
+
+function callStrip(f, parent, role, width, height) {
+  // L'afficheur du relais a sa propre horloge. Un changement de voyant ne
+  // dépend ni du taux de rafraîchissement des cadrans ni du débit du GPU.
+  // Le bord inférieur du pupitre du chef tombe sous le champ de vision.
+  const chief = role === 'commander'
+  const plate = group(parent, chief ? width * 0.065 : 0, height * (chief ? 0.413 : -0.486), 0.022)
+  const w = Math.min(width * (chief ? 0.676 : 0.82), 0.425)
+  const h = w / 11.9
+  f.bevel(plate, black, 0, 0, -0.006, w + 0.011, h + 0.01, 0.011)
+  const screen = paintSurface(600, 50, () => {})
+  const c = screen.ctx
+  f.sign(plate, screen, 0, 0, 0, w, h)
+  let previous
+  return (s) => {
+    const d = s.silentDrill
+    const call = s.cabinCall?.seats
+    const phase = s.wheel?.phase
+    let text = '',
+      tint = amber,
+      hand = false
+    const chief = role === 'commander' || !s.commanderPresent
+    if (d?.active) {
+      if (d.stage === 'running') text = chief ? 'INTERPHONE HS · G / HALTE' : 'INTERPHONE HS'
+      if (d.stage === 'braking' || d.stage === 'stopped') {
+        hand = true
+        text = d.stage === 'stopped' && chief ? 'ARRÊT · G / REPRISE' : 'HALTE'
+        tint = orange
+      }
+      if (d.stage === 'green') {
+        text = 'VOIE LIBRE · REPRISE'
+        tint = mint
+      }
+    } else if (d?.stage === 'complete' && s.time - d.end < 3) {
+      text = 'REPRISE · INTERPHONE OK'
+      tint = mint
+    } else if (call?.[role]?.confirmed === false) {
+      text = call[role].recalled ? 'RAPPEL · Y / CONFIRMER' : 'APPEL · Y / CONFIRMER'
+    } else if (phase === 'offered') {
+      text = role === 'driver' ? 'Y / ACCORD   M / REFUS' : 'RELÈVE PROPOSÉE'
+    } else if (phase === 'accepted') {
+      text = role === 'driver' ? 'Y / PRENDRE LES LEVIERS' : 'ACCORD · PILOTE IA'
+    } else if (call) {
+      const seats = Object.values(call)
+      text =
+        s.cabinCall.requireOrder && seats.every((p) => p.lit)
+          ? chief
+            ? 'O / CONFIRMER LE DÉPART'
+            : 'ATTENTE DU CHEF'
+          : 'APPEL · ' + seats.filter((p) => p.lit).length + ' / ' + seats.length
+      tint = call[role]?.lit ? mint : amber
+    } else if (phase === 'ai') {
+      text = s.wheel.reason === 'declined' ? 'RELÈVE REFUSÉE · IA' : 'PILOTE IA'
+    } else if (phase === 'manual' && s.time - s.wheel.at < 4) {
+      text = 'LEVIERS EN MAIN'
+      tint = mint
+    }
+    plate.visible = !!text
+    if (!text || previous === text + tint) return
+    previous = text + tint
+    rect(c, '#0e1513', 0, 0, 600, 50)
+    rect(c, tint, 0, 0, 6, 50)
+    label(c, text, 324, 37, 35, tint)
+    if (hand) {
+      rect(c, tint, 20, 20, 24, 18)
+      for (let i = 0; i < 4; i++) rect(c, tint, 20 + i * 6, 7 + Math.abs(i - 1) * 3, 5, 16)
+      rect(c, tint, 15, 23, 6, 9)
+    } else dot(c, tint, 30, 25, 11)
+    screen.map.needsUpdate = true
+  }
+}
+
 export function dashboard(f, parent, role, x, y, z, width) {
   const { bevel: box, round, nut, sign } = f
   const pixels = { driver: 1200, gunner: 1080, loader: 760, commander: 690 }[role]
@@ -356,8 +467,14 @@ export function dashboard(f, parent, role, x, y, z, width) {
     }
     box(parent, yellow, cx, y - 0.111, z + 0.092, 0.127, 0.011, 0.009)
   }
+  const control = group(parent, x, y + 0.014, z + 0.069)
+  control.rotation.x = tilt
+  const push = callSwitch(f, control, role, width, height)
+  const message = callStrip(f, control, role, width, height)
   let elapsed = 1
   return (s, dt, visible, compact) => {
+    push(s)
+    message(s)
     if (portrait && portrait.visible !== !!compact) {
       portrait.visible = !!compact
       front.visible = !compact

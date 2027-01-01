@@ -1,6 +1,11 @@
+import { beginCrossing } from './access.js'
+import { WatchLog, receiveFilm } from './watch-log.js'
+import { loadTrolley, stepTrolley } from './trolley.js'
+import { cabinKey } from './cabin-panel.js'
 import { Base } from './base.js'
 import { boardCamera, boardingDuration, boardingLine, boardingPose } from './boarding.js'
-import { truckContact } from './convoy.js'
+import { truckContact, truckPose } from './convoy.js'
+import { placeTruck } from './world-convoy.js'
 import { isVisit } from './free-drive.js'
 import { currentLine, handoff } from './crew-briefing.js'
 import { say } from './mission-flow.js'
@@ -117,6 +122,8 @@ export function createScene(canvas, prefs, mapId = 'orne') {
   const world = createWorld(scene, { low, mapId })
   const contacts = contactDisplay(T, scene)
   const tank = createTank(scene, { low })
+  const truckFrame = new T.Group()
+  const cargoTarget = new T.Vector3()
   let other
   const patina = weathering(tank)
   const post = pipeline(renderer, scene, camera, { low, cinematic })
@@ -134,6 +141,7 @@ export function createScene(canvas, prefs, mapId = 'orne') {
     const hit = ray.intersectObject(displays[role], false)[0]
     if (!hit || hit.distance > 1.3) return null
     const { x: u, y: v } = hit.uv
+    if (u < 0.18 && v > 0.79) return 'Y'
     if (role === 'commander') return u < 0.56 ? 'map' : v > 0.61 ? 'O' : v > 0.38 ? 'F' : 'Space'
     if (role === 'driver') return u > 0.76 ? 'F' : u > 0.43 ? 'map' : 'Space'
     if (role === 'loader') return u < 0.6 ? 'Space' : v > 0.5 ? 'A' : 'D'
@@ -171,6 +179,9 @@ export function createScene(canvas, prefs, mapId = 'orne') {
     canvas,
     panelAction,
     prepareBoarding: tank.prepareBoarding,
+    get contacts() {
+      return tank.root.userData.contacts ?? []
+    },
     footfalls: createFootfalls(scene, mapId),
     quality: prefs.quality,
     cadence,
@@ -218,7 +229,8 @@ export function createScene(canvas, prefs, mapId = 'orne') {
         gl.deleteSync(fence)
         fence = null
       }
-      const rear = role === 'driver' && view.optic
+      camera.aspect = view.aspect || innerWidth / innerHeight
+      const rear = role === 'driver' && view.optic && !s.access?.crossings?.[role]
       camera.fov =
         view.boarding != null
           ? camera.aspect < 1
@@ -275,6 +287,22 @@ export function createScene(canvas, prefs, mapId = 'orne') {
         camera.position.set(0, 1.94, 3.78).applyMatrix4(tank.root.matrixWorld)
         camera.quaternion.copy(tank.root.quaternion).multiply(rearRotation)
       }
+      if (view.cargo) {
+        const pose = truckPose(s)
+        if (pose) {
+          // Le point de vue du camion conserve le dévers de l'essieu.
+          placeTruck(truckFrame, pose, height)
+          const bench = view.cargo === 'bench'
+          if (bench) camera.position.set(0, 2.18, -4.76)
+          else camera.position.set(-3.1, 2.52, -10.5)
+          truckFrame.localToWorld(camera.position)
+          camera.lookAt(
+            truckFrame.localToWorld(cargoTarget.set(0, bench ? 2.16 : 1.52, bench ? -1.98 : -5.58)),
+          )
+          camera.rotateY(-view.yaw)
+          camera.rotateX(view.pitch)
+        }
+      }
       world.update(s, camera, dt)
       contacts(view.contacts)
       fx(s)
@@ -286,7 +314,7 @@ export function createScene(canvas, prefs, mapId = 'orne') {
         canvas.dataset.shadows = String(renderer.shadowMap.enabled)
         canvas.dataset.reflections = String(!!scene.environment)
       }
-      if (soft) {
+      if (soft && !view.pairFirst) {
         fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
         gl.flush()
       }
@@ -322,6 +350,7 @@ export class Play {
     this.keys = new Set()
     this.crew = {}
     this.recorder = new Recorder()
+    this.log = new WatchLog()
     this.events = new AbortController()
     this.resetKeys()
     this.paused = true
@@ -338,6 +367,7 @@ export class Play {
       this.s.systems = { ...setup.condition }
       if (setup.workshop) this.s.workshop = true
     }
+    if (this.s.workshop) loadTrolley(this.s)
     this.autoStage = this.s.stage
     this.autoTime = this.s.time
     this.seat(saved?.role ?? setup.role)
@@ -349,12 +379,18 @@ export class Play {
       this.view.pitch = -0.024
     }
     if (!setup.net) this.base = new Base(this, !!walk)
+    if (setup.net || (this.prefs.boarding && (saved || walk || setup.mode !== 'mission'))) {
+      await this.scene.prepareBoarding(this.s.vehicle)
+      if (this.ended) return
+    }
     if (!setup.net && !saved && !walk && setup.mode === 'mission' && this.prefs.boarding) {
       await this.scene.prepareBoarding(this.s.vehicle)
       if (this.ended) return
       this.view.boarding = 0
       this.boardingSteps = {}
       this.boardingLine = null
+      $('#eyesBoard').hidden = false
+      $('#eyesBoard').textContent = 'Vue de ' + PROFILES[this.role].name + ' · V'
       $('#skipBoard').hidden = false
       $('#scene').dataset.boarding = 'true'
     }
@@ -381,7 +417,18 @@ export class Play {
   }) {
     this.socket = new CrewLink(crewUrl(), {
       signal: this.events.signal,
-      canTalk: () => !this.paused && !this.ended && this.s.phase === 'playing',
+      film: (packet) => {
+        const tapes = receiveFilm(packet)
+        if (!tapes || this.ended) return
+        this.sharedFilm = tapes
+        this.notify('Extrait du peloton disponible · Échap pour revoir les deux chars.')
+        const button = document.querySelector('[data-act="sharedFilm"]')
+        if (button) {
+          button.disabled = false
+          button.textContent = 'Voir le croisement · ' + tapes.A.end.toFixed(1) + ' s'
+        }
+      },
+      canTalk: () => !this.s.silentDrill?.active && !this.paused && !this.ended && this.s.phase === 'playing',
       notify: this.notify,
       status: (text) => {
         const label = $('#crewLink')
@@ -421,7 +468,8 @@ export class Play {
         this.snapshots.push(next, performance.now())
         if (Object.keys(msg.occupants).length > 1) this.cooperated = true
         this.crew = msg.occupants
-        this.recorder.add(next)
+        this.recorder.add(next, this.role)
+        this.log.observe(this.recorder)
         // Le menu local suspend tick, le serveur continue sa mission.
         if (next.phase !== 'playing' && this.paused && this.last !== undefined) this.finish()
       },
@@ -465,7 +513,7 @@ export class Play {
     this.introUntil = this.s.time + 7
   }
   changeRole(role) {
-    if (this.view.boarding != null) return
+    if (this.view.boarding != null || this.s.access?.crossings?.[this.role]) return
     if (this.socket && !this.socket.online) return
     if (!rolesFor(this.s.vehicle).includes(role))
       return this.notify('Le Bélier 04 A possède un chargeur automatique.')
@@ -484,8 +532,9 @@ export class Play {
     if (this.outside) this.view.yaw = Math.atan2(this.s.x - this.walker.x, this.walker.z - this.s.z)
   }
   enter() {
+    if (this.s.access?.crossings?.[this.role]) return false
     if (this.socket) {
-      this.send({ type: 'enter' })
+      this.send({ type: 'enter', animated: true })
       // Attendre la confirmation avant tout changement de poste.
       return false
     }
@@ -501,19 +550,23 @@ export class Play {
       this.notify('Rapprochez-vous du blindé pour embarquer.')
       return false
     }
+    if (this.walker && this.prefs.boarding)
+      beginCrossing(this.s, this.role, false, { ...this.walker, yaw: this.view.yaw })
     this.seat(this.role)
-    return true
+    return !this.s.access?.crossings?.[this.role]
   }
   exit() {
     const s = this.s
     if (Math.abs(s.speed) > 0.3) return this.notify('Immobilisez le véhicule pour descendre.')
-    if (this.socket) return this.send({ type: 'exit' })
-    for (const side of [1, -1]) {
+    if (this.socket) return this.send({ type: 'exit', animated: true })
+    const sideOfStep = ['driver', 'loader'].includes(this.role) && this.prefs.boarding ? -1 : 1
+    for (const side of [sideOfStep, -sideOfStep]) {
       const x = s.x + side * Math.cos(s.yaw) * 3.1,
         z = s.z + side * Math.sin(s.yaw) * 3.1
       if (terrainFor(s.mapId).blocked(x, z, 0.35) || truckContact(s, terrainFor(s.mapId), x, z, 0.35))
         continue
       this.walker = { x, z, stride: 0, eyes: PROFILES[this.role].eyes }
+      if (this.prefs.boarding) beginCrossing(s, this.role, true, this.walker)
       this.center()
       this.view.optic = false
       this.introUntil = s.time + 6
@@ -530,6 +583,7 @@ export class Play {
     this.steer = this.drive = 0
     this.look = null
     this.joystick = null
+    this.strapPointer = null
   }
   pause() {
     this.paused = true
@@ -562,9 +616,16 @@ export class Play {
   command(key) {
     if (this.paused || (this.socket && !this.socket.online)) return
     if (this.view.boarding != null) {
+      if (key === 'V') {
+        this.view.boardEyes = this.view.boardEyes ? undefined : this.role
+        $('#eyesBoard').textContent = this.view.boardEyes
+          ? 'Caméra extérieure · V'
+          : 'Vue de ' + PROFILES[this.role].name + ' · V'
+      }
       if (key === 'Space' || key === 'Enter' || key === 'E') this.endBoarding()
       return
     }
+    if (this.s.access?.crossings?.[this.role]) return
     if (this.base?.command(key)) return
     if (key === 'E') return this.outside ? this.enter() : this.exit()
     if (key === 'C') return this.center()
@@ -576,6 +637,10 @@ export class Play {
     }
     if (this.outside) {
       if (key === 'R') {
+        if (this.s.platoon) {
+          this.actions.push('repair')
+          return
+        }
         const result = fieldAction(this.s, this.walker)
         if (result) return this.notify(result)
         const point = nearby(this.s, this.walker)
@@ -584,6 +649,11 @@ export class Play {
           this.actions.push('repair', 'service:' + point)
         }
       }
+      return
+    }
+    if (cabinKey(this, key)) return
+    if (key === 'N') {
+      this.actions.push('foldStep')
       return
     }
     if (['I', 'U', 'J', 'K'].includes(key)) {
@@ -649,7 +719,11 @@ export class Play {
       'pointerdown',
       (e) => {
         if (this.paused) return
-        if (e.target.id === 'stick') {
+        if (e.target.matches('[data-strap]') && !this.outside && !this.s.access?.crossings?.[this.role]) {
+          this.strapPointer = e.pointerId
+          e.target.setPointerCapture(e.pointerId)
+          if (!this.actions.includes('strap')) this.actions.push('strap')
+        } else if (e.target.id === 'stick') {
           this.joystick = e.pointerId
           e.target.setPointerCapture(e.pointerId)
           this.stick(e)
@@ -677,6 +751,7 @@ export class Play {
       opt,
     )
     const release = (e) => {
+      if (e.pointerId === this.strapPointer) this.strapPointer = null
       if (e.pointerId === this.joystick) {
         this.joystick = null
         this.drive = this.steer = 0
@@ -726,11 +801,22 @@ export class Play {
     const axisY = down('KeyW', 'KeyZ') - down('KeyS')
     const gamepad = this.prefs.controller && this.pad
     const data = neutral()
+    if (this.s.access?.crossings?.[this.role]) {
+      this.actions.length = 0
+      this.footCommand = null
+      return data
+    }
     if (gamepad && (this.role !== 'gunner' || this.outside)) {
       this.view.yaw = angle(this.view.yaw + gamepad.turn * dt * 2 * this.prefs.sensitivity)
       this.view.pitch = clamp(this.view.pitch + gamepad.lift * dt * 1.35 * this.prefs.sensitivity, 1.3)
     }
     data.actions = this.actions.splice(0)
+    if (
+      !this.outside &&
+      (this.strapPointer != null || down('ShiftLeft', 'ShiftRight')) &&
+      !data.actions.includes('strap')
+    )
+      data.actions.push('strap')
     if (this.outside || pilot) {
       data.drive = clamp(axisY + this.drive + (gamepad?.drive || 0) + (pilot ? vertical : 0))
       data.steer = clamp(axisX + this.steer + (gamepad?.steer || 0) + (pilot ? horizontal : 0))
@@ -784,8 +870,21 @@ export class Play {
     advanceGait(w, x0, z0, this.view.yaw, dt, s, this.role)
   }
 
+  boardingReview() {
+    const { mapId, vehicle, livery, weather } = this.s
+    const s = createSim('training', weather, { mapId, vehicle, livery })
+    this.scene.prepareBoarding(vehicle)
+    return {
+      scene: this.scene,
+      s,
+      fit: this.role,
+      recorder: { start: 0, end: boardingDuration, pose: () => s },
+    }
+  }
   endBoarding() {
     delete this.view.boarding
+    delete this.view.boardEyes
+    $('#eyesBoard').hidden = true
     delete this.scene.canvas.dataset.boarding
     $('#skipBoard').hidden = true
     $('#captions').replaceChildren()
@@ -865,6 +964,7 @@ export class Play {
           input.binoculars = { yaw: this.view.yaw, pitch: this.view.pitch }
         this.base?.before(inputs)
         step(s, inputs, worldStep)
+        if (s.workshop) stepTrolley(s, this.walker, worldStep)
         this.base?.after()
         if (activeRepair && !s.incident) this.onService?.(activeRepair)
         this.recorder.add(
@@ -878,6 +978,7 @@ export class Play {
               : {}),
           },
         )
+        this.log.observe(this.recorder)
         if (s.phase !== 'playing') break
         this.budget -= worldStep
       }
@@ -913,6 +1014,7 @@ export class Play {
     const pose = this.snapshots?.pose(now) ?? this.s
     this.view.shake = this.prefs.shake ? pose.recoil : 0
     this.view.stable = !this.prefs.shake
+    this.view.accessRole = this.role
     this.view.vacant = this.outside ? this.role : null
     this.view.mechanic =
       !this.socket && this.walker && pose.incident && pose.repairer === this.role

@@ -1,3 +1,6 @@
+import { stepAccess, accessLocked } from './access.js'
+import { cabinDriver } from './cabin.js'
+import { brakeEffort } from './hangar-trial.js'
 // Simulation partagée entre le joueur solo et le serveur. Mètres, secondes,
 // angles en radians. Les valeurs sont des règles de jeu fictives.
 import { hullBlocked, sweptPerson } from './hulls.js'
@@ -121,7 +124,7 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
     trackLeft: 0,
     trackRight: 0,
     ...(operation === 'escorte' ? convoyState(terrainFor(mapId)) : {}),
-    ...(interventions ? interventionState(terrainFor(mapId), options.waitingTeam) : {}),
+    ...(interventions ? interventionState(terrainFor(mapId), options.waitingTeam, options.flood) : {}),
     engine: false,
     hold: free,
     slow: false,
@@ -314,7 +317,7 @@ function moveHull(s, input, dt, terrain, command) {
   const braking = !targetSpeed || s.speed * targetSpeed < 0 || Math.abs(targetSpeed) < Math.abs(s.speed)
   // En montagne les précipitations sont des chutes de neige.
   const grip = s.weather !== 'rain' ? 1 : s.mapId === 'cimes' ? (road ? 0.79 : 0.64) : road ? 0.87 : 0.73
-  const effort = grip * (towing ? 0.66 : 1) * (s.brake ? 10 : braking ? 5.2 : road ? 3.9 : 2.6)
+  const effort = grip * (towing ? 0.66 : 1) * (s.brake ? brakeEffort(s) : braking ? 5.2 : road ? 3.9 : 2.6)
   const gravity = 9.81 * incline * (braking ? Math.sign(s.speed) : -Math.sign(drive))
   const acceleration = clamp(effort + clamp(gravity, -3, 3), 0.7, 10)
   s.speed = approach(s.speed, targetSpeed, acceleration * dt)
@@ -367,8 +370,9 @@ function moveHull(s, input, dt, terrain, command) {
   const roll = Math.atan2(sample(1.5 * cos, 1.5 * sin), 3)
   const travel = Math.abs(s.speed) * (road ? 0.00055 : 0.002)
   const damping = 1 - Math.exp(-dt * 9)
-  s.pitch += (pitch + travel * Math.sin(s.distance * 0.68) - s.pitch) * damping
-  s.roll += (roll + travel * Math.sin(s.distance * 0.94) - s.roll) * damping
+  const run = s.distance - (s.trial?.odometer ?? 0)
+  s.pitch += (pitch + travel * Math.sin(run * 0.68) - s.pitch) * damping
+  s.roll += (roll + travel * Math.sin(run * 0.94) - s.roll) * damping
 }
 
 function loader(s, input, dt) {
@@ -542,7 +546,7 @@ export function step(s, inputs, dt) {
   crewOrders(s, inputs, say)
 
   if (has(inputs.commander, 'hatch')) s.hatchOpen = !s.hatchOpen
-  s.hatch = approach(s.hatch, s.hatchOpen ? 1 : 0, dt * 1.35)
+  stepAccess(s, inputs, dt, say)
   crewBriefing(s, inputs, say)
   const command = (key) =>
     inputs.commander ? has(inputs.commander, key) : Object.values(inputs).some((input) => has(input, key))
@@ -555,7 +559,9 @@ export function step(s, inputs, dt) {
   if (isFree(s)) requestStop(s, inputs, terrain, say)
   if (s.departure?.blocked) s.hold = true
   if (command('branch')) switchRoad(s, terrain, say)
-  moveHull(s, inputs.driver, dt, terrain, command)
+  const locked = accessLocked(s)
+  if (locked) s.speed = s.steering = 0
+  moveHull(s, locked ? { actions: ['brake'] } : cabinDriver(s, inputs.driver), dt, terrain, command)
   if (s.operation === 'escorte') advanceConvoy(s, terrain, dt, say)
   guideDriver(s, inputs, say, terrain)
   if (!automatic) loader(s, inputs.loader, dt)

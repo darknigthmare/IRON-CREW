@@ -1,3 +1,7 @@
+import { reviewPanel } from './review-panel.js'
+import { trialPanel } from './hangar-trial.js'
+import { reliefPanel } from './relief.js'
+import { cabinPanel, bindCabin } from './cabin-panel.js'
 import { fieldHint, interventionActions } from './interventions.js'
 import { vehicleRecord } from './fleet.js'
 import { convoyLabel, escorted } from './convoy.js'
@@ -91,7 +95,7 @@ export function home(prefs) {
       <div class="strap"><i class="slash"></i>Simulateur de blindés</div>
       <nav aria-label="Menu principal">${items.map(([a, label]) => btn(a, label + icon('next'), a, 'choice')).join('')}</nav>
     </div>
-    <div class="edition"><i class="slash"></i> v0.10.0 <span></span> Prototype</div>
+    <div class="edition"><i class="slash"></i> v0.11.0 <span></span> Prototype</div>
     <button class="spec" data-act="spec">${tankIcon}<span><small>VBC-04${prefs.vehicle === 'belierA' ? ' A' : ''}</small>Bélier</span>${icon('plus')}</button>`
   $('#menu').hidden = false
   $('#cover').hidden = false
@@ -118,7 +122,7 @@ export function settings(p, canBenchmark = false) {
     <label class="row">Indicatif<input type="text" id="profileName" placeholder="Pilote" maxlength="20"></label>
     <label class="row">Volume général<input type="range" min="0" max="1" step=".05" value="${p.mute ? 0 : p.volume}" data-pref="volume"></label>
     ${check('captions', 'Sous-titres radio')}
-    ${check('boarding', 'Embarquement animé avant les missions solo')}
+    ${check('boarding', 'Embarquement et déplacements par les trappes en solo')}
     ${check('radioPriority', 'Atténuer les bruits pendant la radio')}
     ${check('mono', 'Son mono')}
     ${window.speechSynthesis ? check('voice', 'Lecture vocale de la radio') : ''}
@@ -189,6 +193,7 @@ export function briefing(setup, touch, saved, stats = {}, automatic) {
   const { mode, operation, custom } = lobby || setup
   const { vehicle, occupied, mapId, branch } = boarding(setup)
   const rescue = setup.interventions
+  const rescueName = setup.flood ? 'Relève après la crue' : 'Secours Aurore'
   const crossing = mapId === 'chaine'
   const stops = getRoute(operation, custom, mapId, rescue)
   const crew = Object.fromEntries(occupied.map((seat) => [seat, 'Pris']))
@@ -207,7 +212,7 @@ export function briefing(setup, touch, saved, stats = {}, automatic) {
     : free
       ? 'Terrain d’essai'
       : rescue
-        ? 'Secours Aurore'
+        ? rescueName
         : crossing
           ? 'Grande traversée'
           : mission.title
@@ -232,12 +237,12 @@ export function briefing(setup, touch, saved, stats = {}, automatic) {
         }
         ${join ? `<label class="row">Équipage<select id="team"><option value="A">${lobby?.platoon ? 'Peloton · A' : lobby?.occupied.B ? 'Duel · A' : 'Coopération / A'}</option>${!lobby || lobby.occupied.B ? `<option value="B" ${team === 'B' ? 'selected' : ''}>${lobby?.platoon ? 'Peloton · B' : 'Duel · B'}</option>` : ''}</select></label>` : ''}
         ${missionPicker(setup)}
-        ${!net && !free ? `<div class="longRoutes specials" aria-label="Missions spéciales"><button data-act="interventions" aria-pressed="${!!rescue}">Secours Aurore <b>Delta · dépannage</b></button><button data-act="traverse" aria-pressed="${crossing}">Grande traversée <b>La Chaîne · 256 km²</b></button></div>` : ''}
+        ${!net && !free ? `<div class="longRoutes specials" aria-label="Missions spéciales"><button data-act="interventions" aria-pressed="${!!rescue && !setup.flood}">Secours Aurore <b>Delta · dépannage</b></button><button data-act="flood" aria-pressed="${!!setup.flood}">Relève après la crue <b>Delta · deux véhicules</b></button><button data-act="traverse" aria-pressed="${crossing}">Grande traversée <b>La Chaîne · 256 km²</b></button></div>` : ''}
         ${automatic && !net && !free ? btn('autoRestore', 'Reprise auto · ' + runName(automatic.s) + ' · ' + terrainFor(automatic.s.mapId).name + ' · ' + duration(automatic.s.time), 'solo', 'saved') : ''}
         <p>${
           join
             ? lobby
-              ? `Bélier 04${vehicle === 'belierA' ? ' A' : ''} · ${terrainFor(mapId).name} · ${free ? 'Terrain d’essai' : rescue ? 'Secours Aurore' : crossing ? 'Grande traversée' : mission.title}`
+              ? `Bélier 04${vehicle === 'belierA' ? ' A' : ''} · ${terrainFor(mapId).name} · ${free ? 'Terrain d’essai' : rescue ? rescueName : crossing ? 'Grande traversée' : mission.title}`
               : 'Entrez le code du groupe pour voir le véhicule et les places disponibles.'
             : free
               ? 'Trois cibles réarmables et munitions illimitées. La carte permet de choisir une des huit haltes pour le conducteur IA. Restez trois secondes à moins de 25 m de chaque repère pour le carnet.'
@@ -249,8 +254,10 @@ export function briefing(setup, touch, saved, stats = {}, automatic) {
                   minutes +
                   ' min.'
                 : rescue
-                  ? 'Aurore est en panne. Ouvrez la carte (M) pour répartir les tâches, puis choisissez le passage et l’équipe à évacuer. Descendez avec E et intervenez avec R. Aux jumelles du chef (V), relevez le sémaphore.' +
-                    (stats.waitingTeam ? ' Priorité à ' + stats.waitingTeam + '.' : '')
+                  ? setup.flood
+                    ? 'L’eau monte sur la bretelle du Delta. À la première halte, ouvrez M pour répartir le balisage et le transport. À l’écluse, descendez avec E puis utilisez R près du piquet jaune.'
+                    : 'Aurore est en panne. Ouvrez la carte (M) pour répartir les tâches, puis choisissez le passage et l’équipe à évacuer. Descendez avec E et intervenez avec R. Aux jumelles du chef (V), relevez le sémaphore.' +
+                      (stats.waitingTeam ? ' Priorité à ' + stats.waitingTeam + '.' : '')
                   : (crossing
                       ? 'Douze étapes et onze bifurcations par sens. B change la prochaine voie. Comptez environ 1 h 35 à 1 h 45 avec le pilote IA. '
                       : '') + missionBrief(operation, mapId, weather)
@@ -292,7 +299,9 @@ export function duration(seconds) {
 }
 export function runName(s) {
   return s.interventions
-    ? 'Secours Aurore'
+    ? s.flood
+      ? 'Relève après la crue'
+      : 'Secours Aurore'
     : s.mapId === 'chaine'
       ? 'Grande traversée'
       : operationFor(s.operation).title
@@ -309,6 +318,7 @@ function rescuePanel(s, orders = false) {
           ? 'Aurore en panne'
           : 'Aurore'
   return `<h3>${status}</h3>
+ ${s.flood && !s.duty && s.goal.task === 'truck' && s.arrived && !interventionActions(s).length ? '<p>Aurore termine sa manœuvre. Reprenez la partie, attendez son arrêt puis rouvrez la carte pour répartir les tâches.</p>' : ''}
  ${s.crossing ? `<div class="row">Passage par ${s.crossing === 'bac' ? 'le bac' : 'la digue'}<b>+${Math.ceil(s.delay)} s</b></div>` : ''}
  ${s.evacuated ? `<div class="row">${safe(s.evacuated)} à bord<b>${safe(s.waitingTeam)} en attente</b></div>` : ''}
  ${
@@ -365,6 +375,8 @@ export function pause(session, map = false) {
         <h3>${safe(s.goal?.label || tag)}</h3>
         <p>${session.base?.blind ? 'Diagnostic en cours.' : s.workshop ? '' : safe(s.objective) + '. '}${session.base?.blind ? '' : outside ? fieldHint(s, session.walker) || inspection(s, session.walker) : hint(s, role)}</p>
         ${rescuePanel(s, !outside)}
+        ${reliefPanel(s, session.walker)}
+        ${!session.base?.blind && !s.workshop ? cabinPanel(session) : ''}
         ${!session.base?.blind && (map || s.departure?.blocked || s.passage?.choice === 'ask') ? watchPanel(session, canChoose) : ''}
         ${!s.interventions && escorted(s) ? `<h3>Convoi Aurore · ${s.deliveries}/2 livraisons</h3><div class="row">${convoyLabel(s)}<b>${s.breaks} rupture(s)</b></div><small>Restez à moins de 125 m du camion. À bord, le conducteur le surveille avec V.</small>` : ''}
         ${s.duel ? `<h3>Duel · Char ${s.duel.team}</h3><p>Adversaire · ${s.duel.rival.players} à bord · ${s.duel.rival.hits} cibles · ${Math.round(s.duel.rival.distance)} m</p>` : ''}
@@ -432,13 +444,13 @@ export function pause(session, map = false) {
                 ])
               : `${selectSeats(role, crew, s.vehicle, s)}${keyRow(keys[screenRole])}
           ${keyRow([['M', 'Carte'], ['H', 'Aide'], ['E', outside ? 'Entrer' : 'Sortir à l’arrêt'], ['R', 'Réparer'], [s.vehicle === 'belierA' ? '1, 2, 4' : '1–4', 'Postes'], ['C', 'Recentrer'], ...(training ? [['T', 'Réarmer']] : [['B', 'Itinéraire']])])}
-          <small>Faites glisser la vue pour regarder ou viser. Touchez les instruments pour les actionner.</small>`
+          <small>N déploie ou replie le marchepied. Appuyez sur Maj pour lever la trappe, puis maintenez Maj pour tirer la sangle. Relâchez pour la retenir. Faites glisser la vue pour regarder ou viser. Touchez les instruments pour les actionner.</small>`
         }
         ${!map ? (session.base?.panel() ?? '') : ''}
-        ${!map && !code && session.recorder.length > 2 ? btn('incidentFilm', 'Revoir les 15 dernières secondes', 'replay', 'saved') : ''}
+        ${!map ? trialPanel(session) : ''}
         ${!map ? diagnostics(session.scene) : ''}
       </div>
-      ${mapCanvas}
+      ${map ? mapCanvas : '<div class="watch-column">' + mapCanvas + reviewPanel(session) + '</div>'}
     </div>
     ${code ? `<form id="radio"><input aria-label="Interphone" placeholder="Message à l’équipage" maxlength="100" required autocomplete="off"><button>Envoyer</button></form>` : ''}
     <div class="actions wrap">${btn('leave', 'Quitter', '', 'flat')}${!code && !training ? btn('save', 'Sauvegarder', '', 'flat') : ''}${!code ? btn('photo', 'Photo', 'photo', 'flat') + (session.recorder.length > 2 ? btn('replay', 'Replay', 'replay', 'flat') + btn('archive', 'Archiver', 'replay', 'flat') : '') : ''}${btn('settings', 'Options', 'settings', 'flat')}${btn(map ? 'pause' : 'map', map ? 'Équipage' : 'Carte', map ? 'crew' : 'map', 'flat')}${btn('resume', 'Reprendre', 'solo', 'primary')}</div>`,
@@ -453,6 +465,7 @@ export function pause(session, map = false) {
     s.branch,
     visits,
   )
+  if (!session.base?.blind && !s.workshop) bindCabin(session)
 }
 export function report({ s, code, recorder }, log, awards = []) {
   const next = nextMission(sectorLog(log, s.mapId))
@@ -519,7 +532,10 @@ export function guide(session) {
   }
   if (s.drill || s.workshop) controls.pop()
   if (s.incident || s.workshop)
-    controls.unshift(['R', s.interventions ? 'Intervenir' : s.workshop ? 'Réviser' : 'Réparer'])
+    controls.unshift([
+      'R',
+      s.interventions ? 'Intervenir' : s.workshop ? 'Réviser ou régler la desserte' : 'Réparer',
+    ])
   if (!outside && s.mode === 'training' && s.targets.every((t) => t.down)) controls.unshift(['T', 'Réarmer'])
   return `<div>${code ? `<b>Groupe ${code}</b> · ` : ''}${instruction}</div>${keyRow([...controls, ['M', 'Carte'], ['Échap', 'Menu'], ['H', 'Masquer']])}`
 }
@@ -549,9 +565,17 @@ export function touchControls(session) {
   if (!outside && role !== 'commander' && !crew.commander) buttons.push(...passageOrders(s, crew))
   if (outside && session.base?.signal) buttons.push(['F', 'Signal'])
   if (s.incident || outside)
-    buttons.push(['R', s.interventions ? 'Intervenir' : s.workshop ? 'Réviser' : 'Réparer'])
+    buttons.push([
+      'R',
+      s.interventions ? 'Intervenir' : s.workshop ? 'Réviser ou régler la desserte' : 'Réparer',
+    ])
   if (!outside && s.mode === 'training' && s.targets.every((t) => t.down)) buttons.push(['T', 'Réarmer'])
-  return `<div class="touch-top">${tool('map', 'Carte', 'map')}${tool('pause', 'Pause', 'pause')}</div>
+  const handling = outside
+    ? ''
+    : '<button data-act="tap:N">Marchepied</button><button data-strap aria-label="Maintenir pour tirer la sangle">Sangle</button>'
+  if (!outside && s.silentDrill?.active && (role === 'commander' || !crew.commander))
+    buttons.push(['G', 'Signal'])
+  return `<div class="touch-top">${handling}${tool('map', 'Carte', 'map')}${tool('pause', 'Pause', 'pause')}</div>
     ${outside || role === 'driver' ? '<div id="stick"><i></i></div>' : ''}
     <div class="touch-bottom">${session.voice?.enabled ? '<button data-ptt>Parler</button>' : ''}${(s.drill || s.workshop ? buttons : [...buttons, ['E', outside ? 'Entrer' : 'Sortir']]).map(([key, title]) => btn('tap:' + key, title)).join('')}</div>`
 }

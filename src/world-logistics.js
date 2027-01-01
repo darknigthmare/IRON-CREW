@@ -145,7 +145,7 @@ export function transport(scene, kit, x, z, terrain, mobile) {
   plaque(x, y + 1.084, z + 3.368, 0.78, 0.197, sign(mobile ? 'AURORE' : 'IRIS   •   06', { font: 102 }))
   plaque(
     x,
-    y + 1.54,
+    y + (mobile ? 1.148 : 1.54),
     z - 3.293,
     0.94,
     0.239,

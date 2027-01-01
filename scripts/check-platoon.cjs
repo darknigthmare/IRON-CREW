@@ -59,6 +59,7 @@ async function check() {
             if (m.type === 'joined') window.identity = m
             if (m.state?.platoon) window.partner = m.state.platoon.other
             if (m.state?.walkers) window.walkers = m.state.walkers
+            if (m.type === 'platoonFilm') window.film = m
           })
         }
       }
@@ -93,6 +94,7 @@ async function check() {
         disconnected: () => {},
         interrupted: () => {},
         frame: (m) => (window.state = decodeSnapshot(window.state, m)),
+        film: (m) => (window.film = m),
       })
       await window.link.connect({ code, role: 'driver', team: 'B' })
       document.querySelector('main').innerHTML = window.link.voice.controls()
@@ -114,11 +116,32 @@ async function check() {
     await driver.keyboard.press('e')
     await radio.waitForFunction(() => window.state.platoon.other.walkers.driver)
     await driver.waitForFunction(() => window.walkers?.driver)
+    await radio.waitForFunction(() => window.state.platoon.other.access?.crossings?.driver?.exit)
+    await radio.waitForFunction(() => !window.state.platoon.other.access?.crossings?.driver)
     await driver.keyboard.press('r')
     await radio.waitForFunction(() => window.state.platoon.other.walkers.driver?.tool === 'wrench')
     await driver.keyboard.down('s')
     await radio.waitForFunction(() => window.state.platoon.other.walkers.driver.stride > 0.25)
     await driver.keyboard.up('s')
+    await driver.keyboard.press('Escape')
+    await click('shareFilm')
+    await radio.waitForFunction(() => window.film)
+    await driver.waitForFunction(() => window.film)
+    const received = await radio.evaluate(() => JSON.stringify(window.film))
+    assert.ok(!received.includes('talking') && !received.includes('ticket'))
+    assert.ok((await driver.evaluate(() => JSON.stringify(window.film))) === received)
+    await click('sharedFilm')
+    await driver.waitForFunction(() => document.querySelector('#camera-labels')?.dataset.time)
+    await driver.locator('#filmTeam').selectOption('B')
+    await driver.waitForFunction(() =>
+      document.querySelector('#camera-labels span')?.textContent.startsWith('Char B'),
+    )
+    if (process.env.IRON_SHOTS) {
+      require('node:fs').mkdirSync(process.env.IRON_SHOTS, { recursive: true })
+      await driver.screenshot({ path: process.env.IRON_SHOTS + '/peloton.jpg', quality: 94 })
+    }
+    await click('exitCinema')
+    console.log('Extrait sans voix reçu sur A et B. Deux points de vue synchronisés.')
     assert.deepEqual(errors, [])
     console.log('Équipier du char A vu en inspection puis en marche depuis B.')
   } finally {

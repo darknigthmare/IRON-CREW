@@ -1,4 +1,4 @@
-import { bridgeSite } from './interventions.js'
+import { bridgeSite, surveyedTurnout } from './relief.js'
 import { hullBlocked, onHull } from './hulls.js'
 import { priorityCall } from './crew-briefing.js'
 
@@ -131,7 +131,7 @@ function bridgeControl(s, terrain, other, ai, say) {
       s.bridgePass = { direction }
       say(s, 'driver', 'Pont en vue. Je passe en premier, à allure réduite.')
     } else {
-      s.bridgeWait = turnout(terrain, at, p, direction, mine)
+      s.bridgeWait = surveyedTurnout(s, direction) ?? turnout(terrain, at, p, direction, mine)
       if (s.bridgeWait) say(s, 'driver', 'Je cède le pont à l’autre Bélier. Je rejoins le dégagement.')
     }
   }

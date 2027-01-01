@@ -1,0 +1,198 @@
+#eyesBoard {
+  position: absolute;
+  bottom: 3vh;
+  left: 3vw;
+  z-index: 4;
+  padding: 0.55rem 0.92rem;
+  color: #fff1d2;
+  background: #0e1516db;
+  border: 1px solid #e8dfbf66;
+  font-size: 0.92rem;
+}
+#comparison,
+#camera-labels {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#camera-labels {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+}
+#camera-labels span {
+  justify-self: end;
+  align-self: start;
+  margin: 1.2rem;
+  background: #0c1416d6;
+  padding: 0.55rem 0.8rem;
+  border-top: 2px solid var(--gold);
+  font: 500 13px var(--mono);
+  color: #fff3dc;
+}
+#cinema:has(#compare:checked) #review {
+  top: auto;
+  bottom: 7.8rem;
+  max-width: min(410px, 44vw);
+}
+#cinema.fit #review {
+  max-height: 46vh;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+#cinema.fit output {
+  white-space: pre-line;
+}
+#cinema.fit #seek {
+  width: 26vw;
+}
+#cinema.fit .readout {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#cinema.fit label[hidden],
+#cinema select[hidden],
+#camera-labels[hidden],
+#comparison[hidden] {
+  display: none;
+}
+.logbook {
+  border-top: 1px solid #eedcaa36;
+  margin: 1rem 0;
+  padding-top: 0.45rem;
+}
+.logbook button {
+  margin: 4px 4px 4px 0;
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  padding: 0.6rem 0.8rem;
+}
+.logbook small {
+  display: block;
+  margin: 0.5rem 0;
+  line-height: 1.45;
+}
+.logbook table {
+  width: 100%;
+  margin-top: 0.7rem;
+  border-collapse: collapse;
+  font: 13px var(--mono);
+  text-align: left;
+}
+.logbook td,
+.logbook th {
+  padding: 6px 3px;
+  border-bottom: 1px solid #eedcaa29;
+}
+.logbook td:nth-child(n + 3),
+.logbook th:nth-child(n + 3) {
+  text-align: right;
+}
+.logbook th,
+.logbook td:last-child,
+.logbook summary {
+  color: var(--gold);
+}
+.logbook details {
+  margin: 10px 0;
+}
+.logbook summary {
+  cursor: pointer;
+  font-size: 15px;
+}
+.logbook .event-clip {
+  width: 100%;
+  display: flex;
+  justify-content: start;
+  padding: 0.5rem 0;
+}
+.logbook .event-clip b {
+  font: 13px var(--mono);
+  color: var(--gold);
+}
+.trial-config {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.trial-config select {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (orientation: portrait) {
+  #camera-labels {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+  #cinema:has(#compare:checked) #review {
+    top: 1rem;
+    left: 1rem;
+    bottom: auto;
+    font-size: 10px;
+    max-width: 51vw;
+  }
+}
+@media (max-width: 800px), (max-height: 510px) {
+  #cinema {
+    padding: 10px 5px;
+    gap: 5px;
+    font-size: 11px;
+  }
+  #cinema select,
+  #cinema .flat {
+    font-size: 13px;
+    min-height: 28px;
+    height: 30px;
+    padding: 3px 6px;
+  }
+  #cinema:has(#compare:checked) #review {
+    font-size: 10px;
+    bottom: 6rem;
+  }
+}
+
+.watch-column {
+  min-width: 0;
+}
+.watch-column .logbook button {
+  text-align: left;
+}
+.watch-column .logbook small {
+  color: var(--dim);
+}
+.watch-column .saved {
+  justify-content: start;
+  padding-left: 0;
+}
+@media (min-width: 761px) {
+  .watch-column .mapSheet canvas {
+    max-height: 37dvh;
+  }
+}
+
+.touch-top button:not(.tool) {
+  font-size: 15px;
+  min-height: 44px;
+  padding: 0.3rem 0.6rem;
+}
+#touch [data-strap]:active {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+@media (max-width: 430px) {
+  #eyesBoard,
+  #skipBoard {
+    font-size: 0.77rem;
+    padding: 0.45rem 0.52rem;
+  }
+  .touch-top {
+    gap: 4px;
+    right: 5px;
+  }
+  .touch-top button:not(.tool) {
+    font-size: 14px;
+    padding: 0.3rem 0.4rem;
+  }
+}

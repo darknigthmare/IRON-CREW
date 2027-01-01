@@ -1,10 +1,12 @@
+import { truckPose } from './convoy.js'
 import { skyBlend } from './sky-cycle.js'
 import * as THREE from 'three'
 import { rng, paint } from './world-art.js'
 
 // A field of periodic streaks, anchored in world space while the vehicle moves.
 // Occlusion of both the shelter and the hull is tested in the vertex shader.
-function shower(scene, low, snow) {
+function shower(scene, low, region) {
+  const snow = region.id === 'cimes'
   const rand = rng(75755)
   const count = snow ? (low ? 1350 : 3400) : low ? 1700 : 4900
   const stride = snow ? 3 : 6
@@ -22,6 +24,8 @@ function shower(scene, low, snow) {
     precipitation: { value: 1 },
     uTank: { value: new THREE.Vector3() },
     uHeading: { value: new THREE.Vector2() },
+    uTruck: { value: new THREE.Vector3() },
+    uTruckHeading: { value: new THREE.Vector2() },
   }
   const mat = new THREE.ShaderMaterial({
     uniforms,
@@ -32,6 +36,8 @@ function shower(scene, low, snow) {
       uniform float uTime, precipitation;
       uniform vec3 uTank;
       uniform vec2 uHeading;
+      uniform vec3 uTruck;
+      uniform vec2 uTruckHeading;
       varying float strength;
       void main(){
         vec3 span = vec3(32.,12.,32.);
@@ -47,7 +53,10 @@ function shower(scene, low, snow) {
         #endif
         vec3 q = p-uTank;
         vec2 local = vec2(dot(q.xz,uHeading),dot(q.xz,vec2(-uHeading.y,uHeading.x)));
+        vec3 truck = p-uTruck;
+        vec2 bed = vec2(dot(truck.xz,uTruckHeading),dot(truck.xz,vec2(-uTruckHeading.y,uTruckHeading.x)));
         bool dry = (abs(p.x)<10.3 && p.z>804.7 && p.z<834.3 && p.y<9.7)
+          || (abs(bed.x)<1.32 && abs(bed.y)<3.32 && truck.y<3.12)
           || (abs(local.x)<2.1 && abs(local.y)<3.8 && q.y<3.75);
         float d = distance(p,cameraPosition);
         #if SNOW
@@ -81,6 +90,11 @@ function shower(scene, low, snow) {
     stream.visible = active > 0
     uniforms.precipitation.value = active
     uniforms.uTime.value = s.time
+    const vehicle = s.dispatched || s.guide?.traffic ? truckPose(s, region) : null
+    if (vehicle) {
+      uniforms.uTruck.value.set(vehicle.x, region.height(vehicle.x, vehicle.z), vehicle.z)
+      uniforms.uTruckHeading.value.set(Math.cos(vehicle.yaw), Math.sin(vehicle.yaw))
+    } else uniforms.uTruck.value.y = -10000
     uniforms.uTank.value.set(s.x, s.y, s.z)
     uniforms.uHeading.value.set(Math.cos(s.yaw), Math.sin(s.yaw))
   }
@@ -120,7 +134,7 @@ export function weather(scene, low, region) {
   let rain, lights
   return (s) => {
     const blend = skyBlend(s)
-    if (blend.rain > 0) rain ??= shower(scene, low, region.id === 'cimes')
+    if (blend.rain > 0) rain ??= shower(scene, low, region)
     if (blend.dusk > 0) lights ??= headlights(scene)
     rain?.(s, blend.rain)
     lights?.(s, blend.dusk)
