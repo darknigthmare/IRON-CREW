@@ -1,5 +1,6 @@
 // SVG line art and the cut metal wordmark drawn for IRON CREW.
 const icons = {
+  museum: '<path d="m2 8 10-6 10 6zM4 10v9m5-9v9m6-9v9m5-9v9M2 22h20"/>',
   career: '<path d="M5 3h14v18l-7-4-7 4zM9 8h6m-6 4h6"/>',
   medal: '<circle cx="12" cy="15" r="6"/><path d="M8 10 3 2h6l4 7m3 1 5-8h-6l-3 5"/>',
   edit: '<path d="m4 15 13-13 5 5-13 13-6 1zM14 5l5 5M3 21h18"/>',

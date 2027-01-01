@@ -25,6 +25,12 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
 
+## Collection historique 0.3.0
+
+Le **Musée des blindés** présente trente études 3D de variantes réelles, avec vues extérieures, coupe, postes et références. Les enveloppes sont calées en mètres. Les intérieurs et les surfaces restent approximatifs. Consultez [le périmètre, la liste et les contrôles de la collection](docs/HISTORICAL_COLLECTION.md).
+
+Les GLB utilisent Git LFS. Après clonage, lancez `git lfs pull` avant la compilation. Avec Blender 4.3.2, `blender --background --python scripts/vehicles/build.py` régénère les trente fichiers natifs dans `build/vehicles`. Ils sont aussi fournis dans l’archive de livraison.
+
 ## Jouer à IRON CREW 0.2.0
 
 L’académie du Val d’Orne propose **trois opérations, un terrain d’essai, un atelier et un éditeur** sur une carte de 4 km². Le Bélier 04 embarque quatre personnes. Sur le 04 A, le chargement automatique ramène l’équipage à trois. Les deux véhicules sont fictifs. L’IA occupe chaque siège libre.

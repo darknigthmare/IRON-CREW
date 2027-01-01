@@ -51,6 +51,38 @@ const prefs = {
 const stats = { ...freshLog(), ...read('stats') }
 if (stats.best && !stats.tours.iris) stats.tours.iris = { best: stats.best, wins: stats.wins }
 let draft, returnFromFilm, film
+let museumCleanup
+async function openMuseum() {
+  if (location.protocol === 'file:' && !window.ironCrewModels) {
+    screen = 'info'
+    dialog(
+      'Collection historique',
+      'Musée des blindés',
+      '<p>Les trente modèles 3D sont fournis dans l’archive complète. Démarrez son serveur avec Node.js, puis ouvrez le musée depuis le menu.</p>' +
+        btn('back', 'Retour', 'back', 'flat'),
+    )
+    return
+  }
+  screen = 'museum-loading'
+  dialog('Collection historique', 'Ouverture du musée', '<div class="load"></div>')
+  try {
+    const { museum } = await import('./museum.js')
+    if (screen !== 'museum-loading') return
+    $('#menu').hidden = true
+    $('#cover').hidden = true
+    $('#overlay').hidden = true
+    screen = 'museum'
+    museumCleanup = await museum(() => {
+      museumCleanup = null
+      home(prefs)
+      screen = 'home'
+    })
+  } catch (error) {
+    console.error(error)
+    leave()
+    notify('Le musée n’a pas pu démarrer. Vérifiez WebGL 2 et les fichiers de l’archive.')
+  }
+}
 function closeFilm() {
   film?.()
   film = null
@@ -83,6 +115,8 @@ const notify = (message) => {
   messageTimer = setTimeout(() => (box.hidden = true), 3200)
 }
 function leave() {
+  museumCleanup?.()
+  museumCleanup = null
   if (film) closeFilm()
   session?.end()
   audio.idle()
@@ -213,7 +247,8 @@ async function deploy(outside = false, saved = null) {
   }
 }
 function back() {
-  if (screen === 'cinema') closeFilm()
+  if (screen === 'museum') leave()
+  else if (screen === 'cinema') closeFilm()
   else if (screen === 'custom') setBriefing()
   else if (screen === 'play') togglePause()
   else if (screen === 'settings' && session) togglePause(parent === 'map')
@@ -223,6 +258,9 @@ function back() {
 function action(value) {
   const [a, arg] = value.split(':')
   switch (a) {
+    case 'museum':
+      openMuseum()
+      break
     case 'back':
       back()
       break
@@ -515,7 +553,7 @@ document.addEventListener('click', (e) => {
 })
 document.addEventListener('keydown', (e) => {
   if (!e.repeat) audio.unlock()
-  if (screen === 'cinema') return
+  if (screen === 'cinema' || screen === 'museum') return
   if (e.code === 'Escape') {
     if (!e.repeat) back()
     return

@@ -1,0 +1,702 @@
+#museum {
+  --mu-edge: #c3ccad29;
+  --mu-weak: #b7c0ae;
+  --mu-panel: #181d19;
+  --mu-dark: #111512;
+  --mu-nav: clamp(59px, 8dvh, 75px);
+  --mu-gap: clamp(15px, 1.55vw, 29px);
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: clamp(235px, 20vw, 328px) minmax(0, 1fr) clamp(284px, 23vw, 385px);
+  grid-template-rows: var(--mu-nav) minmax(0, 1fr);
+  background: var(--mu-dark);
+  color: var(--paper);
+  font:
+    500 16px Barlow,
+    sans-serif;
+  scrollbar-color: #7d846f transparent;
+  scrollbar-width: thin;
+}
+#museum :is(.mu-content, .mu-list, .mu-collection) {
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  overflow: auto;
+}
+#museum button {
+  font-size: 16px;
+  min-height: 40px;
+  letter-spacing: 0.045em;
+  white-space: normal;
+}
+#museum :is(button, input, select, a, canvas):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+#museum button:hover:not(:disabled) {
+  color: #ffcd73;
+  background-color: #ffdd9010;
+}
+#museum button:disabled {
+  opacity: 0.45;
+}
+#museum header {
+  display: flex;
+  align-items: center;
+  gap: var(--mu-gap);
+  padding: 0 var(--mu-gap);
+  grid-column: 1/-1;
+  background: #101411;
+  border-bottom: 1px solid var(--mu-edge);
+}
+#museum header strong {
+  display: flex;
+  align-items: center;
+  gap: 0.58em;
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
+  font: 700 clamp(20px, 1.66vw, 28px) / 1 var(--cond);
+  margin-right: auto;
+}
+#museum .slash {
+  margin: 0;
+  color: var(--gold);
+  font-size: 0.77em;
+}
+#museum .mu-brand {
+  font: 500 11px var(--mono);
+  color: var(--mu-weak);
+  letter-spacing: 0.15em;
+}
+#museum header button {
+  border: 1px solid var(--mu-edge);
+  padding: 0 15px;
+}
+#museum [data-m='exit'] .icon {
+  color: var(--gold);
+  width: 20px;
+  height: 20px;
+}
+#museum :is([data-m='collection'], [data-m='record'], [data-m='dismiss']) {
+  display: none;
+}
+
+/* The model occupies a dedicated region, outside the title and controls. */
+#museum .mu-stage {
+  min-width: 0;
+  grid-column: 2;
+  grid-row: 2;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background:
+    radial-gradient(ellipse at center, transparent 25%, #0b100dc2 95%),
+    linear-gradient(#20271f, #66705c 46%, #505645 56%, #252a22 82%, #141815);
+}
+#museum .mu-heading {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  padding: clamp(20px, 4dvh, 54px) var(--mu-gap) 0;
+  text-align: center;
+}
+#museum .mu-heading button {
+  width: 44px;
+  height: 44px;
+  font:
+    400 36px/1 Barlow,
+    sans-serif;
+  padding-bottom: 6px;
+  color: var(--paper);
+  border: 1px solid #efecd23d;
+}
+#museum .mu-origin {
+  display: block;
+  color: #ffc975;
+  font: 500 clamp(11px, 0.89vw, 14px) / 1.45 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+#museum h2 {
+  margin: 7px 0 0;
+  text-wrap: balance;
+  font: 700 clamp(32px, 3.8vw, 64px) / 0.99 var(--cond);
+  text-shadow: 0 2px 9px #11180f4f;
+  user-select: text;
+}
+#museum .mu-space {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+}
+#museum canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  mask-image: linear-gradient(transparent, black 6%, black 92%, transparent);
+}
+#museum canvas:active {
+  cursor: grabbing;
+}
+#museum .mu-scale {
+  display: block;
+  position: absolute;
+  bottom: 9%;
+  left: var(--mu-gap);
+  color: #fff9de;
+  font: 500 11px var(--mono);
+  border: solid currentColor;
+  border-width: 0 1px 2px;
+  line-height: 8px;
+  text-align: center;
+  white-space: nowrap;
+  padding-bottom: 6px;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 3px #000);
+}
+#museum .mu-zoom {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  bottom: 8%;
+  right: var(--mu-gap);
+  background: #101510bc;
+  border: 1px solid var(--mu-edge);
+}
+#museum .mu-zoom button {
+  font-size: 20px;
+  width: 40px;
+}
+#museum .mu-zoom button + button {
+  border-top: 1px solid var(--mu-edge);
+}
+#museum .mu-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 15%;
+  gap: 18px;
+  text-align: center;
+  text-shadow: 0 2px 3px #1119;
+  background: #12161066;
+}
+#museum [data-m='retry'] {
+  border: 1px solid var(--gold);
+  padding: 0 1em;
+  color: var(--gold);
+}
+#museum .mu-controls {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 0 10px clamp(15px, 3.7dvh, 42px);
+}
+#museum :is(.mu-presets, .mu-options) {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  max-width: 100%;
+}
+#museum .mu-controls button {
+  padding: 0 clamp(11px, 1.25vw, 24px);
+}
+#museum .mu-presets {
+  border: 1px solid #e8ead63d;
+  background: #1319118f;
+}
+#museum .mu-presets button + button {
+  border-left: 1px solid var(--mu-edge);
+}
+#museum .mu-presets button[aria-pressed='true'] {
+  background: var(--gold);
+  color: #17190f;
+  font-weight: 700;
+}
+#museum .mu-options button {
+  font-size: 15px;
+  gap: 0.45em;
+}
+#museum .mu-options .icon {
+  font-size: 18px;
+}
+#museum .mu-options button[aria-pressed='true'] {
+  color: var(--gold);
+  background: #ffbe4a14;
+  box-shadow: inset 0 -2px currentColor;
+}
+#museum .mu-status {
+  color: #d5d9c8;
+  font: 500 11px/1.5 var(--mono);
+  text-align: center;
+  letter-spacing: 0.095em;
+  text-transform: uppercase;
+}
+
+/* Index and archive sheet. */
+#museum aside {
+  grid-row: 2;
+  min-width: 0;
+  min-height: 0;
+  background: var(--mu-panel);
+  display: flex;
+  flex-direction: column;
+}
+#museum .mu-collection {
+  grid-column: 1;
+  border-right: 1px solid var(--mu-edge);
+}
+#museum .mu-record {
+  grid-column: 3;
+  border-left: 1px solid var(--mu-edge);
+}
+#museum h3 {
+  margin: 24px 0 10px;
+  line-height: 1.55;
+  font-size: 12px;
+}
+#museum h3:first-child {
+  margin-top: 0;
+}
+#museum .mu-filter {
+  padding: var(--mu-gap);
+  display: grid;
+  gap: 8px;
+}
+#museum .mu-filter h3 {
+  margin: 0 0 4px;
+}
+#museum output {
+  margin-left: auto;
+  color: var(--mu-weak);
+  letter-spacing: 0.04em;
+}
+#museum .mu-filter label {
+  position: relative;
+}
+#museum label .icon {
+  position: absolute;
+  top: 11px;
+  left: 11px;
+  font-size: 18px;
+  color: var(--mu-weak);
+}
+#museum .mu-filter :is(input, select) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  border-radius: 0;
+  background: var(--mu-dark);
+  border: 1px solid var(--mu-edge);
+  font-size: 15px;
+  height: 40px;
+  padding: 0 10px;
+}
+#museum .mu-filter input {
+  padding-left: 36px;
+}
+#museum .mu-filter input::placeholder {
+  color: #b4baa9;
+}
+#museum .mu-list {
+  border-top: 1px solid var(--mu-edge);
+  min-height: 96px;
+}
+#museum button[data-index],
+#museum button[data-seat] {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  align-items: center;
+  text-align: left;
+  min-height: 66px;
+  font: 600 19px/1.1 var(--cond);
+  letter-spacing: 0.015em;
+  text-transform: none;
+  padding: 11px var(--mu-gap);
+  border-bottom: 1px solid var(--mu-edge);
+  gap: 12px;
+}
+#museum button[data-index][aria-current='true'],
+#museum button[data-seat][aria-pressed='true'] {
+  box-shadow: inset 3px 0 var(--gold);
+  background: linear-gradient(90deg, #f8b34e28, #f8b34e0a);
+  color: #ffcb6e;
+}
+#museum button[data-index] i,
+#museum time {
+  font: 500 11px var(--mono);
+  color: var(--mu-weak);
+}
+#museum button[data-index] i {
+  opacity: 0.72;
+}
+#museum time,
+#museum button[data-seat] .icon {
+  margin-left: auto;
+}
+#museum button small {
+  display: block;
+  margin-top: 5px;
+  font:
+    500 14px/1.15 Barlow,
+    sans-serif;
+  color: var(--mu-weak);
+}
+#museum .mu-empty {
+  padding: var(--mu-gap);
+  display: grid;
+}
+#museum .mu-tabs {
+  flex: none;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--mu-edge);
+}
+#museum .mu-tabs button {
+  flex: 1;
+  min-height: 54px;
+}
+#museum .mu-tabs button[aria-pressed='true'] {
+  color: var(--gold);
+  box-shadow: inset 0 -2px var(--gold);
+}
+#museum .mu-content {
+  font-size: 15px;
+  padding: var(--mu-gap);
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+#museum .mu-content p {
+  color: #d8dccf;
+  margin: 6px 0 12px;
+  line-height: 1.45;
+}
+#museum .mu-content .mu-caution {
+  color: #dfc08a;
+}
+#museum dl {
+  margin: 0;
+}
+#museum dl div {
+  padding: 9px 0;
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--mu-edge);
+}
+#museum dt {
+  color: #d8dccf;
+}
+#museum dd {
+  margin: 0;
+  font: 500 14px var(--mono);
+  white-space: nowrap;
+}
+#museum .mu-unknown {
+  color: #dabd91;
+  font-size: 13px;
+  font-style: italic;
+}
+#museum button.mu-text {
+  color: var(--gold);
+  margin-top: 6px;
+  min-height: 44px;
+}
+#museum button[data-seat] {
+  padding-inline: 10px;
+}
+#museum button[data-seat]:disabled {
+  opacity: 0.72;
+}
+#museum article {
+  border-top: 1px solid var(--mu-edge);
+  padding: 17px 0;
+}
+#museum article small {
+  display: block;
+  margin-bottom: 5px;
+  font: 500 12px/1.45 var(--mono);
+  color: var(--mu-weak);
+}
+#museum a {
+  display: block;
+  margin: 7px 0 12px;
+  color: #ffcd78;
+  font: 600 21px/1.1 var(--cond);
+  text-decoration-color: #ffcd7873;
+  text-underline-offset: 3px;
+}
+#museum a:hover {
+  color: #fff3dc;
+}
+
+@media (max-width: 1099px) {
+  #museum {
+    grid-template-columns: clamp(235px, 28vw, 280px) minmax(0, 1fr);
+  }
+  #museum .mu-brand,
+  #museum .mu-record {
+    display: none;
+  }
+  #museum [data-m='record'],
+  #museum .mu-record [data-m='dismiss'] {
+    display: inline-flex;
+  }
+  #museum .mu-record [data-m='dismiss'] {
+    flex: 0 0 44px;
+  }
+  #museum[data-drawer='record'] .mu-record {
+    display: flex;
+    position: absolute;
+    inset: var(--mu-nav) 0 0 auto;
+    width: min(390px, 100%);
+    grid-area: auto;
+    z-index: 3;
+  }
+  #museum[data-drawer='record'] .mu-scrim {
+    display: block;
+    position: absolute;
+    inset: var(--mu-nav) 0 0;
+    background: #05080587;
+    z-index: 2;
+  }
+}
+@media (max-width: 800px) {
+  #museum {
+    grid-template-columns: minmax(0, 1fr);
+    --mu-nav: 58px;
+    --mu-gap: 13px;
+  }
+  #museum .mu-stage {
+    grid-column: 1;
+  }
+  #museum .mu-collection {
+    display: none;
+  }
+  #museum [data-m='collection'],
+  #museum .mu-filter [data-m='dismiss'] {
+    display: inline-flex;
+  }
+  #museum .mu-filter [data-m='dismiss'] {
+    width: 40px;
+  }
+  #museum[data-drawer='collection'] .mu-collection {
+    display: flex;
+    position: absolute;
+    inset: var(--mu-nav) auto 0 0;
+    width: min(365px, 100%);
+    grid-area: auto;
+    z-index: 3;
+  }
+  #museum[data-drawer='collection'] .mu-scrim {
+    display: block;
+    position: absolute;
+    inset: var(--mu-nav) 0 0;
+    background: #05080587;
+    z-index: 2;
+  }
+  #museum .mu-filter {
+    grid-template-columns: 1fr 1fr;
+  }
+  #museum .mu-filter :is(h3, label) {
+    grid-column: 1/-1;
+  }
+  #museum header {
+    gap: 8px;
+  }
+  #museum header button {
+    font-size: 15px;
+    padding-inline: 10px;
+  }
+  #museum .mu-filter :is(input, select) {
+    font-size: 16px;
+  }
+}
+@media (max-width: 530px) {
+  #museum header strong {
+    font-size: 17px;
+    max-width: 84px;
+    letter-spacing: 0.035em;
+  }
+  #museum [data-m='exit'] span,
+  #museum .slash {
+    display: none;
+  }
+  #museum h2 {
+    font-size: clamp(28px, 8vw, 36px);
+  }
+  #museum .mu-heading {
+    grid-template-columns: 38px minmax(0, 1fr) 38px;
+    gap: 5px;
+  }
+  #museum .mu-heading button {
+    width: 38px;
+  }
+  #museum .mu-controls button {
+    font-size: 14px;
+    padding: 0 2.28vw;
+  }
+  #museum .mu-status {
+    font-size: 10px;
+  }
+  #museum .mu-options button {
+    gap: 5px;
+  }
+  #museum .mu-zoom button {
+    min-width: 40px;
+  }
+  #museum .mu-zoom {
+    display: flex;
+    flex-direction: row;
+    bottom: 2%;
+  }
+}
+@media (max-height: 610px) {
+  #museum {
+    --mu-nav: 48px;
+    --mu-gap: 11px;
+  }
+  #museum .mu-heading {
+    padding-top: 7px;
+  }
+  #museum h2 {
+    font-size: 25px;
+    margin-top: 3px;
+  }
+  #museum .mu-origin {
+    font-size: 10px;
+  }
+  #museum .mu-controls {
+    gap: 2px;
+    padding-bottom: 5px;
+  }
+  #museum .mu-controls button {
+    font-size: 14px;
+    min-height: 35px;
+  }
+  #museum .mu-status {
+    font-size: 10px;
+  }
+  #museum .mu-list {
+    min-height: 80px;
+  }
+  #museum .mu-filter {
+    gap: 5px;
+  }
+  #museum button[data-index] {
+    min-height: 52px;
+    padding-block: 6px;
+  }
+}
+@media (max-height: 480px) and (min-width: 520px) {
+  #museum .mu-controls {
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: center;
+    gap: 5px;
+  }
+  #museum .mu-controls button {
+    padding-inline: 6px;
+  }
+  #museum .mu-status {
+    grid-column: 1/-1;
+  }
+}
+#museum h2 span {
+  display: block;
+  font: 500 0.47em/1.12 var(--cond);
+  color: #e4e6d5;
+  margin-top: 0.22em;
+  letter-spacing: 0.067em;
+}
+#museum [data-seat] i {
+  font: 500 12px var(--mono);
+  color: var(--gold);
+}
+#museum [data-seat] span {
+  flex: auto;
+}
+@media (max-height: 500px) {
+  #museum h2 span {
+    display: inline;
+    margin-left: 0.68em;
+    font-size: 0.57em;
+  }
+}
+#museum .mu-markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#museum .mu-markers button {
+  position: absolute;
+  pointer-events: auto;
+  margin: -14px;
+  min-height: 28px;
+  width: 28px;
+  border-radius: 50%;
+  font: 500 12px var(--mono);
+  color: #ffcb6e;
+  border: 1px solid currentColor;
+  background: #13170eef;
+  box-shadow: 0 2px 6px #0005;
+}
+#museum .mu-markers button:hover:not(:disabled) {
+  background: #ffc765;
+  color: #13170e;
+}
+#museum [data-seat] i {
+  white-space: nowrap;
+  flex: none;
+}
+@media (max-width: 800px) {
+  #museum .mu-filter select {
+    font: 500 16px var(--cond);
+    padding-inline: 6px;
+  }
+}
+#museum .mu-gaze {
+  position: absolute;
+  top: 8%;
+  left: var(--mu-gap);
+  background: #101510bf;
+  color: #fff1cf;
+  font: 500 11px/1.5 var(--mono);
+  padding: 4px 8px;
+  pointer-events: none;
+}
+#museum .mu-measures {
+  margin: 8px 0;
+}
+#museum summary {
+  cursor: pointer;
+  padding: 7px 0;
+  color: #ffca76;
+}
+#museum summary:focus-visible {
+  outline: 1px solid var(--gold);
+}
+#museum table {
+  border-collapse: collapse;
+  font-size: 14px;
+  width: 100%;
+}
+#museum :is(th, td) {
+  padding: 6px 0;
+  text-align: right;
+  border-bottom: 1px solid var(--mu-edge);
+}
+#museum th:first-child {
+  text-align: left;
+}
+#museum td {
+  font: 500 13px var(--mono);
+}

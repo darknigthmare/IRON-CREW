@@ -1,0 +1,1027 @@
+{
+  "scope": "Export integrity, embedded resources, crew sockets and calibrated external envelopes only",
+  "fidelity1to1": "Not established. No surveyed internal coordinates or full surface comparison.",
+  "vehicles": [
+    {
+      "id": "renault-ft",
+      "name": "Renault FT canon · 37 mm SA 18",
+      "bytes": 6377224,
+      "triangles": 118372,
+      "vertices": 170409,
+      "actualEnvelope": {
+        "width": 1.7400000391454071,
+        "height": 2.1400002907180795,
+        "length": 5.000000040343934,
+        "ground": -1.3900075535033807e-11
+      },
+      "referenceDimensions": {
+        "lengthHull": 4.1,
+        "width": 1.74,
+        "height": 2.14,
+        "lengthOverall": 5
+      },
+      "sockets": 2,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9830419421195984,
+          0.9751783013343811,
+          1.0045216083526611
+        ],
+        "translation": [
+          0,
+          -0.0014627581695094705,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "mark-iv-male",
+      "name": "Mark IV Male",
+      "bytes": 2468220,
+      "triangles": 38720,
+      "vertices": 63479,
+      "actualEnvelope": {
+        "width": 4.109999962032816,
+        "height": 2.4600000642933715,
+        "length": 8.050000117551122,
+        "ground": -3.3658018594451278e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 8.05,
+        "width": 4.11,
+        "height": 2.46,
+        "lengthOverall": 8.05
+      },
+      "sockets": 8,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9973306655883789,
+          1.1058577299118042,
+          0.9967339038848877
+        ],
+        "translation": [
+          0,
+          -0.1872217059135437,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "mark-v-male",
+      "name": "Mark V Male",
+      "bytes": 2476960,
+      "triangles": 38860,
+      "vertices": 63756,
+      "actualEnvelope": {
+        "width": 4.109999962032816,
+        "height": 2.640000043661285,
+        "length": 8.050000091529569,
+        "ground": -4.170527034830229e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 8.05,
+        "width": 4.11,
+        "height": 2.64,
+        "lengthOverall": 8.05
+      },
+      "sockets": 8,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9973306655883789,
+          1.108204960823059,
+          0.9964258670806885
+        ],
+        "translation": [
+          0,
+          -0.20357725024223328,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "a7v",
+      "name": "Sturmpanzerwagen A7V · 57 mm",
+      "bytes": 11880328,
+      "triangles": 204844,
+      "vertices": 312943,
+      "actualEnvelope": {
+        "width": 3.1000000871573263,
+        "height": 3.2999999082479237,
+        "length": 7.775481224060059,
+        "ground": -6.385620920923429e-10
+      },
+      "referenceDimensions": {
+        "lengthHull": 7.34,
+        "width": 3.1,
+        "height": 3.3,
+        "lengthOverall": null
+      },
+      "sockets": 18,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9591584801673889,
+          1.0156971216201782,
+          1
+        ],
+        "translation": [
+          0,
+          -0.05180054530501366,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "schneider-ca1",
+      "name": "Schneider CA1 · 75 mm Blockhaus",
+      "bytes": 7719744,
+      "triangles": 133330,
+      "vertices": 209602,
+      "actualEnvelope": {
+        "width": 2.049999952316284,
+        "height": 2.2999998836200137,
+        "length": 7.2545106410980225,
+        "ground": -2.7224755783095134e-10
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.32,
+        "width": 2.05,
+        "height": 2.3,
+        "lengthOverall": null
+      },
+      "sockets": 6,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          1,
+          1.019968867301941,
+          1
+        ],
+        "translation": [
+          0,
+          -0.052018407732248306,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "saint-chamond",
+      "name": "Saint-Chamond M2 · 75 mm modèle 1897",
+      "bytes": 8658792,
+      "triangles": 151028,
+      "vertices": 235553,
+      "actualEnvelope": {
+        "width": 2.700000047683716,
+        "height": 2.3999999703685893,
+        "length": 8.700000446323799,
+        "ground": -2.3943069749066126e-10
+      },
+      "referenceDimensions": {
+        "lengthHull": 7.9,
+        "width": 2.7,
+        "height": 2.4,
+        "lengthOverall": 8.7
+      },
+      "sockets": 8,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          1,
+          1.0385493040084839,
+          1.0059534311294556
+        ],
+        "translation": [
+          0,
+          -0.050976525992155075,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "tiger-i",
+      "name": "Tiger I Ausf. E · tourelleau haut",
+      "bytes": 7994184,
+      "triangles": 133136,
+      "vertices": 217512,
+      "actualEnvelope": {
+        "width": 3.5599999340258393,
+        "height": 3.0000000049841495,
+        "length": 8.449999878043357,
+        "ground": -4.984149537534677e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.316,
+        "width": 3.56,
+        "height": 3,
+        "lengthOverall": 8.45
+      },
+      "sockets": 5,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9971988797187805,
+          1,
+          0.9967036247253418
+        ],
+        "translation": [
+          0,
+          0,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "tiger-ii",
+      "name": "Tiger II Ausf. B · tourelle de série",
+      "bytes": 8378688,
+      "triangles": 139252,
+      "vertices": 228517,
+      "actualEnvelope": {
+        "width": 3.7500000477090794,
+        "height": 3.0899999254960813,
+        "length": 10.289999669039815,
+        "ground": 1.0214398216135123e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 7.38,
+        "width": 3.75,
+        "height": 3.09,
+        "lengthOverall": 10.29
+      },
+      "sockets": 5,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9973404407501221,
+          1.0154955387115479,
+          0.9973518252372742
+        ],
+        "translation": [
+          0,
+          -0.04788144305348396,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "panther-g",
+      "name": "Panther Ausf. G · série 1944",
+      "bytes": 7946424,
+      "triangles": 131216,
+      "vertices": 216555,
+      "actualEnvelope": {
+        "width": 3.420000100537223,
+        "height": 3.0999999552623994,
+        "length": 8.860000518404762,
+        "ground": -6.598757096298868e-10
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.87,
+        "width": 3.42,
+        "height": 3.1,
+        "lengthOverall": 8.86
+      },
+      "sockets": 5,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9970845580101013,
+          1.01990807056427,
+          0.9969192147254944
+        ],
+        "translation": [
+          0,
+          -0.0504961833357811,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "panzer-iii-j",
+      "name": "Panzer III Ausf. J · 5 cm KwK 39 L/60",
+      "bytes": 7025624,
+      "triangles": 114592,
+      "vertices": 191271,
+      "actualEnvelope": {
+        "width": 2.9499999998711246,
+        "height": 2.499999896793729,
+        "length": 6.279999883229524,
+        "ground": 1.0737251088244193e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 5.52,
+        "width": 2.95,
+        "height": 2.5,
+        "lengthOverall": 6.28
+      },
+      "sockets": 5,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9966216087341309,
+          1.013407826423645,
+          1.0002957582473755
+        ],
+        "translation": [
+          0,
+          -0.048690810799598694,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "panzer-iv-h",
+      "name": "Panzer IV Ausf. H · 7,5 cm KwK 40 L/48",
+      "bytes": 8050020,
+      "triangles": 133436,
+      "vertices": 219231,
+      "actualEnvelope": {
+        "width": 3.3300000214755983,
+        "height": 2.6800000456355657,
+        "length": 7.020000096826573,
+        "ground": 9.131615463786602e-10
+      },
+      "referenceDimensions": {
+        "lengthHull": 5.92,
+        "width": 2.88,
+        "height": 2.68,
+        "lengthOverall": 7.02,
+        "widthWithSkirts": 3.33
+      },
+      "sockets": 5,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          1.1030142307281494,
+          1.0160902738571167,
+          0.99601149559021
+        ],
+        "translation": [
+          0,
+          -0.04817236214876175,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "m4a3-75",
+      "name": "M4A3(75)W Sherman · 75 mm M3, VVSS",
+      "bytes": 7387004,
+      "triangles": 121024,
+      "vertices": 200968,
+      "actualEnvelope": {
+        "width": 2.6699999949825326,
+        "height": 2.938999771064516,
+        "length": 6.270000041449984,
+        "ground": -1.3318413039087318e-10
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.27,
+        "width": 2.67,
+        "height": 2.939,
+        "lengthOverall": 6.27
+      },
+      "sockets": 5,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.996268630027771,
+          1.0162811279296875,
+          0.962290346622467
+        ],
+        "translation": [
+          0,
+          -0.04785047471523285,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "churchill-vii",
+      "name": "Churchill Mk VII · A22F",
+      "bytes": 8428776,
+      "triangles": 139832,
+      "vertices": 220902,
+      "actualEnvelope": {
+        "width": 3.2500000114044525,
+        "height": 2.4900002713882112,
+        "length": 7.539999660590581,
+        "ground": 5.6204374487833775e-11
+      },
+      "referenceDimensions": {
+        "lengthHull": 7.54,
+        "width": 3.25,
+        "height": 2.49,
+        "lengthOverall": 7.54
+      },
+      "sockets": 5,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9951010346412659,
+          0.9574826955795288,
+          1.000609278678894
+        ],
+        "translation": [
+          0,
+          -0.02910866215825081,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "cromwell-iv",
+      "name": "Cromwell Mk IV · A27M",
+      "bytes": 6436312,
+      "triangles": 103104,
+      "vertices": 174880,
+      "actualEnvelope": {
+        "width": 2.9099999333202504,
+        "height": 2.4899998320456946,
+        "length": 6.7447428703308105,
+        "ground": -1.74865033564231e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.35,
+        "width": 2.91,
+        "height": 2.49,
+        "lengthOverall": null
+      },
+      "sockets": 5,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9917745590209961,
+          0.9936843514442444,
+          1
+        ],
+        "translation": [
+          0,
+          -0.04883449524641037,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "t34-85",
+      "name": "T-34-85 · modèle 1944, ZiS-S-53",
+      "bytes": 6506416,
+      "triangles": 104104,
+      "vertices": 176770,
+      "actualEnvelope": {
+        "width": 3.000000036986563,
+        "height": 2.720000016440196,
+        "length": 8.149999754629604,
+        "ground": -1.1267364818934311e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.1,
+        "width": 3,
+        "height": 2.72,
+        "lengthOverall": 8.15
+      },
+      "sockets": 5,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9966777563095093,
+          1.000548005104065,
+          1.0003269910812378
+        ],
+        "translation": [
+          0,
+          -0.04848681390285492,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "kv1-1941",
+      "name": "KV-1 · fin 1941, ZiS-5",
+      "bytes": 6987620,
+      "triangles": 113676,
+      "vertices": 189982,
+      "actualEnvelope": {
+        "width": 3.31999992989563,
+        "height": 2.7100000385560845,
+        "length": 7.100000025204416,
+        "ground": 1.5121386365279932e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.675,
+        "width": 3.32,
+        "height": 2.71,
+        "lengthOverall": 7.1
+      },
+      "sockets": 5,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9969969987869263,
+          0.9786762595176697,
+          1.0003842115402222
+        ],
+        "translation": [
+          0,
+          -0.04885964095592499,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "is2-1944",
+      "name": "IS-2 · modèle 1944, glacis redressé",
+      "bytes": 6973520,
+      "triangles": 113220,
+      "vertices": 189707,
+      "actualEnvelope": {
+        "width": 3.0700000121686344,
+        "height": 2.6299999691179385,
+        "length": 9.830000020719247,
+        "ground": -2.3727064757395055e-10
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.77,
+        "width": 3.07,
+        "height": 2.63,
+        "lengthOverall": 9.83
+      },
+      "sockets": 4,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9967532753944397,
+          0.9757868051528931,
+          0.9972490072250366
+        ],
+        "translation": [
+          0,
+          -0.04557870328426361,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "b1-bis",
+      "name": "Char B1 bis · APX 4",
+      "bytes": 10775328,
+      "triangles": 183796,
+      "vertices": 281791,
+      "actualEnvelope": {
+        "width": 2.5799999265729596,
+        "height": 2.7900000995145637,
+        "length": 6.689071178436279,
+        "ground": -3.2672087257878957e-10
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.37,
+        "width": 2.58,
+        "height": 2.79,
+        "lengthOverall": null
+      },
+      "sockets": 4,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9892030358314514,
+          0.9778130650520325,
+          1
+        ],
+        "translation": [
+          0,
+          -0.021183671429753304,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "somua-s35",
+      "name": "SOMUA S35 · APX 1 CE",
+      "bytes": 6296400,
+      "triangles": 108028,
+      "vertices": 169530,
+      "actualEnvelope": {
+        "width": 2.1200000201930607,
+        "height": 2.620000093594895,
+        "length": 5.375330924987793,
+        "ground": -4.0414827040535783e-10
+      },
+      "referenceDimensions": {
+        "lengthHull": 5.38,
+        "width": 2.12,
+        "height": 2.62,
+        "lengthOverall": null
+      },
+      "sockets": 3,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9892528057098389,
+          0.9769367575645447,
+          1
+        ],
+        "translation": [
+          0,
+          -0.02746979147195816,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "type97-chi-ha",
+      "name": "Type 97 Chi-Ha · canon de 57 mm",
+      "bytes": 6988924,
+      "triangles": 113380,
+      "vertices": 190054,
+      "actualEnvelope": {
+        "width": 2.3299999461266623,
+        "height": 2.230000143677163,
+        "length": 5.550000320185973,
+        "ground": -1.3875156579246095e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 5.52,
+        "width": 2.33,
+        "height": 2.23,
+        "lengthOverall": 5.55
+      },
+      "sockets": 4,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9819282293319702,
+          0.9800685048103333,
+          1.006408452987671
+        ],
+        "translation": [
+          0,
+          -0.049610551446676254,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "centurion-mk3",
+      "name": "Centurion Mk 3",
+      "bytes": 7076180,
+      "triangles": 114192,
+      "vertices": 192711,
+      "actualEnvelope": {
+        "width": 3.3799999657158963,
+        "height": 2.940000079947791,
+        "length": 9.829999806982315,
+        "ground": 1.3149898947517613e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 7.557,
+        "width": 3.38,
+        "height": 2.94,
+        "lengthOverall": 9.83
+      },
+      "sockets": 4,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9970501065254211,
+          1.0165241956710815,
+          1.0002989768981934
+        ],
+        "translation": [
+          0,
+          -0.048581112176179886,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "chieftain-mk5",
+      "name": "Chieftain Mk 5",
+      "bytes": 7051800,
+      "triangles": 113620,
+      "vertices": 192034,
+      "actualEnvelope": {
+        "width": 3.5000000608239077,
+        "height": 2.8999998943904366,
+        "length": 10.794999592630745,
+        "ground": -1.4617462795740721e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 7.52,
+        "width": 3.5,
+        "height": 2.9,
+        "lengthOverall": 10.795
+      },
+      "sockets": 4,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9971510171890259,
+          1.0179009437561035,
+          1.0002779960632324
+        ],
+        "translation": [
+          0,
+          -0.05191294103860855,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "m48a3",
+      "name": "M48A3 Patton",
+      "bytes": 7088588,
+      "triangles": 115424,
+      "vertices": 192801,
+      "actualEnvelope": {
+        "width": 3.631999947419473,
+        "height": 3.283999760611472,
+        "length": 8.680999881620746,
+        "ground": -1.5435617228831688e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.871,
+        "width": 3.632,
+        "height": 3.284,
+        "lengthOverall": 8.681
+      },
+      "sockets": 4,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9972542524337769,
+          1.0313777923583984,
+          1.0003148317337036
+        ],
+        "translation": [
+          0,
+          -0.05044456198811531,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "m60a1",
+      "name": "M60A1",
+      "bytes": 7093604,
+      "triangles": 115522,
+      "vertices": 192963,
+      "actualEnvelope": {
+        "width": 3.631999947419473,
+        "height": 3.2560001959620664,
+        "length": 9.446999856422789,
+        "ground": -9.058354066837637e-10
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.947,
+        "width": 3.632,
+        "height": 3.256,
+        "lengthOverall": 9.447
+      },
+      "sockets": 4,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9972542524337769,
+          1.0085620880126953,
+          1.0002881288528442
+        ],
+        "translation": [
+          0,
+          -0.04905783757567406,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "t54-1951",
+      "name": "T-54 modèle 1951 · T-54-3",
+      "bytes": 6715972,
+      "triangles": 107472,
+      "vertices": 182626,
+      "actualEnvelope": {
+        "width": 3.26999998101374,
+        "height": 2.4000000992115855,
+        "length": 8.99999986588955,
+        "ground": 3.6254332869134487e-10
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.04,
+        "width": 3.27,
+        "height": 2.4,
+        "lengthOverall": 9
+      },
+      "sockets": 4,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9969512224197388,
+          1.0206729173660278,
+          1
+        ],
+        "translation": [
+          0,
+          -0.04961499944329262,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "t55a",
+      "name": "T-55A",
+      "bytes": 6690020,
+      "triangles": 107092,
+      "vertices": 181864,
+      "actualEnvelope": {
+        "width": 3.26999998101374,
+        "height": 2.3499999289870965,
+        "length": 8.999999716877937,
+        "ground": -1.0523644178306313e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.2,
+        "width": 3.27,
+        "height": 2.35,
+        "lengthOverall": 9
+      },
+      "sockets": 4,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9969512224197388,
+          1.0150349140167236,
+          1
+        ],
+        "translation": [
+          0,
+          -0.051542848348617554,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "t62-1972",
+      "name": "T-62 modèle 1972",
+      "bytes": 6688812,
+      "triangles": 107092,
+      "vertices": 181829,
+      "actualEnvelope": {
+        "width": 3.300000032359378,
+        "height": 2.3999999872999633,
+        "length": 9.3399997651577,
+        "ground": 1.4205885356943782e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.63,
+        "width": 3.3,
+        "height": 2.4,
+        "lengthOverall": 9.34
+      },
+      "sockets": 4,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9969788789749146,
+          1.0105148553848267,
+          1
+        ],
+        "translation": [
+          0,
+          -0.048447608947753906,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "t72m1",
+      "name": "T-72M1",
+      "bytes": 7091632,
+      "triangles": 114848,
+      "vertices": 193029,
+      "actualEnvelope": {
+        "width": 3.599999986588955,
+        "height": 2.1899999410612985,
+        "length": 9.52999971807003,
+        "ground": 1.6126511237501973e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.86,
+        "width": 3.6,
+        "height": 2.19,
+        "lengthOverall": 9.53
+      },
+      "sockets": 3,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9931034445762634,
+          0.9698747992515564,
+          1
+        ],
+        "translation": [
+          0,
+          -0.04643445089459419,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "amx13-75",
+      "name": "AMX-13/75 modèle 1951 · FL 10",
+      "bytes": 6404456,
+      "triangles": 102316,
+      "vertices": 173971,
+      "actualEnvelope": {
+        "width": 2.4999999627161458,
+        "height": 2.3000000111960373,
+        "length": 6.360000105329068,
+        "ground": -2.8288527076369974e-10
+      },
+      "referenceDimensions": {
+        "lengthHull": 4.88,
+        "width": 2.5,
+        "height": 2.3,
+        "lengthOverall": 6.36
+      },
+      "sockets": 3,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.9845597147941589,
+          0.9947056174278259,
+          0.9759915471076965
+        ],
+        "translation": [
+          0,
+          -0.04847060516476631,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    },
+    {
+      "id": "amx30b2",
+      "name": "AMX-30 B2",
+      "bytes": 6577208,
+      "triangles": 105140,
+      "vertices": 178808,
+      "actualEnvelope": {
+        "width": 3.099999953675109,
+        "height": 2.499999980166563,
+        "length": 9.480000283881635,
+        "ground": 1.2069856225593867e-9
+      },
+      "referenceDimensions": {
+        "lengthHull": 6.59,
+        "width": 3.1,
+        "height": 2.5,
+        "lengthOverall": 9.48
+      },
+      "sockets": 4,
+      "gltfEnvelopeCalibration": {
+        "scale": [
+          0.996784508228302,
+          1.0197809934616089,
+          1.000308871269226
+        ],
+        "translation": [
+          0,
+          -0.04945250228047371,
+          0
+        ]
+      },
+      "surfaceFidelity": "unverified",
+      "interiorFidelity": "unmeasured study volumes"
+    }
+  ]
+}
