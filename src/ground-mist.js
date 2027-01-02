@@ -60,7 +60,8 @@ export function hollowMist(s, terrain) {
   let clear = smooth(520, 660, 820 - s.z)
   for (const p of terrain.route) clear = Math.min(clear, smooth(190, 420, Math.abs(p.z - s.z)))
   for (const p of roadSites(terrain))
-    if (p.kind === 'tree') clear = Math.min(clear, 0.25 + 0.75 * smooth(150, 300, Math.abs(p.z - s.z)))
+    if (p.kind === 'tree' || p.kind === 'herd')
+      clear = Math.min(clear, 0.25 + 0.75 * smooth(150, 300, Math.abs(p.z - s.z)))
   return { base: low + 0.4, density: PEAK * weather * relief * clear, thickness: delta ? 1.5 : 3.4 }
 }
 

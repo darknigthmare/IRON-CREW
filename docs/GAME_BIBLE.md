@@ -51,10 +51,10 @@ Chaque situation modifie une ressource de la sortie : temps, munitions, mécaniq
 | --- | --- | --- | --- |
 | Conducteur | Sol proche, bruit, vitesse | Trajectoire et freinage | Chef pour anticiper |
 | Chef de char | Horizon, carte, mission | Allure, halte, itinéraire | Conducteur pour l'état du char |
-| Tireur | Détail lointain dans l'axe de l'optique | Moment du tir | Chef pour la désignation |
-| Chargeur | Stock et soute | Munition préparée | Tireur pour le besoin |
+| Tireur | Détail lointain dans l'axe de l'optique, fanions de veille | Moment du tir | Chef pour la désignation |
+| Chargeur | Stock et soute | Munition préparée, arrimage | Tireur pour le besoin |
 
-L'[arbre couché](ROUTE_015.md) fait travailler les quatre postes ensemble. Entre deux arbres, le tireur et le chargeur manquent encore d'une tâche propre ([propositions 7 et 8](PRIORITES_015.md)).
+L'[arbre couché](ROUTE_015.md) fait travailler les quatre postes ensemble. Depuis la [0.16](VEILLE_016.md), le tireur lit la route à venir et le chargeur protège la soute. Ces tâches informent ou préparent une décision, elles ne remplacent pas celle du chef.
 
 ### Un monde qui se nomme et qui change
 1. **Un lieu a un nom.** L'équipage dit « après le lavoir », pas « dans 400 mètres ». Le nom figure au bord de la route, à la radio et sur la carte.
@@ -101,7 +101,7 @@ Pas d'intérieur copié sans raison, pas de véhicule aux proportions approximat
 Steel Crew, Gunner HEAT PC!, War Thunder, IL-2 Tank Crew, Squad, Hell Let Loose, Arma Reforger, Alien Isolation.
 
 ## Statut
-Document de design : les éléments décrits sont des **exigences et pistes**, non des implémentations déjà existantes. Les guides [0.13](ROUTE_013.md), [0.14](LUMIERE_014.md) et [0.15](ROUTE_015.md) et le [README](../README.md) décrivent ce qui est jouable.
+Document de design : les éléments décrits sont des **exigences et pistes**, non des implémentations déjà existantes. Les guides [0.13](ROUTE_013.md), [0.14](LUMIERE_014.md), [0.15](ROUTE_015.md) et [0.16](VEILLE_016.md) et le [README](../README.md) décrivent ce qui est jouable.
 
 ## Historique
 - **v1.2** : tâche commune aux quatre postes en route, règles d'un monde nommé et changeant.

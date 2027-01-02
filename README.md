@@ -25,6 +25,14 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
 
+## À chacun sa tâche · 0.16.0
+
+En route, le tireur relève des fanions de veille qui annoncent le prochain imprévu, et le chargeur arrime les obus avant les ornières. Au retour de **Longue Veille**, un troupeau traverse la chaussée. Les éoliennes tournent et les oiseaux s'envolent au passage du char.
+
+[Règles, mesures et limites](docs/VEILLE_016.md) · [Vingt prochaines propositions](docs/PRIORITES_016.md)
+
+![Troupeau arrêté sur la route](docs/images/troupeau-016.jpg)
+
 ## Route vivante · 0.15.0
 
 Un arbre couché demande une décision aux quatre postes : arrêt, désignation, obus explosif et tir, ou passage au pas. Cinquante lieux-dits bordent les routes et figurent sur la carte. Le sol se détrempe, la brume remplit les creux et l'orage éclaire la route.

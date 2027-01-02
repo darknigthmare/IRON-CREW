@@ -22,6 +22,15 @@ const TREE_NEAR = 30
 const TREE_FAR = 125
 const TREE_REACH = 3.5
 const TREE_PATIENCE = 45
+// Troupeau au retour. À l'arrêt ou au pas, il finit de traverser tranquillement.
+const HERD_GAP = 1150
+const HERD_MAX = 2
+const HERD_APART = 2000
+export const HERD_SECONDS = 9
+export const HERD_MEADOW = 17
+const HERD_HALT = 45
+const HERD_PANIC = 32
+const HERD_WALK = 3
 
 const OPERATIONS = ['traversee', 'endurance']
 const OUTCOMES = {
@@ -29,9 +38,10 @@ const OUTCOMES = {
   cache: ['taken', 'passed'],
   knock: ['repaired', 'eased', 'worn'],
   tree: ['cleared', 'pushed', 'avoided', 'worn'],
+  herd: ['waited', 'avoided', 'scattered'],
 }
 const outcomes = Object.values(OUTCOMES).flat()
-export const MANAGED = ['clean', 'avoided', 'taken', 'repaired', 'eased', 'cleared', 'pushed']
+export const MANAGED = ['clean', 'avoided', 'taken', 'repaired', 'eased', 'cleared', 'pushed', 'waited']
 
 export const laneX = (terrain, z, alternate) => (alternate ? terrain.alternateX : terrain.roadX)(z)
 
@@ -90,7 +100,50 @@ function plan(terrain) {
       if (found !== undefined) sites.push({ id: sites.length, z: found, kind: kinds[sites.length % 3] })
     }
   }
-  return [...sites, ...fallenTrees(terrain, sites, at, open)]
+  const marked = [...sites, ...fallenTrees(terrain, sites, at, open)]
+  return [...marked, ...herds(terrain, marked, at, open)]
+}
+
+// Le troupeau occupe au retour les intervalles où l'arbre est déjà ouvert.
+// Il broute à l'ouest pendant l'aller, l'équipage a donc pu le remarquer.
+function herds(terrain, marked, at, open) {
+  const lasting = marked.filter((p) => p.kind !== 'tree')
+  const marks = [...terrain.route.slice(3), ...lasting].sort((a, b) => b.z - a.z)
+  const found = marks
+    .slice(1)
+    .map((to, i) => ({ from: marks[i].z, to: to.z, length: at(to.z) - at(marks[i].z) }))
+    .filter((gap) => gap.length >= HERD_GAP)
+    .sort((a, b) => b.length - a.length)
+    .flatMap(({ from, to, length }) => {
+      const middle = (from + to) / 2
+      for (let d = 0; d < length / 3; d += 5) {
+        const z = [middle + d, middle - d].find(
+          (zz) =>
+            open(zz) && marked.every((p) => Math.abs(at(p.z) - at(zz)) > NOTICE + 120) && meadow(terrain, zz),
+        )
+        if (z !== undefined) return [z]
+      }
+      return []
+    })
+    .reduce((kept, z) => (kept.every((k) => Math.abs(at(k) - at(z)) > HERD_APART) ? [...kept, z] : kept), [])
+    .slice(0, HERD_MAX)
+  return found.sort((a, b) => b - a).map((z, i) => ({ id: marked.length + i, z, kind: 'herd' }))
+}
+
+// Deux prés secs et dégagés, un de chaque côté de la voie suivie.
+function meadow(terrain, z) {
+  return [false, true].every((alternate) =>
+    [-HERD_MEADOW - 6, -HERD_MEADOW, -11, 11, HERD_MEADOW, HERD_MEADOW + 6].every((side) =>
+      [-7, 0, 7].every((along) => {
+        const p = roadside(terrain, { z }, alternate, along, side)
+        return (
+          !terrain.blocked(p.x, p.z, 1) &&
+          !terrain.onRoad(p.x, p.z) &&
+          (terrain.waterLevel === null || p.y > terrain.waterLevel + 0.3)
+        )
+      }),
+    ),
+  )
 }
 
 // Un arbre occupe le milieu des plus longs intervalles restants, jamais deux
@@ -209,9 +262,19 @@ function open(s, site, key, inputs, say) {
   const { kind } = site
   s.road.active = { key, site: site.id, kind }
   const a = s.road.active
-  if (kind === 'rut') {
+  if (kind === 'herd') {
+    Object.assign(a, { time: 0, panic: false })
+    call(
+      s,
+      inputs,
+      say,
+      'Troupeau sur la route à 140 m. Je m’arrête, ou on contourne par le pré ?',
+      'Troupeau sur la route à 140 m. Arrêtez-vous, laissez-le finir de traverser.',
+    )
+  } else if (kind === 'rut') {
     a.peak = 0
     a.crossed = false
+    a.stowed = s.vehicle === 'belierA'
     call(
       s,
       inputs,
@@ -276,7 +339,52 @@ function rut(s, a, distance, terrain, say) {
   if (!a.crossed) return close(s, 'avoided', 'driver', 'Ornières contournées par le bas-côté.', say)
   if (a.peak <= RUT_SPEED) return close(s, 'clean', 'driver', 'Ornières franchies sans casse.', say)
   damage(s, 'tracks', 0.12)
-  close(s, 'worn', 'driver', 'Ça a tapé dans les ornières. Les chenilles ont souffert.', say)
+  if (!a.stowed) s.road.loose = true
+  close(
+    s,
+    'worn',
+    a.stowed ? 'driver' : 'loader',
+    a.stowed
+      ? 'Ça a tapé dans les ornières. Les chenilles ont souffert.'
+      : 'Ça a tapé. Les obus ont bougé dans la soute, je chargerai deux fois moins vite.',
+    say,
+  )
+}
+
+// Le chargeur arrime avant les ornières, mains libres. Après un passage en
+// force sans arrimage, il range la soute au premier arrêt.
+export function stow(s, manual, say) {
+  if (!s.road || s.carried || s.loading) return false
+  const a = s.road.active
+  if (s.road.loose) {
+    if (Math.abs(s.speed) >= 0.5) return false
+    s.road.loose = false
+    say(s, 'loader', 'Soute rangée. Je charge à la cadence normale.')
+    return true
+  }
+  if (a?.kind !== 'rut' || a.stowed || a.crossed) return false
+  a.stowed = true
+  if (manual) say(s, 'loader', 'Obus arrimés. On peut secouer.')
+  return true
+}
+
+function herd(s, a, distance, terrain, dt, say) {
+  const speed = Math.abs(s.speed)
+  const aside =
+    Math.abs(s.x - laneX(terrain, s.z, s.branchActive)) > 10 * terrain.roadScale(s.z, s.branchActive)
+  const passing = a.time < HERD_SECONDS
+  if (passing && !aside && !a.panic && distance > -4)
+    if (distance < 8 || (distance < HERD_PANIC && speed > HERD_WALK)) {
+      a.panic = true
+      say(s, 'driver', 'Le troupeau s’affole, il se disperse !')
+    }
+  if (a.panic) a.time += 3 * dt
+  else if (speed <= HERD_WALK) a.time += dt * (speed < 0.5 ? 1 : 0.6)
+  if (!a.panic && a.time >= HERD_SECONDS)
+    return close(s, 'waited', 'driver', 'Le troupeau est passé. La route est libre.', say)
+  if (distance > -12) return
+  if (a.panic) return close(s, 'scattered', 'radio', 'Un troupeau dispersé est signalé sur la route.', say)
+  close(s, 'avoided', 'driver', 'Troupeau contourné par le pré.', say)
 }
 
 function depot(s, a, distance, dt, say) {
@@ -385,7 +493,7 @@ export function updateRoad(s, inputs, terrain, dt, say) {
     const north = s.goal.z < s.z
     for (const site of sites) {
       const key = site.id + (north ? 'n' : 's')
-      if (s.road.seen[key] || spent(s, site)) continue
+      if (s.road.seen[key] || spent(s, site) || (site.kind === 'herd' && north)) continue
       const distance = ahead(s, terrain, site, north)
       // La halte en cours doit se trouver au-delà du repère.
       if (distance > NOTICE || distance < -CACHE_RADIUS || (s.goal.z - site.z) * (north ? 1 : -1) > 0)
@@ -402,8 +510,23 @@ export function updateRoad(s, inputs, terrain, dt, say) {
     return
   }
   if (a.kind === 'rut') rut(s, a, distance, terrain, say)
+  else if (a.kind === 'herd') herd(s, a, distance, terrain, dt, say)
   else if (a.kind === 'tree') tree(s, a, distance, terrain, inputs, dt, say)
   else depot(s, a, distance, dt, say)
+}
+
+// Prochain imprévu à prévoir avant la halte. Un bruit mécanique ne se voit pas.
+export function nextHazard(s, terrain) {
+  const north = s.goal.z < s.z
+  let next
+  for (const site of roadSites(terrain)) {
+    if (site.kind === 'knock' || (site.kind === 'herd' && north)) continue
+    if (s.road.seen[site.id + (north ? 'n' : 's')] || spent(s, site)) continue
+    const distance = ahead(s, terrain, site, north)
+    if (distance < 0 || (s.goal.z - site.z) * (north ? 1 : -1) > 0) continue
+    if (!next || distance < next.distance) next = { site, distance }
+  }
+  return next
 }
 
 // Composant que l'équipage IA révise sur place au lieu de le ménager. Une
@@ -422,6 +545,11 @@ export function roadOrders(s, terrain) {
   if (a.kind === 'knock') return { slow: true, halt: !!roadService(s) }
   const distance = ahead(s, terrain, roadSites(terrain)[a.site], a.key.endsWith('n'))
   if (a.kind === 'rut') return { slow: distance < NOTICE - 20 }
+  if (a.kind === 'herd')
+    return {
+      slow: distance < NOTICE - 20 && !a.panic,
+      halt: !a.panic && distance > 8 && distance < HERD_HALT,
+    }
   if (a.kind === 'tree') {
     const shoot = !a.push && (a.marked || a.hits > 0 || spare(s) > 1)
     return { slow: distance < NOTICE - 20, halt: shoot && distance > TREE_NEAR && distance < TREE_HALT }
@@ -432,11 +560,27 @@ export function roadOrders(s, terrain) {
 
 export function roadHint(s, role) {
   const a = s.road?.active
+  if (role === 'loader') {
+    if (a?.kind === 'rut' && !a.stowed && !a.crossed)
+      return s.carried
+        ? 'Ornières. Posez l’obus en culasse avant d’arrimer.'
+        : 'Ornières. Espace pour arrimer les obus.'
+    if (s.road?.loose && !s.round && !s.carried)
+      return Math.abs(s.speed) < 0.5
+        ? 'Espace pour ranger la soute.'
+        : 'Obus en désordre. Rangez la soute au prochain arrêt.'
+  }
+  if (role === 'gunner' && s.road?.watch && a?.kind !== 'tree')
+    return 'Fanion de veille. Gardez-le au centre de l’optique pour lire sa couleur.'
   if (!a || s.arrived) return
   if (a.kind === 'tree') return treeHint(s, a, role)
   const aiDriver = !!s.crewAI?.driver
   if (role !== 'driver' && !(role === 'commander' && aiDriver)) return
   const chief = role === 'commander'
+  if (a.kind === 'herd')
+    return chief
+      ? 'Troupeau. O pour arrêter le char, puis O pour repartir une fois la route libre.'
+      : 'Troupeau. Arrêtez-vous à 20 m au moins, ou contournez par le pré.'
   if (a.kind === 'rut')
     return chief ? 'Ornières. Faites ralentir le conducteur avec L.' : 'Ornières. Passez sous 25 km/h.'
   if (a.kind === 'cache')
@@ -486,12 +630,15 @@ export function validRoad(road, terrain) {
   const site = (key) => (/^\d+[ns]$/.test(key) ? sites[parseInt(key, 10)] : undefined)
   for (const [key, outcome] of Object.entries(road.seen))
     if (!outcomes.includes(outcome) || !OUTCOMES[site(key)?.kind]?.includes(outcome)) return false
+  if (road.loose !== undefined && typeof road.loose !== 'boolean') return false
   const a = road.active
   if (a === null) return true
   if (typeof a !== 'object' || typeof a.key !== 'string' || !site(a.key)) return false
   if (a.site !== site(a.key).id || a.kind !== site(a.key).kind) return false
   const number = (...keys) => keys.every((k) => Number.isFinite(a[k]) && a[k] >= 0)
-  if (a.kind === 'rut') return number('peak') && typeof a.crossed === 'boolean'
+  if (a.kind === 'rut')
+    return number('peak') && typeof a.crossed === 'boolean' && [undefined, true, false].includes(a.stowed)
+  if (a.kind === 'herd') return number('time') && typeof a.panic === 'boolean' && a.key.endsWith('s')
   if (a.kind === 'cache') return number('time')
   if (a.kind === 'tree')
     return (

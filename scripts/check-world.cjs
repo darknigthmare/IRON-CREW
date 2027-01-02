@@ -33,6 +33,7 @@ async function check() {
         const { terrainFor } = await import('/src/terrain.js')
         const { roadSites, roadside } = await import('/src/road-events.js')
         const { hollowMist } = await import('/src/ground-mist.js')
+        const { watchPosts } = await import('/src/watch-posts.js')
         const { bolt } = await import('/src/sky-cycle.js')
         const t = terrainFor(mapId)
         const canvas = document.createElement('canvas')
@@ -111,6 +112,46 @@ async function check() {
             s: state(tree.z + 200, { weather: 'rain', night: true, time: strike.at + 0.08 }),
           }),
         }
+        const herd = roadSites(t).find((p) => p.kind === 'herd')
+        const back = { z: t.garage.z }
+        const meet = (time, panic = false) =>
+          state(herd.z - 45, {
+            goal: back,
+            yaw: Math.PI,
+            road: {
+              seen: {},
+              rounds: 0,
+              active: { key: herd.id + 's', site: herd.id, kind: 'herd', time, panic },
+            },
+          })
+        const fromHerd = (s) => ({
+          s,
+          ...look(roadside(t, herd, false, -17, 3), roadside(t, herd, false, 0, 0), -0.08),
+        })
+        views.troupeau = () => fromHerd(meet(0))
+        views.troupeauPasse = () => fromHerd(meet(9))
+        const post = watchPosts(t)[0]
+        views.fanion = () => ({
+          s: state(post.at + 120, { goal: t.route.at(-1) }),
+          ...look(roadside(t, { z: post.at }, false, 24, 0), post, 0.04),
+        })
+        views.fanionVert = () => ({
+          ...views.fanion(),
+          s: state(post.at + 120, {
+            goal: t.route.at(-1),
+            road: {
+              seen: Object.fromEntries(roadSites(t).map((p) => [p.id + 'n', 'clean'])),
+              rounds: 0,
+              active: null,
+            },
+          }),
+        })
+        const bird = t.places.find((p) => ['foin', 'ruine', 'croix'].includes(p.kind))
+        views.oiseaux = () => ({
+          s: state(bird.at + 20, { speed: 8 }),
+          ...look({ x: t.roadX(bird.at - 26), z: bird.at - 26 }, bird, 0.16),
+          flight: 2.2,
+        })
         const seen = new Set()
         for (const p of t.places) {
           if (seen.has(p.kind)) continue
@@ -122,11 +163,11 @@ async function check() {
         }
         const pixels = {}
         window.shoot = (name, role) => {
-          const { s, walker, ...view } = views[name]()
+          const { s, walker, flight = 0, ...view } = views[name]()
           prefs.mist = name !== 'sansBrume'
           for (let i = 0; i < 3; i++)
             scene.render(
-              s,
+              { ...s, time: s.time + (i ? flight : 0) },
               role ?? 'outside',
               { stable: true, optic: false, pairFirst: true, ...view },
               i ? 1 / 60 : 20,
@@ -146,6 +187,16 @@ async function check() {
           let n = 0
           for (let i = 0; i < pixels[a].length; i += 4) n += Math.abs(pixels[a][i + 1] - pixels[b][i + 1]) > 8
           return (400 * n) / pixels[a].length
+        }
+        // Écart rouge moins vert le plus marqué au centre, là où flotte le fanion.
+        window.tint = (name, sign) => {
+          let strongest = -255
+          for (let y = copy.height * 0.3; y < copy.height * 0.6; y++)
+            for (let x = copy.width * 0.45; x < copy.width * 0.55; x++) {
+              const i = 4 * (Math.floor(y) * copy.width + Math.floor(x))
+              strongest = Math.max(strongest, sign * (pixels[name][i] - pixels[name][i + 1]))
+            }
+          return strongest
         }
         window.finish = () => scene.dispose()
         return Object.keys(views)
@@ -168,12 +219,18 @@ async function check() {
     if (!process.env.SCENES) {
       const results = {
         arbre: await differ('arbre', 'arbreOuvert'),
+        troupeau: await differ('troupeau', 'troupeauPasse'),
+        fanionOrange: await page.evaluate(() => window.tint('fanion', 1)),
+        fanionVert: await page.evaluate(() => window.tint('fanionVert', -1)),
         brume: await differ('brume', 'sansBrume'),
         sol: await differ('solDebut', 'solFin'),
         orage: await differ('calme', 'eclair'),
       }
       console.log(map, 'pixels modifiés en %', results)
       assert.ok(results.arbre > 4, 'Arbre dégagé invisible')
+      assert.ok(results.troupeau > 1, 'Troupeau immobile')
+      assert.ok(results.fanionOrange > 60, 'Fanion orange illisible')
+      assert.ok(results.fanionVert > 40, 'Fanion vert illisible')
       assert.ok(results.brume > 3, 'Brume invisible')
       // La neige des Cimes ne forme ni flaque ni orage.
       if (map !== 'cimes') {

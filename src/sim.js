@@ -28,7 +28,8 @@ import {
 } from './missions.js'
 import { say, updateMission, objective, breakdown } from './mission-flow.js'
 import { rolesFor } from './crew-roles.js'
-import { giveUp, roadOrders, roadState, roadTarget, treeHit, updateRoad } from './road-events.js'
+import { giveUp, roadOrders, roadState, roadTarget, stow, treeHit, updateRoad } from './road-events.js'
+import { updateWatch } from './watch-posts.js'
 import {
   bendSpeed,
   crewOrders,
@@ -415,7 +416,7 @@ function moveHull(s, input, dt, terrain, command) {
 
 function loader(s, input, dt) {
   if (s.loading > 0) {
-    s.loading = Math.min(1, s.loading + dt / 2.2)
+    s.loading = Math.min(1, s.loading + dt / (s.road?.loose ? 4.4 : 2.2))
     if (s.loading === 1) {
       s.round = s.carried
       s.carried = ''
@@ -430,6 +431,9 @@ function loader(s, input, dt) {
     s.carried = take
   }
   const load = input ? has(input, 'load') : !s.incident && !s.recoil
+  // Mains libres, la même touche arrime ou range la soute.
+  if (load && !take && (!input || s.round || !s.ammo || s.road?.active?.kind === 'rut' || s.road?.loose))
+    if (stow(s, !!input, say) && input) return
   // L'obus en place retourne dans la soute si le chargeur en tient un autre.
   if (
     load &&
@@ -578,12 +582,14 @@ function aim(s, inputs, dt) {
     if (has(input, 'fire')) fire(s)
   } else {
     if (s.incident || crewOutside(s, inputs)) return
-    const target = tracking(s)
+    // Un disque ou un tronc à tirer passe avant la veille.
+    const shooting = tracking(s)
+    const target = shooting ?? (s.arrived ? undefined : s.road?.watch)
     const { turn, lift } = target ? aimAt(s, target) : { turn: -s.turret, lift: -s.elevation }
     s.turret = angle(s.turret + clamp(turn, -dt * TURN_RATE, dt * TURN_RATE))
     s.elevation = clamp(s.elevation + clamp(lift, -dt * LIFT_RATE, dt * LIFT_RATE), -0.31, 0.48)
     if (
-      target &&
+      shooting &&
       !s.holdFire &&
       s.round &&
       !s.recoil &&
@@ -630,6 +636,7 @@ export function step(s, inputs, dt) {
   moveHull(s, locked ? { actions: ['brake'] } : cabinDriver(s, inputs.driver), dt, terrain, command)
   if (s.operation === 'escorte') advanceConvoy(s, terrain, dt, say)
   updateRoad(s, inputs, terrain, dt, say)
+  updateWatch(s, inputs, terrain, aimAt, dt, say)
   guideDriver(s, inputs, say, terrain)
   if (!automatic) loader(s, inputs.loader, dt)
   if (s.operation !== 'iris') animateTargets(s)

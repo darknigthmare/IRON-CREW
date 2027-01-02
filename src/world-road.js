@@ -228,7 +228,7 @@ function fallenTree(k, at, site, broken) {
 }
 
 export function roadEvents(scene, terrain, textures, low) {
-  const sites = roadSites(terrain).filter((p) => p.kind !== 'knock')
+  const sites = roadSites(terrain).filter((p) => p.kind !== 'knock' && p.kind !== 'herd')
   const built = new Map()
   let maps
   function batch(name, draw) {

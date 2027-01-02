@@ -52,3 +52,6 @@ Chaque rôle correspond à une place physique identifiable, une vue subjective, 
 
 ## Dégager un arbre à quatre
 Le chef arrête et désigne, le chargeur prépare l'explosif, le tireur ouvre la route, le conducteur la franchit. Chaque poste vacant est tenu par l'IA. Règles dans le [guide 0.15](ROUTE_015.md).
+
+## Veille et arrimage
+En route, le tireur relève les fanions à l'optique et le chargeur arrime les obus avant les ornières. Règles dans le [guide 0.16](VEILLE_016.md).

@@ -40,3 +40,5 @@ Assemblage de bâtiments, routes, fermes, ponts et infrastructures à partir de 
 
 ## Lieux-dits et obstacles
 Depuis la 0.15, chaque secteur comporte de neuf à vingt et un lieux-dits nommés et d'un à sept arbres couchés. Un lieu-dit reste à l'écart de la chaussée, de l'eau et des haltes. Un arbre se place au milieu d'un long intervalle, avec une ligne de tir dégagée dans les deux sens. Détails dans le [guide 0.15](ROUTE_015.md).
+
+Depuis la 0.16, un ou deux troupeaux occupent au retour les intervalles vidés de leurs arbres, avec un pré dégagé de chaque côté. Les fanions de veille restent à 190 m au moins de tout imprévu. Détails dans le [guide 0.16](VEILLE_016.md).

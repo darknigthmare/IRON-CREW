@@ -1,3 +1,5 @@
+import { roadSites } from './road-events.js'
+import { watchPosts } from './watch-posts.js'
 import * as THREE from 'three'
 import { rng } from './world-art.js'
 
@@ -48,6 +50,29 @@ function parcels(t) {
   return [...t.buildings, ...t.landmarks, ...t.outposts, ...t.places]
 }
 
+// Prés du troupeau et couloir de vue entre la route et un fanion de veille.
+// Les jeux d'essai réduits n'ont pas de route complète.
+function openings(terrain) {
+  if (!terrain.route || !terrain.roadScale) return []
+  const meadows = roadSites(terrain)
+    .filter((p) => p.kind === 'herd')
+    .flatMap((p) =>
+      (terrain.branchAt(p.z) ? [terrain.roadX, terrain.alternateX] : [terrain.roadX]).map((lane) => ({
+        x: lane(p.z),
+        z: p.z,
+        w: 56,
+        d: 22,
+      })),
+    )
+  const views = watchPosts(terrain).map((p) => ({
+    x: p.x - (p.side * (p.offset - 7)) / 2,
+    z: p.z,
+    w: p.offset + 1,
+    d: 70,
+  }))
+  return [...meadows, ...views]
+}
+
 // Garder le lieu-dit visible depuis la route, sans arbre planté devant.
 const glade = ({ x, z, w, d, side, offset }) => ({
   x: x - (side * (offset - 7)) / 2,
@@ -63,7 +88,7 @@ export function reservation(terrain) {
   const pylon = terrain.landmarks.find((item) => item.kind === 'pylon')
   const grid = new Map()
   const stations = terrain.route.map(({ x, z }) => ({ x, z, w: 86, d: 43 }))
-  for (const item of [...parcels(terrain), ...stations, ...terrain.places.map(glade)]) {
+  for (const item of [...parcels(terrain), ...stations, ...terrain.places.map(glade), ...openings(terrain)]) {
     const x0 = item.x - item.w / 2 - 4,
       x1 = item.x + item.w / 2 + 4
     const z0 = item.z - item.d / 2 - 4,

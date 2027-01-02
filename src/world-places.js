@@ -86,10 +86,7 @@ const draw = {
         put('detail', 0, h, a * r, 2 * r, 0.07, 0.07, iron)
       }
     }
-    for (let i = 0; i < 12; i++) {
-      const a = (i * Math.PI) / 6
-      put('box', -Math.cos(a) * 0.95, 9.1 + Math.sin(a) * 0.95, -0.5, 1.15, 0.34, 0.04, 0xc8c3b4, 0.35, -a)
-    }
+    // La roue tourne, elle est animée dans world-life.js.
     put('drum', 0, 9.1, -0.3, 0.34, 0.6, 0.34, iron, Math.PI / 2)
     put('box', 0, 9.1, 1.25, 0.05, 0.9, 1.5, 0xa4472c)
     put('wall', 2.6, 0.35, 0, 1.3, 0.9, 3, stone)
@@ -186,10 +183,12 @@ const draw = {
   },
 }
 
+export const placeLevel = (p, terrain) => foundation({ ...p, w: 3, d: 3 }, terrain.height).y - 0.1
+
 export function placesScenery(kit, terrain) {
   for (const p of terrain.places) {
-    const { y } = foundation({ ...p, w: 3, d: 3 }, terrain.height)
-    const put = frame(kit, p, y - 0.1)
+    const y = placeLevel(p, terrain)
+    const put = frame(kit, p, y)
     draw[p.kind](put, rng(300 + p.id), p.side)
     // Pancarte basse, lisible dans les deux sens de circulation.
     const out = p.offset - 8.4

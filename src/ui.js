@@ -1,4 +1,5 @@
 import { roadTally } from './road-events.js'
+import { watchTally } from './watch-posts.js'
 import { schoolVehicles } from './mobility.js'
 import { reviewPanel } from './review-panel.js'
 import { trialPanel } from './hangar-trial.js'
@@ -500,9 +501,13 @@ export function pause(session, map = false) {
 }
 function roadRow(s) {
   const { total, managed } = roadTally(s)
-  if (!total) return ''
+  const watch = watchTally(s)
+  if (!total && !watch.total) return ''
+  const flags = watch.total
+    ? `<div class="row">Fanions de veille relevés <b>${watch.seen} / ${watch.total}</b></div>`
+    : ''
   const rounds = s.road.rounds ? ` · ${s.road.rounds} obus récupérés` : ''
-  return `<div class="row">Imprévus de route maîtrisés <b>${managed} / ${total}${rounds}</b></div>`
+  return `<div class="row">Imprévus de route maîtrisés <b>${managed} / ${total}${rounds}</b></div>${flags}`
 }
 export function report({ s, code, recorder }, log, awards = []) {
   const next = nextMission(sectorLog(log, s.mapId))

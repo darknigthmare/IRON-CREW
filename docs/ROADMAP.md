@@ -42,7 +42,7 @@ Sortie : checklist de sortie commerciale.
 | 1 · Équipage | Jouable | Essais de confort avec des joueurs |
 | 2 · Conduite et monde | Jouable | Profil de performance sur GPU physique |
 | 3 · Solo et coopération | Jouable | Journal de bugs issu de vraies parties |
-| 4 · Systèmes immersifs | Partiel | Tâches de route du tireur et du chargeur hors des arbres couchés |
+| 4 · Systèmes immersifs | Partiel | Essais des tâches de route avec des joueurs |
 | 5 · Véhicules | Partiel | Audit de conformité par variante |
 | 6 · Cartes vastes | Partiel | Densité mesurée, intérêt à valider avec des joueurs |
 | 7 · Multijoueur étendu | Partiel | Latence Internet et charge de plusieurs salons |

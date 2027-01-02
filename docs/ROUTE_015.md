@@ -72,7 +72,7 @@ Ces valeurs sont **simulées**.
 - Le tonnerre est synthétisé. Il n'a pas été jugé à l'oreille.
 - L'arbre se traverse : il use le char mais ne le bloque pas. Les deux moitiés n'ont pas de collision.
 - Les Cimes n'ont ni flaque ni orage.
-- Le tireur et le chargeur n'ont de tâche de route que devant un arbre.
+- Le tireur et le chargeur n'ont de tâche de route que devant un arbre. La [0.16](VEILLE_016.md) leur en ajoute.
 
 ## Technique
 

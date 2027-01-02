@@ -2,7 +2,7 @@
   "name": "iron-crew",
   "type": "module",
   "private": true,
-  "version": "0.15.0",
+  "version": "0.16.0",
   "scripts": {
     "dev": "node server.js --dev",
     "build": "vite build",

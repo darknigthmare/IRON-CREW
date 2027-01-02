@@ -354,7 +354,11 @@ function hamletNames(c, { cx, cy }, t, used) {
 // les ornières à retrouver au retour, le carré une réserve encore pleine.
 function roadside(c, { cx, cy }, t, s) {
   for (const site of roadSites(t)) {
-    if (site.kind === 'knock' || !['n', 's'].some((d) => s.road.seen[site.id + d])) continue
+    if (site.kind === 'knock') continue
+    const met = ['n', 's'].some((d) => s.road.seen[site.id + d])
+    // Un fanion relevé annonce le lieu avant la rencontre.
+    if (!met && s.road.notice !== site.id) continue
+    if (site.kind === 'herd' && met) continue
     if (site.kind === 'cache' && emptied(s, site)) continue
     if (site.kind === 'tree' && opened(s, site)) continue
     const x = cx(t.roadX(site.z)),

@@ -41,7 +41,7 @@ test('Repères de route · dégagés sur les deux voies, loin des haltes et des 
   for (const id of maps) {
     const t = terrainFor(id)
     const sites = roadSites(t)
-    assert.ok(new Set(sites.map((p) => p.kind)).size === 4, id)
+    assert.ok(new Set(sites.map((p) => p.kind)).size === 5, id)
     const damaged = (t.branches[3].start + t.branches[3].end) / 2
     for (const p of sites) {
       for (const stop of t.route) assert.ok(Math.abs(stop.z - p.z) >= 250, id + ' ' + p.z)
