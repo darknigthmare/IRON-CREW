@@ -11,7 +11,7 @@ import { terrainFor } from './terrain.js'
 import { DEFENSE_SECONDS } from './missions.js'
 import { crewOutside, mechanic, interventionDelay, wrongWay } from './crew-ai.js'
 import { rolesFor } from './crew-roles.js'
-import { roadHint } from './road-events.js'
+import { roadHint, roadService, roadTarget } from './road-events.js'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const has = (input, key) => input?.actions?.includes(key)
@@ -98,7 +98,8 @@ export function hint(s, role) {
   }
   const fieldHint = s.operation === 'veille' ? veilleHint(s, role) : interventionHint(s, role)
   if (fieldHint) return fieldHint
-  const roadside = s.hold || (role === 'driver' && !s.engine) ? undefined : roadHint(s, role)
+  const roadside =
+    (s.hold && !roadTarget(s)) || (role === 'driver' && !s.engine) ? undefined : roadHint(s, role)
   if (roadside) return roadside
   if (touring(s) && s.arrived) return 'Choisissez une destination sur la carte ou explorez à pied.'
   if (free(s) && !touring(s) && liveTarget(s) < 0) return 'Réarmer les cibles pour une nouvelle série.'
@@ -298,12 +299,13 @@ function beginIntervention(s, fault, choice, preventive = false) {
 function maintenance(s, inputs, dt) {
   const repair = rolesFor(s.vehicle).find((role) => has(inputs[role], 'repair'))
   if (!s.incident) {
-    if (!repair) return false
+    const routine = repair ? undefined : roadService(s)
+    if (!repair && !(routine && parked(s))) return false
     if (!parked(s)) {
       say(s, 'driver', 'Immobilisez le char avant toute intervention.')
       return false
     }
-    const requested = Object.keys(names).find((key) => has(inputs[repair], 'service:' + key))
+    const requested = routine ?? Object.keys(names).find((key) => has(inputs[repair], 'service:' + key))
     if (s.workshop && !requested) return false
     const worn = requested ?? Object.keys(names).sort((a, b) => s.systems[a] - s.systems[b])[0]
     if (s.systems[worn] >= (s.workshop ? 1 : 0.95)) {
@@ -478,7 +480,8 @@ export function updateMission(s, inputs, dt) {
     if (inputs.driver && !parked(s)) s.obstructed = false
     s.marked = -1
     if (!s.scanned) s.scan = 0
-    if (mark) say(s, 'commander', 'Rejoindre le point de rendez-vous et s’arrêter pour confirmer.')
+    if (mark && !roadTarget(s))
+      say(s, 'commander', 'Rejoindre le point de rendez-vous et s’arrêter pour confirmer.')
     if (
       !s.warned &&
       !inputs.commander &&

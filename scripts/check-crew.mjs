@@ -34,7 +34,7 @@ function exercise(mapId, vehicle, operation, hz, custom) {
   const location = s.goal.label + ' • ' + Math.round(s.x) + ', ' + Math.round(s.z)
   assert.equal(s.phase, 'won', name + ' • ' + location + ' • ' + s.objective)
   assert.equal(s.hits, s.targets.length, name)
-  assert.equal(s.shots, s.hits, name)
+  assert.equal(s.shots, s.hits + (s.road?.fired ?? 0), name)
   assert.equal(s.repairs, operation === 'traversee' && branch ? 0 : 1, name)
   if (operation === 'escorte') {
     assert.equal(s.deliveries, 2, name)

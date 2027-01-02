@@ -138,6 +138,7 @@ export function settings(p, canBenchmark = false) {
     ${check('persistentWear', 'Conserver l’usure en campagne solo')}
     <small>La sortie suivante reprend l’état du véhicule. Révision à pied depuis Carrière → Parc.</small>
     ${check('shake', 'Vibrations de la caméra')}
+    ${check('flashes', 'Lueurs d’orage')}
     ${check('touch', 'Commandes tactiles')}
     ${check('controller', 'Manette standard')}
     <label class="row">Rendu 3D<select data-pref="quality">${['Économie', 'Équilibré', 'Cinéma', 'Auto'].map((m, i) => `<option value="${i}" ${p.quality === i ? 'selected' : ''}>${m}</option>`).join('')}</select></label>

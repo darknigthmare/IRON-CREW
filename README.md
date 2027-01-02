@@ -1,6 +1,6 @@
 # IRON CREW
 
-**Tank Warfare Crew Simulator — bible de conception v1.1**
+**Tank Warfare Crew Simulator — bible de conception v1.2**
 
 > On ne joue pas un tank : on vit à l'intérieur d'un blindé avec son équipage.
 
@@ -24,6 +24,14 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 4. Interiors/exteriors synchronisés, géométrie à l'échelle, animation des interactions à bord et à l'extérieur.
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
+
+## Route vivante · 0.15.0
+
+Un arbre couché demande une décision aux quatre postes : arrêt, désignation, obus explosif et tir, ou passage au pas. Cinquante lieux-dits bordent les routes et figurent sur la carte. Le sol se détrempe, la brume remplit les creux et l'orage éclaire la route.
+
+[Règles, mesures et limites](docs/ROUTE_015.md) · [Vingt prochaines propositions](docs/PRIORITES_015.md)
+
+![Arbre en travers de la route, puis dégagé](docs/images/arbre-015.jpg)
 
 ## Lumière et streaming · 0.14.0
 

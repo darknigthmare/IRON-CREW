@@ -150,7 +150,8 @@ test('des opérations simultanées conservent leurs propres routes, reliefs et d
     }
     for (const s of runs) {
       assert.equal(s.phase, 'won', [operation, s.mapId, s.goal.label, s.objective].join(' • '))
-      assert.equal(s.shots, s.targets.length)
+      assert.equal(s.hits, s.targets.length)
+      assert.equal(s.shots, s.hits + (s.road?.fired ?? 0))
     }
   }
 })

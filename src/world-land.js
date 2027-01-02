@@ -1,5 +1,5 @@
 import { groundGrid } from './ground-grid.js'
-import { lightCycle, lightDirection } from './sky-cycle.js'
+import { groundWater, lightCycle, lightDirection, lightning } from './sky-cycle.js'
 import { stabilizeShadow } from './world-shadow.js'
 import * as THREE from 'three'
 import { distantTerrain, alpineSky, estuarySky } from './world-horizon.js'
@@ -42,7 +42,7 @@ function roadTexture() {
 }
 
 function terrain(scene, noise, low, sky, maps, ao, region) {
-  const { uRain: weather, uTime: time, uSun, uNight, uDusk } = sky
+  const { uRain: weather, uWet, uTime: time, uSun, uNight, uDusk } = sky
   const { id, waterLevel } = region
   const alpine = id === 'cimes',
     delta = id === 'delta'
@@ -64,6 +64,7 @@ function terrain(scene, noise, low, sky, maps, ao, region) {
     for (const key of ['soil', 'grass', 'soilN', 'grassN'])
       shader.uniforms['tex_' + key] = { value: maps[key] }
     shader.uniforms.uRain = weather
+    shader.uniforms.uWet = uWet
     shader.uniforms.uHaze = { value: scene.fog.color }
     shader.uniforms.waterLevel = { value: waterLevel ?? 0 }
     shader.uniforms.roadMap = { value: road }
@@ -80,7 +81,7 @@ function terrain(scene, noise, low, sky, maps, ao, region) {
       uniform vec2 shadeOrigin;
       uniform sampler2D tex_soil,tex_grass,tex_soilN,tex_grassN;
       uniform float groundTime, waterLevel;
-      uniform float uRain; uniform vec3 uHaze;
+      uniform float uRain, uWet; uniform vec3 uHaze;
       uniform sampler2D roadMap;
     ` +
       shader.fragmentShader
@@ -148,12 +149,13 @@ function terrain(scene, noise, low, sky, maps, ao, region) {
         pasture *= mix(vec3(1.),vec3(1.3,1.08,.94)+raking,cultivated);
         pasture *= .64+.36*smoothstep(.45,2.4,min(border.x,border.y)+tuft.r);
       #endif
-      if (uRain > 0.) {
+      // Les flaques s'étendent avec l'eau retenue puis se retirent après l'averse.
+      if (uWet > 0.) {
        #if !SNOW
-        float water = smoothstep(.51,.68,tuft.b*.55+field.b*.45+fine.g*.035)*(1.-edge);
-        puddles = max(puddles,uRain*water);
-        earth *= 1.-uRain*.42;
-        pasture *= 1.-uRain*.28;
+        float water = smoothstep(.72-.21*uWet,.86-.18*uWet,tuft.b*.55+field.b*.45+fine.g*.035)*(1.-edge);
+        puddles = max(puddles,smoothstep(0.,.45,uWet)*water);
+        earth *= 1.-uWet*.42;
+        pasture *= 1.-uWet*.28;
         #endif
       }
       float ditch = smoothstep(4.65,5.67,verge)*(1.-edge);
@@ -273,6 +275,8 @@ function skyDome(scene, noise, lightDirection, horizon, low, id) {
         uFog: { value: horizon },
         uTime: { value: 0 },
         uRain: { value: 0 },
+        uWet: { value: 0 },
+        uBolt: { value: new THREE.Vector3() },
         uDusk: { value: 0 },
         uNight: { value: 0 },
       },
@@ -285,7 +289,7 @@ function skyDome(scene, noise, lightDirection, horizon, low, id) {
     `,
       fragmentShader: `
       uniform sampler2D uNoise, uHorizon;
-      uniform vec3 uSun, uFog;
+      uniform vec3 uSun, uFog, uBolt;
       uniform float uTime, uRain, uDusk, uNight;
       varying vec3 vSky;
       float fbm(vec2 uv) {
@@ -355,6 +359,11 @@ function skyDome(scene, noise, lightDirection, horizon, low, id) {
             col = midnight + moonlight*(2.5*disk*transmission+.68*star);
           }
         }
+        // Lueur diffuse dans les nuages, sans trait de foudre ni scintillement.
+        if(uBolt.z>0.){
+          float side=max(0.,dot(normalize(d.xz+vec2(1e-4)),uBolt.xy));
+          col+=uBolt.z*vec3(.52,.6,.82)*(.1+.75*pow(side,5.)*(1.-smoothstep(.2,.75,h)))*(.35+cloud);
+        }
         // Garder les reliefs en silhouette devant le ciel de nuit.
         vec3 terrainTint = mix(vec3(1.),vec3(.52,.38,.43),uDusk);
         terrainTint = mix(terrainTint,vec3(.023,.037,.076),uNight);
@@ -392,7 +401,7 @@ function skyDome(scene, noise, lightDirection, horizon, low, id) {
   return sky
 }
 
-export function landscape(scene, low, maps, ao, region) {
+export function landscape(scene, low, maps, ao, region, prefs = {}) {
   const alpine = region.id === 'cimes',
     delta = region.id === 'delta'
   const noise = noiseMap()
@@ -414,8 +423,11 @@ export function landscape(scene, low, maps, ao, region) {
   const skylight = palette(alpine ? 0xc2dcff : delta ? 0xc2dce0 : 0xc9dfff, 0xc2d3e2, 0xa2b8ea, 0x96bfff)
   const bounce = palette(alpine ? 0xb9c9dc : 0x978671, 0x79858e, 0x9e7664, 0x607a9c)
   const mist = palette(alpine ? 0xc3d6e8 : delta ? 0xc6cab9 : 0xd2d8d3, 0x8c9ba5, 0x846b74, 0x2d3f5b)
-  const { uRain, uDusk, uNight, uTime } = sky.material.uniforms
+  const { uRain, uWet, uBolt, uDusk, uNight, uTime } = sky.material.uniforms
   uRain.value = -1
+  const haze = new THREE.Color(),
+    glare = new THREE.Color(0x9fb4d8)
+  let brightness = 0
   return (camera, dt, condition = 'clear', indoors = false, vehicle = camera.position) => {
     const cycle = lightCycle(vehicle, condition)
     const { day, overcast, dusk, rain, night } = cycle
@@ -437,11 +449,19 @@ export function landscape(scene, low, maps, ao, region) {
       sun.shadow.radius = 1.08 + 1.5 * rain + 0.3 * dusk
       color(ambient.color, skylight)
       color(ambient.groundColor, bounce)
-      ambient.intensity = day * 1.22 + overcast * 1.52 + dusk * 0.67 + night * 0.35
-      color(scene.fog.color, mist)
+      brightness = day * 1.22 + overcast * 1.52 + dusk * 0.67 + night * 0.35
+      color(haze, mist)
       scene.fog.density =
         rain * (alpine ? 0.009 : 0.0078) + (1 - rain) * (low ? 0.0067 : delta ? 0.0048 : 0.0037)
     }
+    uWet.value = alpine ? 0 : groundWater(vehicle, condition)
+    const flash = prefs.flashes === false ? null : lightning(vehicle)
+    const level = flash ? flash.level * (0.22 + 0.78 * (dusk * 0.7 + night)) : 0
+    // À bord, seule la lueur entrée par les optiques atteint la cabine.
+    const aboard = camera.position.distanceToSquared(vehicle) < 12 ? 0.2 : 1
+    uBolt.value.set(flash ? Math.cos(flash.azimuth) : 1, flash ? Math.sin(flash.azimuth) : 0, level)
+    ambient.intensity = brightness + level * 1.5 * aboard
+    scene.fog.color.copy(haze).lerp(glare, level * 0.34)
     ground(camera, indoors)
     sky.position.copy(camera.position)
     sky.scale.setScalar(camera.far * 0.95)

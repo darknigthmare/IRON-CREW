@@ -4,6 +4,8 @@ import { visibleBend } from './pathfinder.js'
 import { gaze } from './crew-profiles.js'
 import { rolesFor } from './crew-roles.js'
 import { remainingMetres } from './missions.js'
+import { roadTarget } from './road-events.js'
+import { placeAhead } from './places.js'
 
 export const CREW_TASKS = {
   wait: 'En attente',
@@ -176,6 +178,19 @@ function navigation(s, terrain, inputs, say) {
       return
     }
   }
+  // Un lieu-dit situe l'équipage mieux qu'une distance seule.
+  const place = placeAhead(s, terrain.places)
+  if (place && s.place !== place.id && s.time - (s.radio.at(-1)?.time ?? -10) > 3) {
+    s.place = place.id
+    const error = Math.atan2(place.x - s.x, s.z - place.z) - s.yaw
+    const side = Math.sin(error) > 0 ? 'à droite' : 'à gauche'
+    const name = place.spoken[0].toUpperCase() + place.spoken.slice(1)
+    const km = (remainingMetres(s) / 1000).toFixed(1).replace('.', ',')
+    say(s, role, name + ', ' + side + '. Encore ' + km + ' km jusqu’à « ' + s.goal.label + ' ».')
+    s.navStage = s.stage
+    s.navReport = s.distance + 1000
+    return
+  }
   // Différer le premier appel après un changement d’objectif et éviter
   // de recalculer la longueur du trajet à chaque pas de simulation.
   if (s.navStage !== s.stage) {
@@ -267,6 +282,7 @@ export function pace(s) {
 
 export function prepareRound(s) {
   if (!s.ammo || s.incident || s.carried) return ''
+  if (roadTarget(s)?.marked) return s.round === 'HE' ? '' : 'HE'
   const target = s.targets[s.marked]
   // Préparer le coup suivant dès la désignation si la série continue.
   // Une seule munition est réservée, même lors d'une relève du chargeur.
@@ -279,6 +295,8 @@ export function prepareRound(s) {
 }
 
 export function tracking(s) {
+  const trunk = roadTarget(s)
+  if (trunk?.marked && !s.incident && Math.abs(s.speed) < 0.5) return trunk
   const target = s.targets[s.marked]
   if (
     !s.incident &&

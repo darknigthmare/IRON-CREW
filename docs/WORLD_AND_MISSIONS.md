@@ -37,3 +37,6 @@ Streaming par cellules, terrain haute résolution à proximité, végétation in
 
 ## Procédural standardisé
 Assemblage de bâtiments, routes, fermes, ponts et infrastructures à partir de bibliothèques régionales et par époque; logique topologique plutôt qu'aléatoire; validation de l'accessibilité et des chemins d'IA; éléments persistants et reproductibles par seed/version.
+
+## Lieux-dits et obstacles
+Depuis la 0.15, chaque secteur comporte de neuf à vingt et un lieux-dits nommés et d'un à sept arbres couchés. Un lieu-dit reste à l'écart de la chaussée, de l'eau et des haltes. Un arbre se place au milieu d'un long intervalle, avec une ligne de tir dégagée dans les deux sens. Détails dans le [guide 0.15](ROUTE_015.md).

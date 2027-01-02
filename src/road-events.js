@@ -15,15 +15,23 @@ export const CACHE_SECONDS = 6
 const CACHE_ROUNDS = 2
 const STOCK = 19
 const KNOCK_METRES = 300
+// Arbre en travers. Un gros explosif le dégage d'un coup, un perforant en deux.
+const TREE_GAP = 1150
+const TREE_HALT = 72
+const TREE_NEAR = 30
+const TREE_FAR = 125
+const TREE_REACH = 3.5
+const TREE_PATIENCE = 45
 
 const OPERATIONS = ['traversee', 'endurance']
 const OUTCOMES = {
   rut: ['clean', 'worn', 'avoided'],
   cache: ['taken', 'passed'],
   knock: ['repaired', 'eased', 'worn'],
+  tree: ['cleared', 'pushed', 'avoided', 'worn'],
 }
 const outcomes = Object.values(OUTCOMES).flat()
-export const MANAGED = ['clean', 'avoided', 'taken', 'repaired', 'eased']
+export const MANAGED = ['clean', 'avoided', 'taken', 'repaired', 'eased', 'cleared', 'pushed']
 
 export const laneX = (terrain, z, alternate) => (alternate ? terrain.alternateX : terrain.roadX)(z)
 
@@ -82,13 +90,83 @@ function plan(terrain) {
       if (found !== undefined) sites.push({ id: sites.length, z: found, kind: kinds[sites.length % 3] })
     }
   }
-  return sites
+  return [...sites, ...fallenTrees(terrain, sites, at, open)]
 }
 
-// Un organe différent au retour. La réserve déjà vidée ne se remplit pas.
+// Un arbre occupe le milieu des plus longs intervalles restants, jamais deux
+// de suite. Les numéros des autres repères ne changent pas, une ancienne
+// sauvegarde reste donc lisible.
+function fallenTrees(terrain, sites, at, open) {
+  const marks = [...terrain.route.slice(3), ...sites].sort((a, b) => b.z - a.z)
+  const gaps = marks
+    .slice(1)
+    .map((to, i) => ({ i, from: marks[i].z, to: to.z, length: at(to.z) - at(marks[i].z) }))
+    .filter((gap) => gap.length >= TREE_GAP)
+    .sort((a, b) => b.length - a.length)
+  const taken = new Set(),
+    trees = []
+  for (const { i, from, to, length } of gaps) {
+    if (taken.has(i - 1) || taken.has(i + 1)) continue
+    const middle = (from + to) / 2
+    for (let d = 0; d < length / 5; d += 5) {
+      const z = [middle - d, middle + d].find((zz) => open(zz) && openTree(terrain, zz))
+      if (z === undefined) continue
+      trees.push(z)
+      taken.add(i)
+      break
+    }
+  }
+  return trees.sort((a, b) => b - a).map((z, i) => ({ id: sites.length + i, z, kind: 'tree' }))
+}
+
+// Le tireur doit voir le tronc depuis toute la zone d'arrêt, dans les deux
+// sens et sur les deux voies. Le bas-côté garde la place du tronc et des panneaux.
+function openTree(terrain, z) {
+  const { height, blocked } = terrain
+  return [false, true].every((alternate) => {
+    const at = (along, side) => roadside(terrain, { z }, alternate, along, side)
+    for (const [along, side] of [
+      [0, 9],
+      [0, -9],
+      [120, 8.6],
+      [-120, -8.6],
+    ]) {
+      const p = at(along, side)
+      if (blocked(p.x, p.z, 1.5)) return false
+    }
+    const trunk = at(0, 0)
+    return [1, -1].every((dir) =>
+      [45, 55, 65, 75].every((metres) => {
+        const eye = at(dir * metres, 0)
+        for (let d = 5; d < metres - 2; d += 1.5) {
+          const u = d / metres
+          const x = eye.x + (trunk.x - eye.x) * u,
+            zz = eye.z + (trunk.z - eye.z) * u
+          const sight = eye.y + 2.23 + (trunk.y + 0.8 - eye.y - 2.23) * u
+          if (sight < height(x, zz) + 0.15 || blocked(x, zz, 0)) return false
+        }
+        return true
+      }),
+    )
+  })
+}
+
+// Un organe différent au retour.
 const systemOf = (key) => (key.endsWith('n') ? 'tracks' : 'engine')
 const stock = (s) => s.ammo + Number(!!s.round) + Number(!!s.carried)
-export const emptied = (s, site) => ['n', 's'].some((d) => s.road.seen[site.id + d] === 'taken')
+// Sur la Chaîne, le ravitaillement regarnit les dépôts avant le retour.
+function restocked(s) {
+  if (s.mapId !== 'chaine') return false
+  const zs = s.route.map((p) => p.z)
+  return s.stage > zs.indexOf(Math.min(...zs))
+}
+export const emptied = (s, site) =>
+  s.road?.seen[site.id + 's'] === 'taken' || (s.road?.seen[site.id + 'n'] === 'taken' && !restocked(s))
+// L'arbre dégagé ou écrasé ne barre plus la route au retour.
+export const opened = (s, site) =>
+  ['n', 's'].some((d) => ['cleared', 'pushed', 'worn'].includes(s.road.seen[site.id + d]))
+const spent = (s, site) =>
+  (site.kind === 'cache' && emptied(s, site)) || (site.kind === 'tree' && opened(s, site))
 
 // Un imprévu use sans immobiliser. Il n'améliore jamais un organe déjà bas.
 function damage(s, system, amount) {
@@ -96,12 +174,24 @@ function damage(s, system, amount) {
   s.systems[system] = Math.min(now, Math.max(0.4, now - amount))
 }
 
-function short(s) {
+// Obus disponibles au-delà des disques à valider avant le prochain atelier.
+function spare(s) {
   const supply = s.route.findIndex((p, i) => i >= s.stage && p.task === 'supply')
   const need = s.targets.filter(
     (t) => !t.down && t.stage >= s.stage && (supply < 0 || t.stage < supply),
   ).length
-  return stock(s) < need
+  return stock(s) - need
+}
+// Même seuil que le tir sur un arbre : l'équipage se ravitaille avant de
+// devoir pousser les troncs et d'user ses chenilles.
+const SERVICE = 0.86
+const short = (s) => spare(s) < 2
+
+// Point visé par le tireur, au milieu du tronc. Les lignes de mire du jeu
+// ajoutent deux mètres à la cible, comme pour les disques d'exercice.
+export function roadTarget(s) {
+  const a = s.road?.active
+  return a?.kind === 'tree' ? a : undefined
 }
 
 // Distance signée le long de la voie suivie, positive avant le repère.
@@ -129,13 +219,25 @@ function open(s, site, key, inputs, say) {
       'Ornières annoncées à 140 m. Je garde l’allure ou je ralentis ?',
       'Ornières à 140 m. Passez sous 25 km/h.',
     )
+  } else if (kind === 'tree') {
+    Object.assign(a, { peak: 0, crossed: false, hits: 0, wait: 0, marked: false, push: false })
+    call(
+      s,
+      inputs,
+      say,
+      'Arbre en travers à 140 m. Arrêt pour le dégager au canon, ou je le pousse au pas ?',
+      spare(s) > 1
+        ? 'Arbre en travers à 140 m. Arrêtez-vous avant lui, le tireur va le dégager.'
+        : 'Arbre en travers à 140 m. Gardons nos obus, poussez-le sous 25 km/h.',
+    )
   } else if (kind === 'cache') {
     a.time = 0
     call(
       s,
       inputs,
       say,
-      'Réserve au bord de la route. Six secondes d’arrêt pour deux obus. On s’arrête ?',
+      (s.road.seen[site.id + 'n'] === 'taken' ? 'Réserve regarnie' : 'Réserve') +
+        ' au bord de la route. Six secondes d’arrêt pour deux obus. On s’arrête ?',
       short(s)
         ? 'Réserve à 140 m. Il nous faut ces obus, arrêtez-vous à sa hauteur.'
         : 'Réserve à 140 m. Notre stock suffit, à vous de voir.',
@@ -212,6 +314,68 @@ function knock(s, a, dt, say) {
   )
 }
 
+// Le chef décide, le chargeur choisit l'obus, le tireur dégage et le
+// conducteur passe. Un arbre poussé au pas coûte un peu de chenille.
+function tree(s, a, distance, terrain, inputs, dt, say) {
+  if (!a.marked) {
+    const p = roadside(terrain, { z: terrainZ(a, terrain) }, !!s.branchActive)
+    Object.assign(a, { x: p.x, y: p.y - 1.2, z: p.z })
+  }
+  if (Math.abs(distance) <= TREE_REACH) {
+    a.crossed ||=
+      Math.abs(s.x - laneX(terrain, s.z, s.branchActive)) < 8 * terrain.roadScale(s.z, s.branchActive)
+    if (a.crossed) {
+      a.peak = Math.max(a.peak, Math.abs(s.speed))
+      s.speed *= 1 - 0.9 * dt
+      s.pitch += 0.9 * dt * Math.sin((distance / TREE_REACH) * Math.PI)
+    }
+  }
+  if (distance < -TREE_REACH) {
+    if (!a.crossed) return close(s, 'avoided', 'driver', 'Arbre contourné par le bas-côté.', say)
+    const gentle = a.peak <= RUT_SPEED
+    damage(s, 'tracks', gentle ? 0.04 : 0.14)
+    return close(
+      s,
+      gentle ? 'pushed' : 'worn',
+      'driver',
+      gentle ? 'Tronc poussé. La route est ouverte.' : 'Choc dans le tronc. Les chenilles ont souffert.',
+      say,
+    )
+  }
+  const ready = Math.abs(s.speed) < 0.5 && distance > TREE_NEAR && distance < TREE_FAR && !s.incident
+  if (!ready) {
+    a.marked = false
+    a.wait = 0
+    return
+  }
+  a.wait += dt
+  const chief = inputs.commander
+  if (!a.marked && !a.push && (chief ? chief.actions?.includes('mark') : a.wait > 0.8 && spare(s) > 0)) {
+    a.marked = true
+    a.wait = 0
+    s.markTime = s.time
+    say(s, 'commander', 'Tireur, le tronc à ' + Math.round(distance) + ' m. Explosif de préférence.')
+  }
+  if (a.marked && !chief && a.wait > TREE_PATIENCE) giveUp(s, say)
+}
+const terrainZ = (a, terrain) => roadSites(terrain)[a.site].z
+
+// Sans ligne de tir ou sans réponse du tireur, le chef IA fait avancer.
+export function giveUp(s, say) {
+  const a = s.road.active
+  a.marked = false
+  a.push = true
+  say(s, 'commander', 'On ne tire pas. Conducteur, poussez le tronc au pas.')
+}
+
+export function treeHit(s, round, say) {
+  const a = s.road.active
+  a.hits += round === 'HE' ? 2 : 1
+  s.road.fired = (s.road.fired ?? 0) + 1
+  if (a.hits < 2) return say(s, 'gunner', 'Tronc fendu. Encore un coup.')
+  close(s, 'cleared', 'gunner', 'Tronc dégagé. La voie est libre.', say)
+}
+
 export function updateRoad(s, inputs, terrain, dt, say) {
   if (!s.road || s.phase !== 'playing') return
   const sites = roadSites(terrain)
@@ -221,7 +385,7 @@ export function updateRoad(s, inputs, terrain, dt, say) {
     const north = s.goal.z < s.z
     for (const site of sites) {
       const key = site.id + (north ? 'n' : 's')
-      if (s.road.seen[key] || (site.kind === 'cache' && emptied(s, site))) continue
+      if (s.road.seen[key] || spent(s, site)) continue
       const distance = ahead(s, terrain, site, north)
       // La halte en cours doit se trouver au-delà du repère.
       if (distance > NOTICE || distance < -CACHE_RADIUS || (s.goal.z - site.z) * (north ? 1 : -1) > 0)
@@ -238,7 +402,16 @@ export function updateRoad(s, inputs, terrain, dt, say) {
     return
   }
   if (a.kind === 'rut') rut(s, a, distance, terrain, say)
+  else if (a.kind === 'tree') tree(s, a, distance, terrain, inputs, dt, say)
   else depot(s, a, distance, dt, say)
+}
+
+// Composant que l'équipage IA révise sur place au lieu de le ménager. Une
+// chenille trop usée ralentit tout le reste de la sortie.
+export function roadService(s) {
+  const a = s.road?.active
+  if (a?.kind === 'knock' && !s.commanderPresent && s.crewAI?.driver && s.systems[a.system] < SERVICE)
+    return a.system
 }
 
 // Initiatives du pilote IA en l'absence de chef humain. Un chef présent
@@ -246,9 +419,13 @@ export function updateRoad(s, inputs, terrain, dt, say) {
 export function roadOrders(s, terrain) {
   const a = s.road?.active
   if (!a || s.commanderPresent) return {}
-  if (a.kind === 'knock') return { slow: true }
+  if (a.kind === 'knock') return { slow: true, halt: !!roadService(s) }
   const distance = ahead(s, terrain, roadSites(terrain)[a.site], a.key.endsWith('n'))
   if (a.kind === 'rut') return { slow: distance < NOTICE - 20 }
+  if (a.kind === 'tree') {
+    const shoot = !a.push && (a.marked || a.hits > 0 || spare(s) > 1)
+    return { slow: distance < NOTICE - 20, halt: shoot && distance > TREE_NEAR && distance < TREE_HALT }
+  }
   const wanted = a.time > 0 || (stock(s) < STOCK && short(s))
   return { slow: wanted, halt: wanted && distance < 12 }
 }
@@ -256,6 +433,7 @@ export function roadOrders(s, terrain) {
 export function roadHint(s, role) {
   const a = s.road?.active
   if (!a || s.arrived) return
+  if (a.kind === 'tree') return treeHint(s, a, role)
   const aiDriver = !!s.crewAI?.driver
   if (role !== 'driver' && !(role === 'commander' && aiDriver)) return
   const chief = role === 'commander'
@@ -270,6 +448,32 @@ export function roadHint(s, role) {
     : 'Bruit mécanique. Restez sous 25 km/h sur 300 m, ou arrêtez-vous et réparez avec R.'
 }
 
+function treeHint(s, a, role) {
+  const still = Math.abs(s.speed) < 0.5
+  if (role === 'commander')
+    return a.marked
+      ? 'Le tireur dégage le tronc. Gardez le char à l’arrêt.'
+      : still
+        ? 'Espace pour désigner le tronc au tireur, ou L puis O pour le pousser au pas.'
+        : 'Arbre en travers. O entre 30 et 120 m pour le dégager au canon, ou L pour le pousser au pas.'
+  if (role === 'driver')
+    return a.marked
+      ? 'Restez à l’arrêt, le tireur dégage le tronc.'
+      : 'Arbre en travers. Arrêtez-vous entre 30 et 120 m, ou poussez-le sous 25 km/h.'
+  if (role === 'loader')
+    return s.round === 'HE'
+      ? 'Explosif en place. Un seul coup suffira.'
+      : s.carried === 'HE'
+        ? s.round
+          ? 'Chargez. Le perforant retournera dans la soute.'
+          : 'Chargez l’explosif.'
+        : 'Arbre en travers. Prenez un explosif, un seul coup suffira.'
+  if (!still) return 'Arbre en travers. Attendez l’arrêt du char.'
+  return s.round
+    ? 'Visez le milieu du tronc. Un explosif suffit, ou deux perforants.'
+    : 'Attendez le chargement.'
+}
+
 export function roadTally(s) {
   const results = Object.values(s.road?.seen ?? {})
   return { total: results.length, managed: results.filter((r) => MANAGED.includes(r)).length }
@@ -277,7 +481,7 @@ export function roadTally(s) {
 
 export function validRoad(road, terrain) {
   if (!road || typeof road !== 'object' || !road.seen || typeof road.seen !== 'object') return false
-  if (!Number.isInteger(road.rounds) || road.rounds < 0) return false
+  if (![road.rounds, road.fired ?? 0].every((n) => Number.isInteger(n) && n >= 0)) return false
   const sites = roadSites(terrain)
   const site = (key) => (/^\d+[ns]$/.test(key) ? sites[parseInt(key, 10)] : undefined)
   for (const [key, outcome] of Object.entries(road.seen))
@@ -289,5 +493,13 @@ export function validRoad(road, terrain) {
   const number = (...keys) => keys.every((k) => Number.isFinite(a[k]) && a[k] >= 0)
   if (a.kind === 'rut') return number('peak') && typeof a.crossed === 'boolean'
   if (a.kind === 'cache') return number('time')
+  if (a.kind === 'tree')
+    return (
+      number('peak', 'hits', 'wait') &&
+      ['crossed', 'marked', 'push'].every((k) => typeof a[k] === 'boolean') &&
+      // Le point visé est recalculé au premier pas s'il n'était pas encore connu.
+      ['x', 'y', 'z'].every((k) => a[k] === undefined || Number.isFinite(a[k])) &&
+      (!a.marked || Number.isFinite(a.x))
+    )
   return number('from', 'excess') && a.system === systemOf(a.key)
 }

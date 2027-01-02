@@ -1,4 +1,4 @@
-# IRON CREW — Bible de conception v1.1
+# IRON CREW — Bible de conception v1.2
 
 ## Vision
 Simulation blindée FPS réaliste, sans interface artificielle, où chaque joueur incarne un membre d'équipage à l'intérieur d'un véhicule blindé réellement explorable. La coopération, la communication, les instruments, les sensations mécaniques, la gestion des situations et l'attachement à l'équipage définissent le jeu.
@@ -54,7 +54,13 @@ Chaque situation modifie une ressource de la sortie : temps, munitions, mécaniq
 | Tireur | Détail lointain dans l'axe de l'optique | Moment du tir | Chef pour la désignation |
 | Chargeur | Stock et soute | Munition préparée | Tireur pour le besoin |
 
-Le tireur et le chargeur manquent encore d'une tâche propre pendant les liaisons. C'est la première lacune à combler ([propositions 1 à 5](PRIORITES_013.md)).
+L'[arbre couché](ROUTE_015.md) fait travailler les quatre postes ensemble. Entre deux arbres, le tireur et le chargeur manquent encore d'une tâche propre ([propositions 7 et 8](PRIORITES_015.md)).
+
+### Un monde qui se nomme et qui change
+1. **Un lieu a un nom.** L'équipage dit « après le lavoir », pas « dans 400 mètres ». Le nom figure au bord de la route, à la radio et sur la carte.
+2. **Le temps laisse une trace.** La pluie remplit les flaques, le sol sèche, une route dégagée le reste au retour.
+3. **Le décor ne ment pas.** Une matière qui paraît glissante l'est. La brume ne cache ni une cible ni un obstacle sans annonce.
+4. **Les effets forts se coupent.** Lueurs, secousses et lumière avancée ont chacune leur réglage.
 
 ### Rythme
 Budget maximal **sans halte ni imprévu**, mesuré avec équipage IA et vérifié par `scripts/check-rhythm.mjs` :
@@ -95,8 +101,9 @@ Pas d'intérieur copié sans raison, pas de véhicule aux proportions approximat
 Steel Crew, Gunner HEAT PC!, War Thunder, IL-2 Tank Crew, Squad, Hell Let Loose, Arma Reforger, Alien Isolation.
 
 ## Statut
-Document de design : les éléments décrits sont des **exigences et pistes**, non des implémentations déjà existantes. Le [guide 0.13](ROUTE_013.md), le [guide 0.14](LUMIERE_014.md) et le [README](../README.md) décrivent ce qui est jouable.
+Document de design : les éléments décrits sont des **exigences et pistes**, non des implémentations déjà existantes. Les guides [0.13](ROUTE_013.md), [0.14](LUMIERE_014.md) et [0.15](ROUTE_015.md) et le [README](../README.md) décrivent ce qui est jouable.
 
 ## Historique
+- **v1.2** : tâche commune aux quatre postes en route, règles d'un monde nommé et changeant.
 - **v1.1** : promesse, anti-objectifs, trois échelles de jeu, règles de décision, responsabilités en route et budgets de rythme.
 - **v1.0** : vision, piliers et périmètre initiaux, conservés sans retrait.

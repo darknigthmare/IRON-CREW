@@ -1,7 +1,7 @@
 import { terrainFor } from './terrain.js'
 import { relief } from './highlands.js'
 import { routeMetres } from './missions.js'
-import { emptied, roadSites } from './road-events.js'
+import { emptied, opened, roadSites } from './road-events.js'
 
 // Une feuille par secteur et une seule fenêtre agrandie, même en exploration.
 const sheets = new Map()
@@ -258,6 +258,7 @@ export function drawMap(
       }
     }
     for (const args of symbols) dot(c, ...args)
+    if (focus) hamletNames(c, frame, t, used)
     if (s?.road) roadside(c, frame, t, s)
     if (s) {
       const current = page.state?.() || s
@@ -326,19 +327,43 @@ export function drawMap(
   paint()
 }
 
+// Lieux-dits de la feuille à 2 km : un losange et le nom de la pancarte.
+function hamletNames(c, { cx, cy }, t, used) {
+  for (const p of t.places) {
+    const x = cx(p.x),
+      y = cy(p.z)
+    if (x < 26 || x > 614 || y < 62 || y > 650) continue
+    c.fillStyle = ink
+    c.beginPath()
+    c.moveTo(x, y - 7)
+    c.lineTo(x + 7, y)
+    c.lineTo(x, y + 7)
+    c.lineTo(x - 7, y)
+    c.fill()
+    c.font = 'italic bold 18px "Barlow Condensed",sans-serif'
+    const w = c.measureText(p.label).width
+    const right = p.side > 0 ? x + w + 12 < 616 : x - w - 12 < 24
+    const l = right ? x + 11 : x - w - 11
+    if (used.some((b) => Math.abs(b.top - y) < 25 && b.l < l + w && b.l + b.w > l)) continue
+    used.push({ l, top: y, w })
+    c.fillText(p.label, l, y + 6)
+  }
+}
+
 // L'équipage reporte seulement ce qu'il a déjà rencontré. Le triangle signale
 // les ornières à retrouver au retour, le carré une réserve encore pleine.
 function roadside(c, { cx, cy }, t, s) {
   for (const site of roadSites(t)) {
     if (site.kind === 'knock' || !['n', 's'].some((d) => s.road.seen[site.id + d])) continue
     if (site.kind === 'cache' && emptied(s, site)) continue
+    if (site.kind === 'tree' && opened(s, site)) continue
     const x = cx(t.roadX(site.z)),
       y = cy(site.z)
-    c.fillStyle = site.kind === 'rut' ? '#d98a12' : '#47604b'
+    c.fillStyle = site.kind === 'cache' ? '#47604b' : '#d98a12'
     c.strokeStyle = ink
     c.lineWidth = 2
     c.beginPath()
-    if (site.kind === 'rut') {
+    if (site.kind !== 'cache') {
       c.moveTo(x, y - 11)
       c.lineTo(x + 11, y + 8)
       c.lineTo(x - 11, y + 8)

@@ -153,7 +153,7 @@ export function record(log, run) {
   tour.wins++
   log.seats[role] = (log.seats[role] || 0) + 1
   const awards = {
-    sansFaute: s.hits > 0 && s.hits === s.shots,
+    sansFaute: s.hits > 0 && s.hits + (s.road?.fired ?? 0) === s.shots,
     sauveteur: id === 'iris' && s.rescued,
     depannage: s.repairs > 0,
     pluie: (s.departureWeather ?? s.weather) === 'rain',

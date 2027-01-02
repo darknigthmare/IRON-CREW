@@ -39,7 +39,7 @@ Ces valeurs sont **simulées**. Aucun joueur n’a encore découvert ces trajets
 
 ## Limites
 
-- Le tireur et le chargeur humains n’ont pas encore de tâche propre pendant la route.
+- Le tireur et le chargeur humains n’ont pas encore de tâche propre pendant la route. La [0.15](ROUTE_015.md) en ajoute une première.
 - Les cônes, la palette et les panneaux n’ont pas de collision.
 - Les missions courtes, l’escorte d’Aurore, l’éditeur et le terrain d’essai gardent leur déroulement.
 - Une sauvegarde 0.12 reste lisible. Ses imprévus repartent de zéro.

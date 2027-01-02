@@ -45,8 +45,16 @@ export function vergeProfile(region, reach) {
 }
 
 function parcels(t) {
-  return [...t.buildings, ...t.landmarks, ...t.outposts]
+  return [...t.buildings, ...t.landmarks, ...t.outposts, ...t.places]
 }
+
+// Garder le lieu-dit visible depuis la route, sans arbre planté devant.
+const glade = ({ x, z, w, d, side, offset }) => ({
+  x: x - (side * (offset - 7)) / 2,
+  z,
+  w: w + offset - 7,
+  d: d + 12,
+})
 
 // Indexer les empreintes une fois, même lorsque celles-ci coupent les
 // limites de plusieurs cellules. Les clés ont les deux coordonnées signées.
@@ -55,7 +63,7 @@ export function reservation(terrain) {
   const pylon = terrain.landmarks.find((item) => item.kind === 'pylon')
   const grid = new Map()
   const stations = terrain.route.map(({ x, z }) => ({ x, z, w: 86, d: 43 }))
-  for (const item of [...parcels(terrain), ...stations]) {
+  for (const item of [...parcels(terrain), ...stations, ...terrain.places.map(glade)]) {
     const x0 = item.x - item.w / 2 - 4,
       x1 = item.x + item.w / 2 + 4
     const z0 = item.z - item.d / 2 - 4,

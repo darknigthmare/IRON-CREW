@@ -98,6 +98,19 @@ async function check() {
           run.command('O')
           return { jpg, after, road: run.s.road, ammo: run.s.ammo }
         },
+        tree() {
+          const p = site('tree')
+          advance(() => run.s.road.active?.kind === 'tree')
+          advance(() => ahead(p) < 95)
+          run.command('O')
+          advance(() => Math.abs(run.s.speed) < 0.1)
+          const jpg = shot({ orbit: { rotation: -2.6, tilt: 0.16, zoom: 12 } })
+          run.command('Space')
+          advance(() => !run.s.road.active)
+          const after = shot(look(p, [24, 2], [0, 0]))
+          run.command('O')
+          return { jpg, after, road: run.s.road, round: run.s.shot.round }
+        },
         rut() {
           const p = site('rut')
           advance(() => run.s.road.active?.kind === 'rut')
@@ -121,7 +134,7 @@ async function check() {
     await act('role:commander')
     await act('deploy')
     await page.waitForFunction(() => window.run && !run.paused)
-    for (const label of ['cache', 'rut']) {
+    for (const label of ['cache', 'rut', 'tree']) {
       const { jpg, after, ...state } = await page.evaluate((key) => window.road[key](), label)
       console.log(label, JSON.stringify(state))
       if (dir) {
@@ -129,7 +142,7 @@ async function check() {
         await writeFile(dir + '/' + label + '-2.jpg', Buffer.from(after, 'base64'))
       }
       const outcomes = Object.values(state.road.seen)
-      assert.equal(outcomes.at(-1), { cache: 'taken', rut: 'clean' }[label])
+      assert.equal(outcomes.at(-1), { cache: 'taken', rut: 'clean', tree: 'cleared' }[label])
     }
     await page.keyboard.press('m')
     await page.locator('.map').first().waitFor()
@@ -137,7 +150,7 @@ async function check() {
     await page.locator('.map').scrollIntoViewIfNeeded()
     if (dir) await page.screenshot({ path: dir + '/carte.jpg', quality: 92 })
     assert.deepEqual(errors, [])
-    console.log('Réserve, ornières et carte vérifiées avec les touches du chef.')
+    console.log('Réserve, ornières, arbre et carte vérifiées avec les touches du chef.')
   } finally {
     await browser?.close()
     await service.close?.()

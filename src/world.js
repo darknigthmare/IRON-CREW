@@ -1,5 +1,7 @@
 import { fieldScenery } from './world-interventions.js'
 import { platoonCrossings } from './world-traffic.js'
+import { groundMist } from './ground-mist.js'
+import { placesScenery } from './world-places.js'
 import { roadEvents } from './world-road.js'
 import { signalMist } from './interventions.js'
 import { convoyVehicle } from './world-convoy.js'
@@ -494,17 +496,19 @@ function stations(scene, kit, terrain) {
   }
 }
 
-export function createWorld(scene, { low = false, mapId = 'orne', upload } = {}) {
+export function createWorld(scene, { low = false, mapId = 'orne', upload, prefs } = {}) {
   const terrain = terrainFor(mapId)
   const maps = surfaces(low, terrain)
   const grove = vegetation(scene, low, terrain)
-  const updateSky = landscape(scene, low, maps, grove.ao, terrain)
+  const updateSky = landscape(scene, low, maps, grove.ao, terrain, prefs)
+  const updateMist = groundMist(scene, terrain, prefs)
   const kit = props(scene, low, maps)
   const fixtures = []
   const updateHangar = hangar(scene, kit, terrain, fixtures)
   const updateVeille = veilleScene(scene, terrain, low, fixtures)
   kit.bake(true)
   hamlets(kit, terrain)
+  placesScenery(kit, terrain)
   const updateFlags = routeMarkers(scene, kit, terrain)
   const updateStations = stations(scene, kit, terrain)
   subsidence(kit, terrain)
@@ -547,6 +551,7 @@ export function createWorld(scene, { low = false, mapId = 'orne', upload } = {})
       // de détail du mode Économie. La nappe locale reste opaque.
       if (glass) scene.fog.density = s.weather === 'rain' ? 0.0059 : s.weather === 'dusk' ? 0.0039 : 0.00245
       if (mist) scene.fog.density = Math.hypot(scene.fog.density, mist)
+      updateMist(s, dt, indoors)
       kit.stream(camera, dt, upload)
       kit.cull(camera, indoors, view)
       updateWeather(s, camera)

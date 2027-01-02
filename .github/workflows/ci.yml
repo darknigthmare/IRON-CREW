@@ -52,3 +52,6 @@ jobs:
       - run: node scripts/check-crew.mjs ${{ matrix.map }} --campaign
       - run: node scripts/check-crew.mjs ${{ matrix.map }} --campaign --branch
       - run: node scripts/check-rhythm.mjs ${{ matrix.map }}
+      # La plus longue opération, mesurée une seule fois.
+      - if: matrix.map == 'orne'
+        run: node scripts/check-rhythm.mjs chaine

@@ -1,3 +1,4 @@
+import { findPlaces } from './places.js'
 import { baseBlocked } from './base-layout.js'
 // Référentiel métrique partagé par le serveur, la cabine, la carte et le paysage.
 // Les fonctions d'un terrain ne dépendent jamais du salon actif dans la page.
@@ -252,12 +253,14 @@ function createTerrain({ id, name, subtitle, sites, fork, features }) {
     { x: route[5].x + 15, z: route[5].z + 14, w: 2.7, d: 6.5 },
     ...[0, 1, 2].map((n) => ({ x: route[3].x - 17 - n * 11, z: route[3].z - 6, w: 8, d: 13 })),
   ]
+  const waterLevel = id === 'delta' ? -2 : null
+  const places = findPlaces(id, { route, ...roadsNetwork, height, obstacles, waterLevel })
+  obstacles.push(...places)
   // Filtre spatial par bandes de 50 m pour la marche, les chenilles et
   // les projectiles. Une grande empreinte conserve la recherche exhaustive.
   const bands = Array.from({ length: (bounds.maxZ - bounds.minZ) / 50 }, (_, i) =>
     obstacles.filter((o) => Math.abs(o.z - (bounds.minZ + i * 50 + 25)) <= o.d / 2 + 30),
   )
-  const waterLevel = id === 'delta' ? -2 : null
   const water = (x, z) => waterLevel !== null && height(x, z) < waterLevel
   function blocked(x, z, radius = 2) {
     const margin = radius + 2
@@ -309,6 +312,7 @@ function createTerrain({ id, name, subtitle, sites, fork, features }) {
     height,
     buildings,
     landmarks,
+    places,
     survey,
     blocked,
     water,
