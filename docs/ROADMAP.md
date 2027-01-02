@@ -36,12 +36,26 @@ Sortie : tests de charge mesurés.
 Campagnes, carrière, replays, éditeur, accessibilité, VR exploratoire, optimisation.
 Sortie : checklist de sortie commerciale.
 
+## Où en est-on
+| Phase | État | Ce qui manque pour la clore |
+| --- | --- | --- |
+| 1 · Équipage | Jouable | Essais de confort avec des joueurs |
+| 2 · Conduite et monde | Jouable | Profil de performance sur GPU physique |
+| 3 · Solo et coopération | Jouable | Journal de bugs issu de vraies parties |
+| 4 · Systèmes immersifs | Partiel | Essais des tâches de route avec des joueurs |
+| 5 · Véhicules | Partiel | Audit de conformité par variante |
+| 6 · Cartes vastes | Partiel | Densité mesurée, intérêt à valider avec des joueurs |
+| 7 · Multijoueur étendu | Partiel | Latence Internet et charge de plusieurs salons |
+| 8 · Finition | Partiel | Accessibilité auditée, VR non commencée |
+
+« Jouable » ne signifie pas « terminé » au sens de la définition ci-dessous. Prochaine étape proposée : faire jouer *La Traversée* à cinq équipages avant d'ajouter du contenu.
+
 ## Principaux risques
 - Intérieurs historiquement mal documentés → confidence levels, ne pas inventer.
 - Trop de chars trop tôt → prioriser la profondeur d'un seul.
 - Réplication de nombreux objets manipulables → intérêt réseau, agrégation, autorité serveur.
 - Coût visuel et physique → budgets mesurés, LOD de simulation.
-- Cartes gigantesques peu engageantes → métriques de densité et temps utile.
+- Cartes gigantesques peu engageantes → budgets de rythme contrôlés par `scripts/check-rhythm.mjs`, puis essais avec des joueurs.
 
 ## Définition de « terminé »
 Implémentation vérifiable, documentation, tests, preuves de performance et capture in-game. Une liste d'idées ou un placeholder ne suffit jamais.

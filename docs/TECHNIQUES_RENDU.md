@@ -1,5 +1,7 @@
 # Lumière de bord et portraits
 
+Le rebond, les faisceaux et les reflets ajoutés ensuite sont décrits dans le [guide 0.14](LUMIERE_014.md).
+
 Dans **Paramètres → Rendu 3D**, le profil **Cinéma** active la mesure d’exposition et la diffusion des hautes lumières si WebGL 2 propose `EXT_color_buffer_float`. Le jeu conserve le rendu direct sur les profils Économie et Équilibré et si cette extension manque.
 
 ## Voir les équipiers

@@ -122,14 +122,14 @@ export function createScene(canvas, prefs, mapId = 'orne') {
   const camera = new T.PerspectiveCamera(73, 1, 0.022, 2400)
   const rearRotation = new T.Quaternion().setFromEuler(new T.Euler(-0.085, Math.PI, 0, 'YXZ'))
   const scene = new T.Scene()
-  const world = createWorld(scene, { low, mapId })
+  const world = createWorld(scene, { low, mapId, prefs, upload: (texture) => renderer.initTexture(texture) })
   const contacts = contactDisplay(T, scene)
   const tank = createTank(scene, { low })
   const truckFrame = new T.Group()
   const cargoTarget = new T.Vector3()
   let other
   const patina = weathering(tank)
-  const post = pipeline(renderer, scene, camera, { low, cinematic })
+  const post = pipeline(renderer, scene, camera, { low, cinematic, prefs })
   const adaptive = new Resolution()
   const cadence = new FrameTimes()
   renderer.info.autoReset = false

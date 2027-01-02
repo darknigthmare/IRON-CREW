@@ -3,7 +3,7 @@ import { roadLimit, powertrain } from './mobility.js'
 import { currentLine } from './crew-briefing.js'
 import { warningPulse } from './base-warning.js'
 import { halfGauge } from './suspension.js'
-import { skyBlend } from './sky-cycle.js'
+import { skyBlend, thunder } from './sky-cycle.js'
 import { channels, groundSound, listeningFrame, servoMotion, trackMotion } from './acoustics.js'
 // Bruitages de synthèse originaux. Les sources continues sont créées au
 // premier geste et ne dépendent ni d’un téléchargement ni du framerate.
@@ -309,6 +309,13 @@ export class AudioRig {
     const speed = limit(Math.abs(s.speed) / roadLimit(s))
     const { rain } = skyBlend(s)
     const snow = s.mapId === 'cimes'
+    for (const { metres } of prev ? thunder(s, prev.time) : []) {
+      // De loin, il ne reste que le roulement grave.
+      const near = 1 - (metres - 900) / 6500
+      for (let i = 0; i < 4; i++)
+        this.pulse(this.shell, 62 + 34 * i * near, near * (0.5 - i * 0.07), 1.9 + i * 0.5, i * 0.42, 0, 0.6)
+      if (metres < 2200) this.pulse(this.shell, 640, 0.3 * near, 0.5)
+    }
     const gust = 0.7 + 0.13 * Math.cos(s.time * 0.5) + 0.17 * Math.sin(s.time)
     follow(this.shell.frequency, 710 + open * 8700, now, 0.09)
     follow(this.wind.level, (0.009 + 0.085 * open) * (gust + speed) * (snow ? 1 + rain * 0.65 : 1), now)

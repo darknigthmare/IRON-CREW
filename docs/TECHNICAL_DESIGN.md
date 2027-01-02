@@ -1,5 +1,26 @@
 # Architecture technique AAA next-gen — objectifs
 
+## État réel du prototype
+Le jeu actuel est une application web. Les sections suivantes décrivent la cible à long terme.
+
+| Domaine | Aujourd'hui | Preuve |
+| --- | --- | --- |
+| Rendu | Three.js et WebGL 2, trois niveaux de qualité, page autonome hors connexion | `npm run build`, `npm run portable` |
+| Simulation | Module JavaScript déterministe, commun au solo et au serveur | `src/sim.js`, `npm test` |
+| Réseau | Serveur Node autoritaire, 60 Hz simulés et 20 Hz transmis en différentiel | `tests/server.test.js` |
+| Contenu | Géométrie et repères calculés sans tirage variable, modèles par Git LFS | `src/terrain.js`, `src/road-events.js` |
+| Intégration continue | Tests, compilation, campagne IA et budgets de rythme à chaque demande de fusion | `.github/workflows/ci.yml` |
+| Non mesuré | GPU physique, téléphone réel, latence Internet, charge de plusieurs salons | — |
+
+Un passage à Unreal Engine 5 se décidera sur un banc comparatif. D'ici là, toute règle de jeu reste dans la simulation, sans dépendance au rendu, pour rester transposable et testable.
+
+### Ajouter un système de jeu
+1. État minimal en JSON dans la simulation, absent des modes non concernés.
+2. Validation à la reprise et compatibilité avec les anciennes sauvegardes.
+3. Commandes existantes de préférence, filtrées par poste côté serveur.
+4. Comportement de l'équipage IA à chaque poste vacant.
+5. Test écrit avant la règle, campagne IA rejouée, puis **capture regardée** : un contrôle d'état ne prouve pas qu'un objet est visible.
+
 ## Moteur
 Option cible : Unreal Engine 5, à valider après benchmark. Contrats systèmes indépendants du moteur pour permettre un prototype alternatif si nécessaire.
 
@@ -16,7 +37,9 @@ Persistence : état véhicule, équipages, campagnes, sauvegardes.
 Accessibility : sous-titres, aides à la lecture des instruments, contrôles alternatifs.
 
 ## Rendu
-Nanite (maillages éligibles), Lumen, ombres virtuelles, matériaux PBR, texturing virtuel, éclairage indirect, nuages/brouillard volumétrique. Tests explicites des coûts GPU et limitations selon matériels; simplification possible pour intérieurs complexes.
+**Jouable dans le prototype WebGL 2** : HDR, exposition, occlusion, rebond diffus et reflets en espace écran, faisceaux volumétriques, libération des textures éloignées. Mesures et limites dans le [guide 0.14](LUMIERE_014.md).
+
+**Cible en cas de passage à Unreal** : Nanite (maillages éligibles), Lumen, ombres virtuelles, matériaux PBR, texturing virtuel, éclairage indirect, nuages/brouillard volumétrique. Tests explicites des coûts GPU et limitations selon matériels; simplification possible pour intérieurs complexes.
 
 ## Optimisations
 Streaming asynchrone, World Partition, Large World Coordinates, HLOD, frustum/occlusion/backface culling, impostors, simulation LOD, batching/instancing, budgets d'animation, profiling CPU/GPU/mémoire, upscaling temporel. L'intérieur utilisé reste toujours prioritaire.

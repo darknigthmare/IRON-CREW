@@ -66,7 +66,7 @@ test('la fenêtre de visibilité évacue ses anciennes cellules en traversant le
 })
 
 test('les ombres de contact restent alignées, sans répétition à 2 km, sur une seule texture de 256 Kio', () => {
-  const { texture, refresh } = canopyShade({ buildings: [], landmarks: [], outposts: [] })
+  const { texture, refresh } = canopyShade({ buildings: [], landmarks: [], outposts: [], places: [] })
   const { data } = texture.image
   const origin = texture.userData.origin
   const tree = { x: 83, z: -6417, w: 12, h: 17 }

@@ -1,3 +1,5 @@
+import { roadTally } from './road-events.js'
+import { watchTally } from './watch-posts.js'
 import { schoolVehicles } from './mobility.js'
 import { reviewPanel } from './review-panel.js'
 import { trialPanel } from './hangar-trial.js'
@@ -137,11 +139,13 @@ export function settings(p, canBenchmark = false) {
     ${check('persistentWear', 'Conserver l’usure en campagne solo')}
     <small>La sortie suivante reprend l’état du véhicule. Révision à pied depuis Carrière → Parc.</small>
     ${check('shake', 'Vibrations de la caméra')}
+    ${check('flashes', 'Lueurs d’orage')}
     ${check('touch', 'Commandes tactiles')}
     ${check('controller', 'Manette standard')}
     <label class="row">Rendu 3D<select data-pref="quality">${['Économie', 'Équilibré', 'Cinéma', 'Auto'].map((m, i) => `<option value="${i}" ${p.quality === i ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
     ${check('adaptive', 'Résolution adaptative')}
-    <small>Le mode Cinéma active les effets avancés sur matériel compatible. Sur un appareil peu puissant, privilégiez le mode Économie.</small>
+    ${check('advanced', 'Lumière avancée (Cinéma)')}
+    <small>La lumière avancée ajoute rebonds, faisceaux des phares et reflets dans l’eau sur matériel compatible. Sur un appareil peu puissant, privilégiez le mode Économie.</small>
     <label class="row">Sensibilité<input type="range" min=".25" max="2" step=".05" value="${p.sensitivity}" data-pref="sensitivity"></label>
     <div class="actions">${canBenchmark ? btn('benchmark', 'Banc graphique', 'settings', 'flat') : ''}${btn('back', 'Terminé', 'check', 'primary')}</div>`,
   )
@@ -495,6 +499,16 @@ export function pause(session, map = false) {
   )
   if (!session.base?.blind && !s.workshop) bindCabin(session)
 }
+function roadRow(s) {
+  const { total, managed } = roadTally(s)
+  const watch = watchTally(s)
+  if (!total && !watch.total) return ''
+  const flags = watch.total
+    ? `<div class="row">Fanions de veille relevés <b>${watch.seen} / ${watch.total}</b></div>`
+    : ''
+  const rounds = s.road.rounds ? ` · ${s.road.rounds} obus récupérés` : ''
+  return `<div class="row">Imprévus de route maîtrisés <b>${managed} / ${total}${rounds}</b></div>${flags}`
+}
 export function report({ s, code, recorder }, log, awards = []) {
   const next = nextMission(sectorLog(log, s.mapId))
   const nextButton =
@@ -521,6 +535,7 @@ export function report({ s, code, recorder }, log, awards = []) {
     <div class="row">Tirs effectués <b>${s.shots}</b></div>
     ${s.resupplied ? `<div class="row">Munitions reçues à l’atelier <b>${s.resupplied}</b></div>` : ''}
     ${s.operation === 'traversee' && s.decision ? `<div class="row">Zone affaissée <b>${s.decision === 'detour' ? 'Contournée' : 'Chenilles touchées'}</b></div>` : ''}
+    ${roadRow(s)}
     <div class="row">Réparations <b>${s.repairs || 0}</b></div>
     ${awards.map((id) => `<p class="earned">${icon('medal')} ${badges[id][0]}</p>`).join('')}
     ${!s.interventions && s.mapId !== 'chaine' && !next && s.phase === 'won' && s.operation !== 'custom' ? '<h3>Campagne du secteur terminée</h3>' : ''}

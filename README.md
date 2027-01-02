@@ -1,6 +1,6 @@
 # IRON CREW
 
-**Tank Warfare Crew Simulator — bible de conception v1.0**
+**Tank Warfare Crew Simulator — bible de conception v1.2**
 
 > On ne joue pas un tank : on vit à l'intérieur d'un blindé avec son équipage.
 
@@ -24,6 +24,38 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 4. Interiors/exteriors synchronisés, géométrie à l'échelle, animation des interactions à bord et à l'extérieur.
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
+
+## À chacun sa tâche · 0.16.0
+
+En route, le tireur relève des fanions de veille qui annoncent le prochain imprévu, et le chargeur arrime les obus avant les ornières. Au retour de **Longue Veille**, un troupeau traverse la chaussée. Les éoliennes tournent et les oiseaux s'envolent au passage du char.
+
+[Règles, mesures et limites](docs/VEILLE_016.md) · [Vingt prochaines propositions](docs/PRIORITES_016.md)
+
+![Troupeau arrêté sur la route](docs/images/troupeau-016.jpg)
+
+## Route vivante · 0.15.0
+
+Un arbre couché demande une décision aux quatre postes : arrêt, désignation, obus explosif et tir, ou passage au pas. Cinquante lieux-dits bordent les routes et figurent sur la carte. Le sol se détrempe, la brume remplit les creux et l'orage éclaire la route.
+
+[Règles, mesures et limites](docs/ROUTE_015.md) · [Vingt prochaines propositions](docs/PRIORITES_015.md)
+
+![Arbre en travers de la route, puis dégagé](docs/images/arbre-015.jpg)
+
+## Lumière et streaming · 0.14.0
+
+En rendu **Cinéma**, les phares percent la brume, le char se reflète dans les flaques et les surfaces éclairées renvoient leur lumière. Les textures des lieux quittés sont libérées pendant la route. L’option **Lumière avancée** coupe ces effets.
+
+[Fonctionnement, mesures et limites](docs/LUMIERE_014.md) · [Vingt prochaines propositions](docs/PRIORITES_014.md)
+
+![Phares du Bélier de nuit, sans puis avec la lumière avancée](docs/images/lumiere-nuit-014.jpg)
+
+## Décider en route · 0.13.0
+
+Dans **La Traversée** et **Longue Veille**, des ornières, des réserves et des bruits mécaniques demandent une décision entre les haltes. Le chef ralentit avec **L**, s’arrête avec **O** et fait réparer avec **R**. Les lieux reconnus à l’aller restent sur la carte pour le retour.
+
+[Guide, mesures et limites](docs/ROUTE_013.md) · [Vingt prochaines propositions](docs/PRIORITES_013.md)
+
+![Panneau d’ornières sur la route du Val d’Orne](docs/images/ornieres-013.jpg)
 
 ## Piloter à l’interphone · 0.12.0
 
@@ -184,4 +216,4 @@ Lors d’une coupure, le poste reste réservé vingt secondes et le même onglet
 
 ### Vérification et périmètre
 
-`npm test` exécute les tests de jeu, géométrie, réseau et reprise. Le [bilan illustré de la version 0.2](docs/VERSION_02.md) compare les résultats à la bible et indique les limites du rendu web. Le [bilan de la version 0.1](docs/PROTOTYPE.md) reste disponible pour comparaison.
+`npm test` exécute les tests de jeu, géométrie, réseau et reprise. Lancez `git lfs pull` avant, sinon les contrôles du musée échouent. `node scripts/check-rhythm.mjs` mesure le rythme des longues missions. GitHub rejoue ces contrôles à chaque demande de fusion. Le [bilan illustré de la version 0.2](docs/VERSION_02.md) compare les résultats à la bible et indique les limites du rendu web. Le [bilan de la version 0.1](docs/PROTOTYPE.md) reste disponible pour comparaison.

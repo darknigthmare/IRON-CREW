@@ -12,6 +12,7 @@ import { halfGauge } from './suspension.js'
 import { advanceConvoy, truckContact, convoyState } from './convoy.js'
 import { requestStop } from './free-drive.js'
 import { isMapId, terrainFor } from './terrain.js'
+import { groundWater } from './sky-cycle.js'
 
 import {
   OPERATIONS,
@@ -27,6 +28,8 @@ import {
 } from './missions.js'
 import { say, updateMission, objective, breakdown } from './mission-flow.js'
 import { rolesFor } from './crew-roles.js'
+import { giveUp, roadOrders, roadState, roadTarget, stow, treeHit, updateRoad } from './road-events.js'
+import { updateWatch } from './watch-posts.js'
 import {
   bendSpeed,
   crewOrders,
@@ -136,6 +139,7 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
     trackLeft: 0,
     trackRight: 0,
     ...(operation === 'escorte' ? convoyState(terrainFor(mapId)) : {}),
+    ...(roadState(mode, operation) ? { road: roadState(mode, operation) } : {}),
     ...(interventions ? interventionState(terrainFor(mapId), options.waitingTeam, options.flood) : {}),
     engine: false,
     hold: free,
@@ -246,6 +250,8 @@ function detour(s, terrain) {
 }
 
 function driveAI(s, terrain) {
+  const road = roadOrders(s, terrain)
+  if (road.halt) return { brake: !parked(s) }
   if (s.obstructed && distance(s, s.goal) < 6) s.obstructed = false
   if (s.hold || (s.arrived && !s.obstructed) || s.incident || s.time < 1.2) return { brake: !parked(s) }
   if (!s.engine) {
@@ -283,7 +289,10 @@ function driveAI(s, terrain) {
   const radius = Math.max(4, Math.hypot(x - s.x, z - s.z))
   const gain = clamp((2 * speed) / (radius * steeringRate(speed)), 1.7, 5)
   const drive =
-    d < 6 ? 0 : Math.min(pace(s), s.bendSpeed ?? 16, Math.sqrt(Math.max(0, d - 5) * 7)) / roadLimit(s)
+    d < 6
+      ? 0
+      : Math.min(road.slow ? 6 : 16, pace(s), s.bendSpeed ?? 16, Math.sqrt(Math.max(0, d - 5) * 7)) /
+        roadLimit(s)
   return { drive: drive * clamp(1 - Math.abs(turn), 0, 1), steer: clamp(turn * gain, -1, 1) }
 }
 
@@ -332,7 +341,15 @@ function moveHull(s, input, dt, terrain, command) {
     : 0
   const braking = !targetSpeed || s.speed * targetSpeed < 0 || Math.abs(targetSpeed) < Math.abs(s.speed)
   // En montagne les précipitations sont des chutes de neige.
-  let grip = s.weather !== 'rain' ? 1 : s.mapId === 'cimes' ? (road ? 0.79 : 0.64) : road ? 0.87 : 0.73
+  // Ailleurs la pluie détrempe peu à peu le sol, surtout hors de la route empierrée.
+  let grip =
+    s.mapId === 'cimes'
+      ? s.weather !== 'rain'
+        ? 1
+        : road
+          ? 0.79
+          : 0.64
+      : 1 - (road ? 0.13 : 0.36) * groundWater(s)
   if (!road && s.groundReports) {
     for (const r of Object.values(s.groundReports)) if (distance(s, r.mud) < 7) grip *= r.grip ?? 1
   }
@@ -399,7 +416,7 @@ function moveHull(s, input, dt, terrain, command) {
 
 function loader(s, input, dt) {
   if (s.loading > 0) {
-    s.loading = Math.min(1, s.loading + dt / 2.2)
+    s.loading = Math.min(1, s.loading + dt / (s.road?.loose ? 4.4 : 2.2))
     if (s.loading === 1) {
       s.round = s.carried
       s.carried = ''
@@ -414,6 +431,22 @@ function loader(s, input, dt) {
     s.carried = take
   }
   const load = input ? has(input, 'load') : !s.incident && !s.recoil
+  // Mains libres, la même touche arrime ou range la soute.
+  if (load && !take && (!input || s.round || !s.ammo || s.road?.active?.kind === 'rut' || s.road?.loose))
+    if (stow(s, !!input, say) && input) return
+  // L'obus en place retourne dans la soute si le chargeur en tient un autre.
+  if (
+    load &&
+    s.round &&
+    s.carried &&
+    s.carried !== s.round &&
+    !s.recoil &&
+    (input || roadTarget(s)?.marked)
+  ) {
+    say(s, 'loader', (s.round === 'AP' ? 'Perforant' : 'Explosif') + ' extrait. Je charge l’autre.')
+    if (!isFree(s)) s.ammo++
+    s.round = ''
+  }
   if (s.carried && !s.round && load) s.loading = 0.001
   else if (has(input, 'load'))
     say(s, 'loader', s.round ? 'Culasse déjà chargée.' : 'Saisir une munition avant de charger.')
@@ -474,6 +507,8 @@ function shotDirection(s) {
   }
 }
 
+const MISS = -1,
+  TRUNK = -2
 function fire(s, automatic = false) {
   if (!s.round || s.recoil) {
     say(s, 'gunner', 'En attente du chargement.')
@@ -485,7 +520,7 @@ function fire(s, automatic = false) {
   const ray = shotDirection(s)
   const point = (d) => ({ x: s.x + ray.x * d, y: s.y + 2.23 + ray.y * d, z: s.z + ray.z * d })
   let range = 650,
-    index = -1
+    index = MISS
   for (const [i, t] of s.targets.entries()) {
     if (t.active === false || t.down || t.stage !== s.stage) continue
     const d = ray.x * (t.x - s.x) + ray.y * (t.y + 2 - s.y - 2.23) + ray.z * (t.z - s.z)
@@ -496,17 +531,28 @@ function fire(s, automatic = false) {
       index = i
     }
   }
+  // Le tronc couché se vise comme un disque, sans compter dans l'exercice.
+  const trunk = roadTarget(s)
+  if (Number.isFinite(trunk?.x)) {
+    const d = ray.x * (trunk.x - s.x) + ray.y * (trunk.y + 2 - s.y - 2.23) + ray.z * (trunk.z - s.z)
+    const p = point(d)
+    if (d > 5 && d < range && Math.hypot(p.x - trunk.x, p.y - trunk.y - 2, p.z - trunk.z) < 3) {
+      range = d
+      index = TRUNK
+    }
+  }
   for (let d = 5; d < range - 1; d += 1.5) {
     const p = point(d)
     if (p.y <= height(p.x, p.z) || blocked(p.x, p.z, 0)) {
       range = d
-      index = -1
+      index = MISS
       break
     }
   }
   // Un tir IA ne doit pas épuiser le stock contre un obstacle si le
   // conducteur a choisi une halte masquée par une tente ou un camion.
-  if (automatic && index < 0) {
+  if (automatic && index === MISS) {
+    if (trunk) return giveUp(s, say)
     if (!s.obstructed) say(s, 'gunner', 'Vue masquée. Conducteur, recentrez le char sur la route.')
     s.obstructed = true
     s.retrySight = s.time + 0.5
@@ -514,10 +560,11 @@ function fire(s, automatic = false) {
   }
   if (s.obstructed) s.obstructed = false
   const impact = point(range)
-  s.shot = { id: ++s.shots, ...impact, hit: index >= 0, round: s.round, time: s.time }
+  s.shot = { id: ++s.shots, ...impact, hit: index !== MISS, round: s.round, time: s.time }
   s.round = ''
   s.recoil = 1
-  if (index >= 0) {
+  if (index === TRUNK) treeHit(s, s.shot.round, say)
+  else if (index >= 0) {
     s.targets[index].down = true
     if (s.marked === index) s.marked = -1
     s.hits++
@@ -535,12 +582,14 @@ function aim(s, inputs, dt) {
     if (has(input, 'fire')) fire(s)
   } else {
     if (s.incident || crewOutside(s, inputs)) return
-    const target = tracking(s)
+    // Un disque ou un tronc à tirer passe avant la veille.
+    const shooting = tracking(s)
+    const target = shooting ?? (s.arrived ? undefined : s.road?.watch)
     const { turn, lift } = target ? aimAt(s, target) : { turn: -s.turret, lift: -s.elevation }
     s.turret = angle(s.turret + clamp(turn, -dt * TURN_RATE, dt * TURN_RATE))
     s.elevation = clamp(s.elevation + clamp(lift, -dt * LIFT_RATE, dt * LIFT_RATE), -0.31, 0.48)
     if (
-      target &&
+      shooting &&
       !s.holdFire &&
       s.round &&
       !s.recoil &&
@@ -586,6 +635,8 @@ export function step(s, inputs, dt) {
   if (locked) s.speed = s.steering = 0
   moveHull(s, locked ? { actions: ['brake'] } : cabinDriver(s, inputs.driver), dt, terrain, command)
   if (s.operation === 'escorte') advanceConvoy(s, terrain, dt, say)
+  updateRoad(s, inputs, terrain, dt, say)
+  updateWatch(s, inputs, terrain, aimAt, dt, say)
   guideDriver(s, inputs, say, terrain)
   if (!automatic) loader(s, inputs.loader, dt)
   if (s.operation !== 'iris') animateTargets(s)
