@@ -494,7 +494,7 @@ function stations(scene, kit, terrain) {
   }
 }
 
-export function createWorld(scene, { low = false, mapId = 'orne' } = {}) {
+export function createWorld(scene, { low = false, mapId = 'orne', upload } = {}) {
   const terrain = terrainFor(mapId)
   const maps = surfaces(low, terrain)
   const grove = vegetation(scene, low, terrain)
@@ -547,6 +547,7 @@ export function createWorld(scene, { low = false, mapId = 'orne' } = {}) {
       // de détail du mode Économie. La nappe locale reste opaque.
       if (glass) scene.fog.density = s.weather === 'rain' ? 0.0059 : s.weather === 'dusk' ? 0.0039 : 0.00245
       if (mist) scene.fog.density = Math.hypot(scene.fog.density, mist)
+      kit.stream(camera, dt, upload)
       kit.cull(camera, indoors, view)
       updateWeather(s, camera)
       updateHangar(camera, dt, s)

@@ -196,6 +196,16 @@ function terrain(scene, noise, low, sky, maps, ao, region) {
       #endif
       #include <opaque_fragment>`,
     )
+    // Part miroir lue par les reflets en espace écran du profil Cinéma.
+    // L'alpha d'une matière opaque n'intervient dans aucun autre rendu.
+    if (!low)
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `#include <opaque_fragment>
+        #if !SNOW
+          gl_FragColor.a = 1. - smoothstep(.12,.7,puddles)*.96;
+        #endif`,
+      )
     // Un prélèvement directionnel sert aussi à l'occlusion du ciel. Effacer
     // les ombres sur les bords de la projection évite une coupure carrée
     // lors du franchissement d'un bosquet, surtout en vue aérienne.
@@ -395,6 +405,7 @@ export function landscape(scene, low, maps, ao, region) {
   sun.shadow.normalBias = 0.018
   const ambient = new THREE.HemisphereLight(0xd6e7ff, 0xa69987, 1.65)
   scene.add(sun, sun.target, ambient)
+  scene.userData.sun = sun
   scene.fog = new THREE.FogExp2(0xe4ddca, low ? 0.0067 : 0.0037)
   const sky = skyDome(scene, noise, direction, scene.fog.color, low, region.id)
   const ground = terrain(scene, noise, low, sky.material.uniforms, maps, ao, region)

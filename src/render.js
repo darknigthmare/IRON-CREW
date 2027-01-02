@@ -4,6 +4,7 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { photometry, metering } from './photometry.js'
 import { lightCycle, shedCover } from './sky-cycle.js'
+import { depthChunk, lightTransport, transportTier } from './light-transport.js'
 
 // Linear HDR until the final pass. Use the actual camera projection for
 // near-cockpit contact shadows, including the gunner's narrow field of view.
@@ -13,6 +14,7 @@ function finishPass() {
     depthTexture: new T.DepthTexture(1, 1, T.UnsignedIntType),
   })
   const meter = photometry(target.texture)
+  const transport = lightTransport(target)
   const uniforms = {
     tDiffuse: { value: target.texture },
     depthSampler: { value: target.depthTexture },
@@ -22,14 +24,22 @@ function finishPass() {
     eye: { value: null },
     glow: { value: meter.glow },
     samples: { value: 14 },
+    bounce: { value: null },
+    air: { value: null },
+    projection: { value: new T.Matrix4() },
+    planes: { value: new T.Vector2() },
+    advanced: { value: 0 },
   }
   const frag =
     FXAAShader.fragmentShader.split('void main()')[0] +
     `
-    uniform sampler2D depthSampler, eye, glow;
+    uniform sampler2D eye, glow, bounce, air;
     uniform int samples;
-    uniform mat4 inverseProjection;
-    uniform float exposure;
+    uniform mat4 projection;
+    uniform float exposure, advanced;
+    ` +
+    depthChunk +
+    `
     vec3 positionAt(vec2 uv) {
       float d = texture2D(depthSampler,uv).r;
       vec4 v = inverseProjection * vec4(uv*2.-1.,d*2.-1.,1.);
@@ -59,9 +69,80 @@ function finishPass() {
       return 1.-min(.46,occ*2.45/float(samples))*(1.-smoothstep(27.,55.,-p.z));
     }
 
+    // Agrandissement guidé par la profondeur. Neuf voisins effacent aussi le
+    // grain restant des rayons sans déborder sur une silhouette.
+    void upscale(float z, out vec3 light, out vec3 haze) {
+      vec2 texel=1./vec2(textureSize(bounce,0));
+      light=haze=vec3(0.);
+      float total=0.,airy=0.;
+      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+        vec2 o=vec2(float(x),float(y));
+        vec4 b=texture2D(bounce,vUv+o*texel*1.5);
+        float k=exp(-dot(o,o)*.42);
+        float w=k*(.0001+exp(-abs(b.a-z)/(.012*z+.006)));
+        float v=k*(.03+exp(-abs(b.a-z)/(.2*z+.05)));
+        light+=b.rgb*w;
+        haze+=texture2D(air,vUv+o*texel*1.5).rgb*v;
+        total+=w;
+        airy+=v;
+      }
+      light/=total;
+      haze/=airy;
+    }
+
+    // Le sol et l'eau écrivent leur part miroir dans l'alpha du tampon HDR.
+    // Sans surface trouvée, le reflet du ciel déjà peint par la matière reste.
+    vec3 mirror(vec3 rgb, vec3 p, float wet) {
+      vec3 n=normalAt(vUv,p,resolution);
+      vec3 dir=reflect(normalize(p),n);
+      float fresnel=.1+.9*pow(1.-clamp(dot(n,-normalize(p)),0.,1.),4.);
+      float jitter=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+      float span=clamp(-p.z*1.6,4.,70.),before=0.;
+      vec3 origin=p+n*max(.01,-p.z*.003);
+      for(int i=0;i<26;i++){
+        float f=(float(i)+.4+.6*jitter)/26.;
+        float t=span*f*f;
+        vec3 q=origin+dir*t;
+        if(q.z>-planes.x)break;
+        vec4 clip=projection*vec4(q,1.);
+        vec2 uv=clip.xy/clip.w*.5+.5;
+        if(min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y))<=0.)break;
+        float gap=-q.z-viewDepth(uv);
+        if(gap>0.){
+          if(gap>.35+(t-before)*1.6){before=t;continue;}
+          float a=before,b=t;
+          for(int k=0;k<5;k++){
+            float m=.5*(a+b);
+            vec4 c=projection*vec4(origin+dir*m,1.);
+            uv=c.xy/c.w*.5+.5;
+            if(-(origin+dir*m).z>viewDepth(uv))b=m;else a=m;
+          }
+          vec2 rim=min(uv,1.-uv);
+          float fade=smoothstep(0.,.09,min(rim.x,rim.y))*(1.-smoothstep(.72,1.,f));
+          vec3 seen=min(texture2D(tDiffuse,uv).rgb,vec3(6.));
+          return mix(rgb,seen,clamp(wet*fresnel*1.9,0.,.9)*fade);
+        }
+        before=t;
+      }
+      return rgb;
+    }
+
     void main() {
       vec3 point=positionAt(vUv);
-      vec3 rgb=ApplyFXAA(tDiffuse,resolution,vUv).rgb*contact(point);
+      vec3 rgb=ApplyFXAA(tDiffuse,resolution,vUv).rgb;
+      if(advanced>0.){
+        float wet=1.-texture2D(tDiffuse,vUv).a;
+        if(wet>.02)rgb=mirror(rgb,point,wet);
+      }
+      rgb*=contact(point);
+      if(advanced>0.){
+        vec3 light,haze;
+        upscale(-point.z,light,haze);
+        // L'albédo n'est pas conservé. Sa teinte vient de la couleur finale.
+        float top=max(max(rgb.r,rgb.g),rgb.b);
+        vec3 tint=rgb/(top+.03)*mix(.16,.5,smoothstep(.0,.5,top));
+        rgb+=light*tint*1.25+haze;
+      }
       float gain = exp2(texture2D(eye, vec2(.5)).r) * exposure;
       float level = max(0., log2(1. / (resolution.y * 810.)));
       vec3 glare = .55 * textureLod(glow, vUv, level + .6).rgb
@@ -91,7 +172,7 @@ function finishPass() {
   })
   const screen = new FullScreenQuad(material)
   return {
-    render(renderer, scene, camera, exposure, s, role, view, dt, scale) {
+    render(renderer, scene, camera, exposure, s, role, view, dt, scale, enabled) {
       const { width, height } = renderer.domElement
       target.setSize(width, height)
       uniforms.resolution.value.set(1 / width, 1 / height)
@@ -101,12 +182,25 @@ function finishPass() {
       uniforms.samples.value = scale < 0.84 ? 8 : 14
       renderer.setRenderTarget(target)
       renderer.render(scene, camera)
+      const tier = enabled ? transportTier(scale) : null
+      uniforms.advanced.value = Number(!!tier)
+      if (tier) {
+        const [bounce, air] = transport.render(renderer, scene, camera, s, role, view, tier)
+        uniforms.bounce.value = bounce
+        uniforms.air.value = air
+        uniforms.projection.value.copy(camera.projectionMatrix)
+      } else transport.reset()
+      uniforms.planes.value.set(camera.near, camera.far)
       uniforms.eye.value = meter.measure(renderer, width, height, s, role, view, dt, profile)
       renderer.setRenderTarget(null)
       screen.render(renderer)
     },
-    reset: meter.reset,
+    reset() {
+      meter.reset()
+      transport.reset()
+    },
     dispose() {
+      transport.dispose()
       meter.dispose()
       screen.dispose()
       material.dispose()
@@ -115,7 +209,7 @@ function finishPass() {
   }
 }
 
-export function pipeline(renderer, scene, camera, { low, cinematic }) {
+export function pipeline(renderer, scene, camera, { low, cinematic, prefs = {} }) {
   const halfFloat = renderer.extensions.has('EXT_color_buffer_float')
   const film = cinematic && halfFloat ? finishPass() : null
   renderer.domElement.dataset.metering = film ? 'hdr' : 'off'
@@ -136,7 +230,19 @@ export function pipeline(renderer, scene, camera, { low, cinematic }) {
       const { day, overcast, dusk, night } = lightCycle(s)
       const light = day * 0.36 + overcast * 0.29 + dusk * 0.13 + night * 0.055
       scene.environmentIntensity = T.MathUtils.lerp(light, 0.29, inShed)
-      if (film) film.render(renderer, scene, camera, 1.04 + inShed * 0.075, s, role, view, dt, scale)
+      if (film)
+        film.render(
+          renderer,
+          scene,
+          camera,
+          1.04 + inShed * 0.075,
+          s,
+          role,
+          view,
+          dt,
+          scale,
+          prefs.advanced !== false,
+        )
       else renderer.render(scene, camera)
     },
     restore() {
@@ -148,6 +254,9 @@ export function pipeline(renderer, scene, camera, { low, cinematic }) {
       film?.dispose()
       probe?.dispose()
     },
-    name: film ? 'HDR · AO · FXAA' : low ? 'Économie' : 'Standard',
+    get name() {
+      if (!film) return low ? 'Économie' : 'Standard'
+      return prefs.advanced === false ? 'HDR · AO · FXAA' : 'HDR · AO · Rebond · Volumes · Reflets · FXAA'
+    },
   }
 }

@@ -66,6 +66,7 @@ const prefs = {
   shake: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   controller: true,
   adaptive: true,
+  advanced: true,
   livery: 'olive',
   vehicle: 'belier',
   sensitivity: 1,

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { rng } from './world-art.js'
 import { foundation } from './world-placement.js'
 import { siding } from './world-materials.js'
+import { Residency } from './streaming.js'
 
 // Projected, metre-scale surface maps. Each material family shares geometry
 // per cell, with detail groups only visible inside their draw distance.
@@ -157,6 +158,20 @@ export function props(scene, low, textures) {
       }
     }
   }
+  // Les plaques portent une texture propre à leur lieu. Les autres matières
+  // sont communes à tout le secteur et restent résidentes.
+  let residency
+  function stream(camera, dt, upload) {
+    if (!residency) {
+      residency = new Residency(upload)
+      for (const { group, bounds } of cells.values()) {
+        const maps = group.children.filter((mesh) => mesh.userData.face).map((mesh) => mesh.material.map)
+        if (maps.length) residency.add(bounds, maps)
+      }
+    }
+    residency.update(camera.position, dt)
+    return residency
+  }
   const detail = (...args) => shape(cube, trim, ...args)
   const trim = siding(textures, 'steel')
   return {
@@ -171,6 +186,7 @@ export function props(scene, low, textures) {
     snow,
     bake,
     cull,
+    stream,
     wall,
     roof,
     gable,

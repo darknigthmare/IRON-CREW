@@ -95,7 +95,7 @@ Pas d'intérieur copié sans raison, pas de véhicule aux proportions approximat
 Steel Crew, Gunner HEAT PC!, War Thunder, IL-2 Tank Crew, Squad, Hell Let Loose, Arma Reforger, Alien Isolation.
 
 ## Statut
-Document de design : les éléments décrits sont des **exigences et pistes**, non des implémentations déjà existantes. Le [guide 0.13](ROUTE_013.md) et le [README](../README.md) décrivent ce qui est jouable.
+Document de design : les éléments décrits sont des **exigences et pistes**, non des implémentations déjà existantes. Le [guide 0.13](ROUTE_013.md), le [guide 0.14](LUMIERE_014.md) et le [README](../README.md) décrivent ce qui est jouable.
 
 ## Historique
 - **v1.1** : promesse, anti-objectifs, trois échelles de jeu, règles de décision, responsabilités en route et budgets de rythme.

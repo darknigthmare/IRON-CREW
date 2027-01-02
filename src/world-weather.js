@@ -182,6 +182,7 @@ export function headlights(scene) {
     rig.add(lamp, lamp.target, front, rear, bloom)
   }
   scene.add(rig)
+  scene.userData.lamps = lamps
   const eye = new THREE.Vector3()
   const origin = new THREE.Vector3(0, 1.47, -3.32)
   return (s, active, camera) => {

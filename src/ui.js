@@ -142,7 +142,8 @@ export function settings(p, canBenchmark = false) {
     ${check('controller', 'Manette standard')}
     <label class="row">Rendu 3D<select data-pref="quality">${['Économie', 'Équilibré', 'Cinéma', 'Auto'].map((m, i) => `<option value="${i}" ${p.quality === i ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
     ${check('adaptive', 'Résolution adaptative')}
-    <small>Le mode Cinéma active les effets avancés sur matériel compatible. Sur un appareil peu puissant, privilégiez le mode Économie.</small>
+    ${check('advanced', 'Lumière avancée (Cinéma)')}
+    <small>La lumière avancée ajoute rebonds, faisceaux des phares et reflets dans l’eau sur matériel compatible. Sur un appareil peu puissant, privilégiez le mode Économie.</small>
     <label class="row">Sensibilité<input type="range" min=".25" max="2" step=".05" value="${p.sensitivity}" data-pref="sensitivity"></label>
     <div class="actions">${canBenchmark ? btn('benchmark', 'Banc graphique', 'settings', 'flat') : ''}${btn('back', 'Terminé', 'check', 'primary')}</div>`,
   )

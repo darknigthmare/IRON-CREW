@@ -50,7 +50,8 @@ export function estuary(scene, grid, level, noise, direction, time, weather, dus
         float wash=1.-smoothstep(.06,.27,depth+chop.x*.09);
         c+=haze*wash*smoothstep(-.13,.37,current.y+chop.y)*.36;
         float fog=1.-exp(-range*range*density*density);
-        gl_FragColor=vec4(mix(c,haze,fog),1.);
+        // L'alpha transmet la part miroir aux reflets du profil Cinéma.
+        gl_FragColor=vec4(mix(c,haze,fog),.16+.84*fog);
         #include <colorspace_fragment>
       }
     `,

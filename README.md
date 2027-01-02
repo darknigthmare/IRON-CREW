@@ -25,6 +25,14 @@ Jeu de simulation blindée réaliste, FPS, coopératif et solo, avec équipages 
 5. Qualité AAA comme standard de conception à atteindre, jamais comme qualité déjà obtenue.
 6. Fonctionnalités et performances validées par des tests, pas seulement annoncées.
 
+## Lumière et streaming · 0.14.0
+
+En rendu **Cinéma**, les phares percent la brume, le char se reflète dans les flaques et les surfaces éclairées renvoient leur lumière. Les textures des lieux quittés sont libérées pendant la route. L’option **Lumière avancée** coupe ces effets.
+
+[Fonctionnement, mesures et limites](docs/LUMIERE_014.md) · [Vingt prochaines propositions](docs/PRIORITES_014.md)
+
+![Phares du Bélier de nuit, sans puis avec la lumière avancée](docs/images/lumiere-nuit-014.jpg)
+
 ## Décider en route · 0.13.0
 
 Dans **La Traversée** et **Longue Veille**, des ornières, des réserves et des bruits mécaniques demandent une décision entre les haltes. Le chef ralentit avec **L**, s’arrête avec **O** et fait réparer avec **R**. Les lieux reconnus à l’aller restent sur la carte pour le retour.

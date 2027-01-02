@@ -37,7 +37,9 @@ Persistence : état véhicule, équipages, campagnes, sauvegardes.
 Accessibility : sous-titres, aides à la lecture des instruments, contrôles alternatifs.
 
 ## Rendu
-Nanite (maillages éligibles), Lumen, ombres virtuelles, matériaux PBR, texturing virtuel, éclairage indirect, nuages/brouillard volumétrique. Tests explicites des coûts GPU et limitations selon matériels; simplification possible pour intérieurs complexes.
+**Jouable dans le prototype WebGL 2** : HDR, exposition, occlusion, rebond diffus et reflets en espace écran, faisceaux volumétriques, libération des textures éloignées. Mesures et limites dans le [guide 0.14](LUMIERE_014.md).
+
+**Cible en cas de passage à Unreal** : Nanite (maillages éligibles), Lumen, ombres virtuelles, matériaux PBR, texturing virtuel, éclairage indirect, nuages/brouillard volumétrique. Tests explicites des coûts GPU et limitations selon matériels; simplification possible pour intérieurs complexes.
 
 ## Optimisations
 Streaming asynchrone, World Partition, Large World Coordinates, HLOD, frustum/occlusion/backface culling, impostors, simulation LOD, batching/instancing, budgets d'animation, profiling CPU/GPU/mémoire, upscaling temporel. L'intérieur utilisé reste toujours prioritaire.
