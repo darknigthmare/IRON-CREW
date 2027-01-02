@@ -1,3 +1,4 @@
+import { roadTally } from './road-events.js'
 import { schoolVehicles } from './mobility.js'
 import { reviewPanel } from './review-panel.js'
 import { trialPanel } from './hangar-trial.js'
@@ -495,6 +496,12 @@ export function pause(session, map = false) {
   )
   if (!session.base?.blind && !s.workshop) bindCabin(session)
 }
+function roadRow(s) {
+  const { total, managed } = roadTally(s)
+  if (!total) return ''
+  const rounds = s.road.rounds ? ` · ${s.road.rounds} obus récupérés` : ''
+  return `<div class="row">Imprévus de route maîtrisés <b>${managed} / ${total}${rounds}</b></div>`
+}
 export function report({ s, code, recorder }, log, awards = []) {
   const next = nextMission(sectorLog(log, s.mapId))
   const nextButton =
@@ -521,6 +528,7 @@ export function report({ s, code, recorder }, log, awards = []) {
     <div class="row">Tirs effectués <b>${s.shots}</b></div>
     ${s.resupplied ? `<div class="row">Munitions reçues à l’atelier <b>${s.resupplied}</b></div>` : ''}
     ${s.operation === 'traversee' && s.decision ? `<div class="row">Zone affaissée <b>${s.decision === 'detour' ? 'Contournée' : 'Chenilles touchées'}</b></div>` : ''}
+    ${roadRow(s)}
     <div class="row">Réparations <b>${s.repairs || 0}</b></div>
     ${awards.map((id) => `<p class="earned">${icon('medal')} ${badges[id][0]}</p>`).join('')}
     ${!s.interventions && s.mapId !== 'chaine' && !next && s.phase === 'won' && s.operation !== 'custom' ? '<h3>Campagne du secteur terminée</h3>' : ''}

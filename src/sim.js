@@ -27,6 +27,7 @@ import {
 } from './missions.js'
 import { say, updateMission, objective, breakdown } from './mission-flow.js'
 import { rolesFor } from './crew-roles.js'
+import { roadOrders, roadState, updateRoad } from './road-events.js'
 import {
   bendSpeed,
   crewOrders,
@@ -136,6 +137,7 @@ export function createSim(mode = 'mission', weather = 'clear', options = {}) {
     trackLeft: 0,
     trackRight: 0,
     ...(operation === 'escorte' ? convoyState(terrainFor(mapId)) : {}),
+    ...(roadState(mode, operation) ? { road: roadState(mode, operation) } : {}),
     ...(interventions ? interventionState(terrainFor(mapId), options.waitingTeam, options.flood) : {}),
     engine: false,
     hold: free,
@@ -246,6 +248,8 @@ function detour(s, terrain) {
 }
 
 function driveAI(s, terrain) {
+  const road = roadOrders(s, terrain)
+  if (road.halt) return { brake: !parked(s) }
   if (s.obstructed && distance(s, s.goal) < 6) s.obstructed = false
   if (s.hold || (s.arrived && !s.obstructed) || s.incident || s.time < 1.2) return { brake: !parked(s) }
   if (!s.engine) {
@@ -283,7 +287,10 @@ function driveAI(s, terrain) {
   const radius = Math.max(4, Math.hypot(x - s.x, z - s.z))
   const gain = clamp((2 * speed) / (radius * steeringRate(speed)), 1.7, 5)
   const drive =
-    d < 6 ? 0 : Math.min(pace(s), s.bendSpeed ?? 16, Math.sqrt(Math.max(0, d - 5) * 7)) / roadLimit(s)
+    d < 6
+      ? 0
+      : Math.min(road.slow ? 6 : 16, pace(s), s.bendSpeed ?? 16, Math.sqrt(Math.max(0, d - 5) * 7)) /
+        roadLimit(s)
   return { drive: drive * clamp(1 - Math.abs(turn), 0, 1), steer: clamp(turn * gain, -1, 1) }
 }
 
@@ -586,6 +593,7 @@ export function step(s, inputs, dt) {
   if (locked) s.speed = s.steering = 0
   moveHull(s, locked ? { actions: ['brake'] } : cabinDriver(s, inputs.driver), dt, terrain, command)
   if (s.operation === 'escorte') advanceConvoy(s, terrain, dt, say)
+  updateRoad(s, inputs, terrain, dt, say)
   guideDriver(s, inputs, say, terrain)
   if (!automatic) loader(s, inputs.loader, dt)
   if (s.operation !== 'iris') animateTargets(s)

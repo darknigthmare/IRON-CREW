@@ -15,6 +15,8 @@ Les noms du tableau correspondent au Val d’Orne. Les [autres secteurs](GRANDS_
 | Longue Veille | 65 min | Partez vers l’Abbaye, faites réviser le char et complétez les munitions à la Scierie. Réparez la radio au nord et rentrez au pas de tir. |
 | [Convoi Aurore](CONVOI_AURORE.md) | 24 min | Restez à moins de 125 m du camion. Relevez le signal, validez les disques mobiles et déchargez au convoi. Traitez la chenille, défendez la Scierie puis confirmez la seconde livraison. |
 
+Entre les haltes de La Traversée et de Longue Veille, des [imprévus de route](ROUTE_013.md) demandent de ralentir, de s’arrêter ou de réparer.
+
 En reconnaissance, le chef ouvre l’écoutille avec **F**, observe **quatre secondes** à l’arrêt puis confirme avec **Espace**. L’équipage dispose d’un obus engagé et de dix-huit en réserve. Le terrain d’essai offre une réserve illimitée et **T** réarme ses trois cibles.
 
 | Variante | Équipage | Chargement |

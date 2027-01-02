@@ -28,7 +28,7 @@ function exercise(mapId, vehicle, operation, hz, custom) {
     assert.ok(onRoad(s.x, s.z), name)
     assert.equal(s.y, height(s.x, s.z), name)
     const inVehicle = s.ammo + (s.carried ? 1 : 0) + (s.round ? 1 : 0)
-    assert.equal(inVehicle + s.shots, 19 + (s.resupplied ?? 0), name)
+    assert.equal(inVehicle + s.shots, 19 + (s.resupplied ?? 0) + (s.road?.rounds ?? 0), name)
     if (vehicle === 'belierA') assert.equal(s.crewAI.loader, undefined, name)
   }
   const location = s.goal.label + ' • ' + Math.round(s.x) + ', ' + Math.round(s.z)

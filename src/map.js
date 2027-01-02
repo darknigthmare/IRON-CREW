@@ -1,6 +1,7 @@
 import { terrainFor } from './terrain.js'
 import { relief } from './highlands.js'
 import { routeMetres } from './missions.js'
+import { emptied, roadSites } from './road-events.js'
 
 // Une feuille par secteur et une seule fenêtre agrandie, même en exploration.
 const sheets = new Map()
@@ -257,6 +258,7 @@ export function drawMap(
       }
     }
     for (const args of symbols) dot(c, ...args)
+    if (s?.road) roadside(c, frame, t, s)
     if (s) {
       const current = page.state?.() || s
       const paths = current.sketch || []
@@ -322,6 +324,29 @@ export function drawMap(
   }
   canvas.setAttribute('aria-label', t.name + ' · ' + points.map((p) => p.label).join(' → '))
   paint()
+}
+
+// L'équipage reporte seulement ce qu'il a déjà rencontré. Le triangle signale
+// les ornières à retrouver au retour, le carré une réserve encore pleine.
+function roadside(c, { cx, cy }, t, s) {
+  for (const site of roadSites(t)) {
+    if (site.kind === 'knock' || !['n', 's'].some((d) => s.road.seen[site.id + d])) continue
+    if (site.kind === 'cache' && emptied(s, site)) continue
+    const x = cx(t.roadX(site.z)),
+      y = cy(site.z)
+    c.fillStyle = site.kind === 'rut' ? '#d98a12' : '#47604b'
+    c.strokeStyle = ink
+    c.lineWidth = 2
+    c.beginPath()
+    if (site.kind === 'rut') {
+      c.moveTo(x, y - 11)
+      c.lineTo(x + 11, y + 8)
+      c.lineTo(x - 11, y + 8)
+    } else c.rect(x - 8, y - 8, 16, 16)
+    c.closePath()
+    c.fill()
+    c.stroke()
+  }
 }
 
 // Les coordonnées des traits restent métriques quand on change d’échelle.

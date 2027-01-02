@@ -2,12 +2,13 @@
   "name": "iron-crew",
   "type": "module",
   "private": true,
-  "version": "0.12.0",
+  "version": "0.13.0",
   "scripts": {
     "dev": "node server.js --dev",
     "build": "vite build",
     "build:vercel": "node scripts/vercel-build.js",
     "start": "node server.js",
+    "pretest": "node scripts/check-assets.mjs",
     "test": "node --test tests/*.test.js",
     "portable": "node scripts/portable.js",
     "portable:collection": "node scripts/portable.js --museum"

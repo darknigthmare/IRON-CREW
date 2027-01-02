@@ -3,6 +3,7 @@ import { components, registerSortie, seatTimes, vehicleRecord } from './fleet.js
 import { MAPS, isMapId, terrainFor } from './terrain.js'
 import { OPERATIONS, CUSTOM, VEILLE, validateCustom } from './missions.js'
 import { ROLES, createSim } from './sim.js'
+import { roadState, validRoad } from './road-events.js'
 
 export const liveries = { olive: 'Olive', sable: 'Sable', ardoise: 'Ardoise' }
 export const operationFor = (id) =>
@@ -186,6 +187,7 @@ export function readCheckpoint(value) {
   )
     return
   if (s.interventions && !validInterventionSave(s)) return
+  if (s.road !== undefined && !(roadState(s.mode, op) && validRoad(s.road, terrainFor(s.mapId)))) return
   if (
     op === 'veille' &&
     (s.mapId !== 'cimes' ||

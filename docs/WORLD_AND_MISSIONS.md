@@ -14,6 +14,17 @@ Ces surfaces et durées sont des hypothèses de design et doivent être testées
 ## Types de mission
 Déplacement de convoi, reconnaissance, aide à une équipe isolée, évacuation/assistance, récupération de blindés, traversée difficile, défense de point, patrouille, objectifs narratifs à événements dynamiques, entraînement mécanique, missions historiques sourcées. Le joueur doit prendre des décisions d'équipage intéressantes; éviter les tâches FedEx triviales sans justification.
 
+## Composer une liaison
+1. Mesurer la route en mètres parcourus, pas à vol d'oiseau. À 8 m/s, 1 300 m représentent environ 2 min 40.
+2. Placer un imprévu au moins tous les 1 700 m de route principale, hors de l'académie.
+3. Garder 250 m libres autour des haltes, des champs de tir et des autres événements.
+4. Alterner une lecture du sol, une ressource et un état mécanique. Ne pas répéter deux fois la même situation de suite.
+5. Attacher l'événement à un lieu visible sur les deux voies, réutilisable au retour.
+6. Placer une ressource là où elle manque. Une réserve juste avant un atelier ne sert à rien.
+7. Mesurer la branche la plus longue et la fin la plus rapide, puis faire jouer le trajet.
+
+L'application de ces règles et les mesures sont dans le [guide 0.13](ROUTE_013.md).
+
 ## Narration et variété
 Éléments cinématiques diégétiques, radio, briefings, incidents imprévus, effets persistants, missions multistades, choix de l'équipage et conséquences fictionnelles. Pas de génération aveugle d'objectifs incohérents.
 

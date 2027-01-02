@@ -11,6 +11,7 @@ import { terrainFor } from './terrain.js'
 import { DEFENSE_SECONDS } from './missions.js'
 import { crewOutside, mechanic, interventionDelay, wrongWay } from './crew-ai.js'
 import { rolesFor } from './crew-roles.js'
+import { roadHint } from './road-events.js'
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const has = (input, key) => input?.actions?.includes(key)
@@ -97,6 +98,8 @@ export function hint(s, role) {
   }
   const fieldHint = s.operation === 'veille' ? veilleHint(s, role) : interventionHint(s, role)
   if (fieldHint) return fieldHint
+  const roadside = s.hold || (role === 'driver' && !s.engine) ? undefined : roadHint(s, role)
+  if (roadside) return roadside
   if (touring(s) && s.arrived) return 'Choisissez une destination sur la carte ou explorez à pied.'
   if (free(s) && !touring(s) && liveTarget(s) < 0) return 'Réarmer les cibles pour une nouvelle série.'
   if (s.arrived && escorted(s)) {

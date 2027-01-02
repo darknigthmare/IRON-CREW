@@ -1,5 +1,6 @@
 import { fieldScenery } from './world-interventions.js'
 import { platoonCrossings } from './world-traffic.js'
+import { roadEvents } from './world-road.js'
 import { signalMist } from './interventions.js'
 import { convoyVehicle } from './world-convoy.js'
 import * as THREE from 'three'
@@ -519,6 +520,7 @@ export function createWorld(scene, { low = false, mapId = 'orne' } = {}) {
   const updateConvoy = convoyVehicle(scene, terrain, maps)
   const updateField = fieldScenery(scene, terrain, maps)
   const updateTraffic = platoonCrossings(scene, terrain)
+  const updateRoadside = roadEvents(scene, terrain, maps, low)
   let originalFog
   const updateWeather = weather(scene, low, terrain)
   // Cull the landscape when the floor and walls fully mask the doorway.
@@ -559,6 +561,7 @@ export function createWorld(scene, { low = false, mapId = 'orne' } = {}) {
       updateConvoy(s, camera)
       updateField(s, camera)
       updateTraffic(s, camera)
+      updateRoadside(s, camera, indoors)
       printTracks(s)
       shadow(s.x, s.z, s.yaw)
       fallbackSun?.(s)
